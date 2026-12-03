@@ -54,9 +54,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Support direct room URLs like /?room=BCT-2026 or /room/BCT-2026
   const params = new URLSearchParams(window.location.search);
-  const pathMatch = window.location.pathname.match(/^\/room\/([A-Za-z0-9-]+)/);
+  const pathMatch = window.location.pathname.match(/^\/room\/([A-Za-z0-9-]+)/i);
   const roomFromUrl = params.get('room') || (pathMatch && pathMatch[1]);
   if (roomFromUrl) {
+    AppState.joinedViaLink = true;
+    const nameInp = document.getElementById('grNameInput');
+    if (nameInp && nameInp.value === 'Shyam (Host)') {
+      nameInp.value = '';
+      nameInp.placeholder = 'Enter your name to join...';
+    }
     openGreenRoom(roomFromUrl.toUpperCase());
   }
 
@@ -176,10 +182,14 @@ function legacyCopy(text) {
   ta.remove();
 }
 
+function getShareableRoomUrl() {
+  return `${window.location.origin}/room/${encodeURIComponent(AppState.roomCode)}`;
+}
+
 function copyMeetingLinkQuick() {
-  const link = `${window.location.origin}/?room=${encodeURIComponent(AppState.roomCode)}`;
+  const link = getShareableRoomUrl();
   copyTextFallback(link);
-  showToast(`🔗 Meeting link copied: ${AppState.roomCode}`);
+  showToast(`🔗 Meeting link copied: ${link}`);
   const btn = document.getElementById('copyRoomLinkBtn');
   if (btn) {
     const old = btn.textContent;
@@ -224,6 +234,8 @@ function startFourLanguageDemo() {
 async function openGreenRoom(roomCode) {
   AppState.roomCode = roomCode.replace(/[^A-Z0-9-]/g, '') || 'BCT-2026';
   document.getElementById('grRoomCode').textContent = AppState.roomCode;
+  const homeInp = document.getElementById('homeRoomInput');
+  if (homeInp) homeInp.value = AppState.roomCode;
   updateGreenRoomAvatar();
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('greenRoomView').classList.remove('hidden');
@@ -294,7 +306,8 @@ function toggleBgBlur() {
 
 // ==================== JOINING LIVE MEETING ROOM ====================
 async function enterMeetingRoom() {
-  AppState.displayName = document.getElementById('grNameInput')?.value.trim() || 'Shyam (Host)';
+  const fallbackName = AppState.joinedViaLink ? 'Guest' : 'Shyam (Host)';
+  AppState.displayName = document.getElementById('grNameInput')?.value.trim() || fallbackName;
   AppState.speakLang = document.getElementById('grSpeakLang')?.value || 'bn';
   AppState.listenLang = document.getElementById('grListenLang')?.value || 'en';
   AppState.preEnableWaitingRoom = Boolean(document.getElementById('grWaitingRoomChk')?.checked);
@@ -306,9 +319,9 @@ async function enterMeetingRoom() {
   // Ensure latest STUN/TURN ICE config is loaded before connecting
   await BMeetRTC.loadIceConfig();
 
-  // Update browser URL cleanly so user can copy/share
+  // Update browser URL cleanly so copying from address bar shares the live room directly
   try {
-    history.replaceState({}, '', `/?room=${encodeURIComponent(AppState.roomCode)}`);
+    history.replaceState({}, '', `/room/${encodeURIComponent(AppState.roomCode)}`);
   } catch (_) {}
 
   connectRoomStream(false);
@@ -1294,13 +1307,12 @@ function copyMeetingNotes() {
 
 // ==================== SHARE MODAL & LEAVE ====================
 function openShareModal() {
-  const base = window.location.origin;
-  const primary = `${base}/?room=${encodeURIComponent(AppState.roomCode)}`;
+  const primary = getShareableRoomUrl();
   document.getElementById('sharePrimaryUrl').value = primary;
 
   const lanBlock = document.getElementById('shareLanBlock');
   if (AppState.lanIp && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    document.getElementById('shareLanUrl').value = `http://${AppState.lanIp}:${AppState.port}/?room=${encodeURIComponent(AppState.roomCode)}`;
+    document.getElementById('shareLanUrl').value = `http://${AppState.lanIp}:${AppState.port}/room/${encodeURIComponent(AppState.roomCode)}`;
     lanBlock?.classList.remove('hidden');
   } else {
     lanBlock?.classList.add('hidden');
@@ -1321,7 +1333,7 @@ function copyInput(id) {
 }
 
 function shareOnWhatsApp() {
-  const url = document.getElementById('sharePrimaryUrl').value;
+  const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
   const text = `Join my live BMeet video meeting (with Live Multilingual Voice Translator) — Room ${AppState.roomCode}: ${url}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
 }

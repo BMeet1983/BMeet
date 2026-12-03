@@ -760,14 +760,19 @@ const server = http.createServer(async (req, res) => {
     const rows = room.attendance.map((a) =>
       `"${a.name.replace(/"/g, '""')}",${a.role},${a.speakLang},${a.listenLang},${a.joinedAt},${a.leftAt || 'Active'}`
     ).join('\n');
-    res.writeHead(200, {
+    res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="BMeet_${room.id}_Attendance.csv"`
-    });
+    }));
     return res.end(header + rows);
   }
 
-  // 7. Static files
+  // Return JSON 404 for unknown API paths; SPA fallback to index.html for all room URLs (/room/:id, /?room=:id)
+  if (pathname.startsWith('/api/')) {
+    return sendJson(res, 404, { error: 'API route not found' });
+  }
+
+  // 7. Static files & direct room SPA routes (/room/BCT-2026 -> index.html)
   return serveStatic(req, res, pathname);
 });
 
