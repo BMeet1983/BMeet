@@ -1,0 +1,1384 @@
+/* BMeet Complete Application Controller
+   Bright Career Technology Private Limited (BCT) */
+
+const AppState = {
+  peerId: 'peer-' + Math.random().toString(36).slice(2, 9),
+  roomCode: 'BCT-2026',
+  displayName: 'Shyam (Host)',
+  speakLang: 'bn',
+  listenLang: 'en',
+  role: 'host',
+  handRaised: false,
+  spotlightMode: false,
+  spotlightId: null,
+  locked: false,
+  waitingRoomEnabled: false,
+  participants: [],
+  waitingGuests: [],
+  chat: [],
+  unreadChat: 0,
+  activeDrawerTab: 'people',
+  transcript: [],
+  polls: [],
+  notes: [],
+  breakoutRooms: [],
+  sse: null,
+  clockInterval: null,
+  clockSeconds: 0,
+  lanIp: null,
+  port: 3001,
+  demoTilesActive: false,
+  pendingAutoDemo: false
+};
+
+// ==================== INITIALIZATION ====================
+window.addEventListener('DOMContentLoaded', () => {
+  initSiteLang();
+  initTheme();
+  registerPWA();
+  fetchHealthInfo();
+  BMeetRTC.loadIceConfig();
+
+  window.addEventListener('offline', () => {
+    setReconnectBanner(true, '⚠️ Network offline — waiting to reconnect automatically...');
+    updateNetworkQualityUI({ level: 'weak', rttMs: null, offline: true });
+  });
+  window.addEventListener('online', () => {
+    if (!document.getElementById('meetingView')?.classList.contains('hidden')) {
+      setReconnectBanner(true, '🔄 Back online — restoring live BMeet room...');
+      connectRoomStream(true);
+    } else {
+      setReconnectBanner(false);
+    }
+  });
+
+  // Support direct room URLs like /?room=BCT-2026 or /room/BCT-2026
+  const params = new URLSearchParams(window.location.search);
+  const pathMatch = window.location.pathname.match(/^\/room\/([A-Za-z0-9-]+)/);
+  const roomFromUrl = params.get('room') || (pathMatch && pathMatch[1]);
+  if (roomFromUrl) {
+    openGreenRoom(roomFromUrl.toUpperCase());
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeShareModal();
+      closeSideDrawer();
+      closeMobileDockMore();
+      document.getElementById('reactionPicker')?.classList.add('hidden');
+    }
+  });
+});
+
+function registerPWA() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('installPwaBtn');
+    if (btn) {
+      btn.classList.remove('hidden');
+      btn.onclick = async () => {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        btn.classList.add('hidden');
+      };
+    }
+  });
+}
+
+async function fetchHealthInfo() {
+  try {
+    const r = await fetch('/api/health');
+    if (r.ok) {
+      const d = await r.json();
+      AppState.lanIp = d.lanIp;
+      AppState.port = d.port;
+    }
+  } catch (_) {}
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('bmeet_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+  updateThemeIcons(saved);
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('bmeet_theme', next);
+  updateThemeIcons(next);
+}
+
+function updateThemeIcons(theme) {
+  const ico = theme === 'dark' ? '☀️' : '🌙';
+  ['themeToggleBtn', 'meetThemeToggleBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.textContent = ico;
+  });
+}
+
+function updateGreenRoomAvatar() {
+  const name = document.getElementById('grNameInput')?.value || AppState.displayName;
+  const el = document.getElementById('grAvatarInitials');
+  if (el) el.textContent = getInitials(name);
+}
+
+function generateRoomCode() {
+  const n = Math.floor(1000 + Math.random() * 9000);
+  return `BCT-${n}`;
+}
+
+function getInitials(name) {
+  return String(name || 'BM').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'BM';
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function showToast(msg, onClickFn = null) {
+  const wrap = document.getElementById('toastWrap');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = onClickFn ? 'toast clickable' : 'toast';
+  el.textContent = msg;
+  if (onClickFn) {
+    el.onclick = () => {
+      onClickFn();
+      el.remove();
+    };
+  }
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+function copyTextFallback(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+  }
+  legacyCopy(text);
+}
+
+function legacyCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (_) {}
+  ta.remove();
+}
+
+function copyMeetingLinkQuick() {
+  const link = `${window.location.origin}/?room=${encodeURIComponent(AppState.roomCode)}`;
+  copyTextFallback(link);
+  showToast(`🔗 Meeting link copied: ${AppState.roomCode}`);
+  const btn = document.getElementById('copyRoomLinkBtn');
+  if (btn) {
+    const old = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => { btn.textContent = old; }, 1800);
+  }
+  closeMobileDockMore();
+}
+
+function toggleMobileDockMore() {
+  const sec = document.getElementById('dockSecondary');
+  const btn = document.getElementById('btnDockMore');
+  if (!sec) return;
+  const isOpen = sec.classList.toggle('mobile-expanded');
+  btn?.classList.toggle('active', isOpen);
+}
+
+function closeMobileDockMore() {
+  document.getElementById('dockSecondary')?.classList.remove('mobile-expanded');
+  document.getElementById('btnDockMore')?.classList.remove('active');
+}
+
+// ==================== NAVIGATION & GREEN ROOM ====================
+function goHome() {
+  if (!document.getElementById('meetingView').classList.contains('hidden')) {
+    leaveMeeting();
+    return;
+  }
+  closeGreenRoom();
+}
+
+function joinFromHome() {
+  const raw = document.getElementById('homeRoomInput')?.value.trim() || 'BCT-2026';
+  openGreenRoom(raw.toUpperCase());
+}
+
+function startFourLanguageDemo() {
+  AppState.pendingAutoDemo = true;
+  openGreenRoom('BCT-DEMO');
+}
+
+async function openGreenRoom(roomCode) {
+  AppState.roomCode = roomCode.replace(/[^A-Z0-9-]/g, '') || 'BCT-2026';
+  document.getElementById('grRoomCode').textContent = AppState.roomCode;
+  updateGreenRoomAvatar();
+  document.getElementById('homeView').classList.add('hidden');
+  document.getElementById('greenRoomView').classList.remove('hidden');
+
+  const stream = await BMeetRTC.acquireLocalMedia();
+  const vid = document.getElementById('grPreviewVideo');
+  const offOverlay = document.getElementById('grVideoOffOverlay');
+  if (stream && vid) {
+    vid.srcObject = stream;
+    offOverlay.classList.add('hidden');
+  } else {
+    offOverlay.classList.remove('hidden');
+  }
+  updatePreJoinButtons();
+
+  if (AppState.pendingAutoDemo) {
+    // Let user jump straight into demo if clicked "Try 4-Language Demo"
+    enterMeetingRoom();
+  }
+}
+
+function closeGreenRoom() {
+  AppState.pendingAutoDemo = false;
+  BMeetRTC.stopLocalMedia();
+  document.getElementById('greenRoomView').classList.add('hidden');
+  document.getElementById('homeView').classList.remove('hidden');
+}
+
+function togglePreJoinMic() {
+  BMeetRTC.setMic(!BMeetRTC.micOn);
+  updatePreJoinButtons();
+}
+
+function togglePreJoinCam() {
+  BMeetRTC.setCam(!BMeetRTC.camOn);
+  const offOverlay = document.getElementById('grVideoOffOverlay');
+  offOverlay?.classList.toggle('hidden', BMeetRTC.camOn && !!BMeetRTC.localStream);
+  updatePreJoinButtons();
+}
+
+function updatePreJoinButtons() {
+  const m = document.getElementById('grMicBtn');
+  const c = document.getElementById('grCamBtn');
+  if (m) {
+    m.classList.toggle('active', BMeetRTC.micOn);
+    m.classList.toggle('off', !BMeetRTC.micOn);
+  }
+  if (c) {
+    c.classList.toggle('active', BMeetRTC.camOn);
+    c.classList.toggle('off', !BMeetRTC.camOn);
+  }
+}
+
+function toggleStudioLight() {
+  BMeetRTC.studioLight = !BMeetRTC.studioLight;
+  document.getElementById('grPreviewVideo')?.classList.toggle('studio-light-on', BMeetRTC.studioLight);
+  document.getElementById('selfVideoEl')?.classList.toggle('studio-light-on', BMeetRTC.studioLight);
+  document.getElementById('grLightBtn')?.classList.toggle('active', BMeetRTC.studioLight);
+  document.getElementById('btnStudioLight')?.classList.toggle('active', BMeetRTC.studioLight);
+  showToast(BMeetRTC.studioLight ? '✨ AI Studio Light Enabled' : 'AI Studio Light Off');
+}
+
+function toggleBgBlur() {
+  BMeetRTC.bgBlur = !BMeetRTC.bgBlur;
+  document.getElementById('grPreviewVideo')?.classList.toggle('bg-blur-soft', BMeetRTC.bgBlur);
+  document.getElementById('grBlurBtn')?.classList.toggle('active', BMeetRTC.bgBlur);
+}
+
+// ==================== JOINING LIVE MEETING ROOM ====================
+async function enterMeetingRoom() {
+  AppState.displayName = document.getElementById('grNameInput')?.value.trim() || 'Shyam (Host)';
+  AppState.speakLang = document.getElementById('grSpeakLang')?.value || 'bn';
+  AppState.listenLang = document.getElementById('grListenLang')?.value || 'en';
+  AppState.preEnableWaitingRoom = Boolean(document.getElementById('grWaitingRoomChk')?.checked);
+
+  document.getElementById('liveSpeakLang').value = AppState.speakLang;
+  document.getElementById('liveListenLang').value = AppState.listenLang;
+  document.getElementById('meetRoomBadge').textContent = AppState.roomCode;
+
+  // Ensure latest STUN/TURN ICE config is loaded before connecting
+  await BMeetRTC.loadIceConfig();
+
+  // Update browser URL cleanly so user can copy/share
+  try {
+    history.replaceState({}, '', `/?room=${encodeURIComponent(AppState.roomCode)}`);
+  } catch (_) {}
+
+  connectRoomStream(false);
+}
+
+function setReconnectBanner(show, msg = '🔄 Connection interrupted — reconnecting automatically...') {
+  const el = document.getElementById('reconnectBanner');
+  const txt = document.getElementById('reconnectBannerText');
+  if (txt) txt.textContent = msg;
+  el?.classList.toggle('hidden', !show);
+}
+
+function updateNetworkQualityUI(info) {
+  const badge = document.getElementById('netQualityBadge');
+  const label = document.getElementById('netQualityLabel');
+  if (!badge || !label) return;
+  const lvl = info.level || 'good';
+  badge.classList.remove('good', 'fair', 'weak');
+  badge.classList.add(lvl);
+  if (info.offline) {
+    label.textContent = 'Offline';
+  } else {
+    const text = lvl === 'good' ? 'Good' : (lvl === 'fair' ? 'Fair' : 'Weak');
+    label.textContent = info.rttMs ? `${text} • ${info.rttMs}ms` : text;
+  }
+  const selfDot = document.querySelector(`#tile-${AppState.peerId} .net-dot`);
+  if (selfDot) {
+    selfDot.className = `net-dot ${lvl}`;
+    selfDot.title = `Network: ${label.textContent}`;
+  }
+  if (AppState.lastBroadcastQuality !== lvl && AppState.sse) {
+    AppState.lastBroadcastQuality = lvl;
+    postRoomEvent({ type: 'media-state', networkQuality: lvl });
+  }
+}
+
+function connectRoomStream(isReconnect = false) {
+  if (AppState.sse) AppState.sse.close();
+
+  const qs = new URLSearchParams({
+    room: AppState.roomCode,
+    peerId: AppState.peerId,
+    name: AppState.displayName,
+    speakLang: AppState.speakLang,
+    listenLang: AppState.listenLang
+  });
+  if (AppState.preEnableWaitingRoom) qs.set('waitingRoom', '1');
+
+  const es = new EventSource(`/api/room/stream?${qs.toString()}`);
+  AppState.sse = es;
+
+  es.onerror = () => {
+    if (!document.getElementById('meetingView')?.classList.contains('hidden')) {
+      setReconnectBanner(true, '🔄 Signaling interrupted — reconnecting to BMeet automatically...');
+    }
+  };
+
+  BMeetRTC.onConnectionStatusFn = (peerId, status, attempt) => {
+    if (status === 'reconnecting') {
+      setReconnectBanner(true, `🔄 Reconnecting WebRTC video stream (attempt ${attempt}/4)...`);
+    } else if (status === 'connected') {
+      setReconnectBanner(false);
+    } else if (status === 'failed') {
+      showToast('⚠️ Weak network detected — switched to best-effort reconnect.');
+    }
+  };
+
+  es.addEventListener('room-locked', (e) => {
+    const d = JSON.parse(e.data);
+    showToast('🔒 ' + d.message);
+    leaveMeeting();
+  });
+
+  es.addEventListener('waiting-room', (e) => {
+    const d = JSON.parse(e.data);
+    const msgEl = document.getElementById('waitingMessage');
+    if (msgEl) {
+      msgEl.innerHTML = `${escapeHtml(d.message)} (Room <strong id="waitingRoomId">${escapeHtml(d.roomId)}</strong>)`;
+    }
+    document.getElementById('waitingOverlay').classList.remove('hidden');
+  });
+
+  es.addEventListener('lobby-denied', (e) => {
+    const d = JSON.parse(e.data);
+    showToast('❌ ' + d.message);
+    leaveMeeting();
+  });
+
+  es.addEventListener('room-joined', (e) => {
+    const data = JSON.parse(e.data);
+    document.getElementById('waitingOverlay').classList.add('hidden');
+    document.getElementById('mainTopbar').classList.add('hidden');
+    document.getElementById('greenRoomView').classList.add('hidden');
+    document.getElementById('homeView').classList.add('hidden');
+    document.getElementById('meetingView').classList.remove('hidden');
+
+    AppState.role = data.self.role;
+    AppState.participants = data.participants || [];
+    AppState.waitingGuests = data.waiting || [];
+    AppState.locked = !!data.locked;
+    AppState.waitingRoomEnabled = !!data.waitingRoomEnabled;
+    AppState.spotlightId = data.spotlightId || null;
+    AppState.chat = data.chat || [];
+    AppState.polls = data.polls || [];
+    AppState.notes = data.notes || [];
+    AppState.breakoutRooms = data.breakoutRooms || [];
+
+    setReconnectBanner(false);
+    startClock();
+    syncHostUI();
+    updateDockButtons();
+    renderVideoGrid();
+    renderParticipantsList();
+    renderChatList();
+    renderPollsList();
+    renderBreakoutsList();
+    renderNotesList();
+    BMeetRTC.startQualityMonitor(updateNetworkQualityUI);
+
+    if (isReconnect) {
+      showToast('✅ Reconnected to BMeet room seamlessly!');
+    } else {
+      showToast(`🎥 Joined BMeet Room ${AppState.roomCode} (${AppState.role === 'host' ? 'Host' : 'Participant'})`);
+    }
+
+    if (AppState.pendingAutoDemo) {
+      AppState.pendingAutoDemo = false;
+      setTimeout(() => toggleFourLangDemoInRoom(true), 400);
+    }
+  });
+
+  es.addEventListener('peer-joined', (e) => {
+    const data = JSON.parse(e.data);
+    AppState.participants = data.participants || [];
+    renderVideoGrid();
+    renderParticipantsList();
+    showToast(`👋 ${data.peer.name} joined the meeting`);
+
+    // Existing peers initiate WebRTC offer to newly joined peer
+    BMeetRTC.createOfferFor(data.peer.id, sendWebRTCSignal, attachRemoteStream);
+  });
+
+  es.addEventListener('peer-left', (e) => {
+    const data = JSON.parse(e.data);
+    BMeetRTC.closePeer(data.peerId);
+    AppState.participants = data.participants || [];
+    renderVideoGrid();
+    renderParticipantsList();
+    showToast(`🚪 ${data.name} left the meeting`);
+  });
+
+  es.addEventListener('webrtc-signal', (e) => {
+    const data = JSON.parse(e.data);
+    BMeetRTC.handleSignal(data.from, data.signalType, data.payload, sendWebRTCSignal, attachRemoteStream);
+  });
+
+  es.addEventListener('participants-updated', (e) => {
+    const data = JSON.parse(e.data);
+    AppState.participants = data.participants || [];
+    AppState.spotlightId = data.spotlightId || null;
+    renderVideoGrid();
+    renderParticipantsList();
+  });
+
+  es.addEventListener('chat', async (e) => {
+    const msg = JSON.parse(e.data);
+    AppState.chat.push(msg);
+    await renderChatList();
+
+    const drawerClosed = document.getElementById('sideDrawer')?.classList.contains('hidden');
+    if (drawerClosed || AppState.activeDrawerTab !== 'chat') {
+      AppState.unreadChat += 1;
+      updateChatUnreadBadges();
+      if (msg.peerId !== AppState.peerId) {
+        const preview = msg.text.length > 52 ? msg.text.slice(0, 52) + '…' : msg.text;
+        showToast(`💬 ${msg.author}: "${preview}" (Click to view)`, () => openDrawerTab('chat'));
+      }
+    }
+  });
+
+  es.addEventListener('reaction', (e) => {
+    const data = JSON.parse(e.data);
+    spawnFloatingReaction(data.emoji, data.author);
+  });
+
+  es.addEventListener('voice-speech', (e) => {
+    const ev = JSON.parse(e.data);
+    handleIncomingVoiceSpeech(ev);
+  });
+
+  es.addEventListener('polls-updated', (e) => {
+    const data = JSON.parse(e.data);
+    AppState.polls = data.polls || [];
+    renderPollsList();
+  });
+
+  es.addEventListener('note-added', (e) => {
+    const note = JSON.parse(e.data);
+    AppState.notes.push(note);
+    renderNotesList();
+  });
+
+  es.addEventListener('breakouts-updated', (e) => {
+    const data = JSON.parse(e.data);
+    AppState.breakoutRooms = data.breakoutRooms || [];
+    renderBreakoutsList();
+  });
+
+  es.addEventListener('room-settings', (e) => {
+    const d = JSON.parse(e.data);
+    AppState.locked = !!d.locked;
+    AppState.waitingRoomEnabled = !!d.waitingRoomEnabled;
+    syncHostUI();
+  });
+
+  es.addEventListener('lobby-knock', (e) => {
+    const guest = JSON.parse(e.data);
+    AppState.waitingGuests.push(guest);
+    syncHostUI();
+    showToast(`🔔 ${guest.name} is knocking in the Waiting Room!`);
+  });
+
+  es.addEventListener('host-changed', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.hostId === AppState.peerId) {
+      AppState.role = 'host';
+      syncHostUI();
+      showToast('🛡️ You are now the BMeet Host');
+    }
+  });
+
+  es.addEventListener('host-command', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.action === 'mute-all') {
+      BMeetRTC.setMic(false);
+      updateDockButtons();
+      showToast(`🔇 Host (${d.by}) muted all participants`);
+    } else if (d.action === 'kicked') {
+      showToast(`You were removed from the meeting by Host (${d.by}).`);
+      leaveMeeting();
+    }
+  });
+}
+
+function sendWebRTCSignal(toPeerId, signalType, payload) {
+  fetch('/api/room/signal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room: AppState.roomCode, from: AppState.peerId, to: toPeerId, signalType, payload })
+  }).catch(() => {});
+}
+
+function postRoomEvent(payload) {
+  return fetch('/api/room/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room: AppState.roomCode, peerId: AppState.peerId, ...payload })
+  }).catch(() => {});
+}
+
+function attachRemoteStream(remotePeerId, stream) {
+  const vid = document.querySelector(`video[data-remote-peer="${remotePeerId}"]`);
+  if (vid) {
+    vid.srcObject = stream;
+    vid.classList.remove('hidden');
+    const fb = vid.parentElement?.querySelector('.tile-avatar-fallback');
+    if (fb) fb.classList.add('hidden');
+  }
+}
+
+// ==================== VIDEO GRID RENDERER ====================
+function renderVideoGrid() {
+  const grid = document.getElementById('videoGrid');
+  if (!grid) return;
+
+  const tiles = [...AppState.participants];
+  if (AppState.demoTilesActive) {
+    DEMO_PARTICIPANTS.forEach((dp) => {
+      tiles.push({
+        id: dp.id,
+        name: dp.name,
+        speakLang: dp.speakLang,
+        listenLang: dp.listenLang,
+        role: 'demo',
+        mic: true,
+        cam: false,
+        hand: false,
+        color: dp.color,
+        initials: dp.initials
+      });
+    });
+  }
+
+  const presenter = tiles.find((p) => (p.id === AppState.peerId ? BMeetRTC.isScreenSharing : !!p.screenSharing));
+  const banner = document.getElementById('presentingBanner');
+  const bannerTxt = document.getElementById('presentingBannerText');
+  if (presenter && banner) {
+    const isSelfPresenting = presenter.id === AppState.peerId;
+    if (bannerTxt) {
+      bannerTxt.textContent = isSelfPresenting
+        ? 'You are presenting your screen to everyone'
+        : `${presenter.name} is presenting their screen`;
+    }
+    const stopBtn = banner.querySelector('button');
+    if (stopBtn) stopBtn.classList.toggle('hidden', !isSelfPresenting);
+    banner.classList.remove('hidden');
+  } else {
+    banner?.classList.add('hidden');
+  }
+
+  grid.className = 'video-grid';
+  if (presenter) {
+    grid.classList.add('presentation-mode');
+  } else if (AppState.spotlightMode || AppState.spotlightId) {
+    grid.classList.add('spotlight-mode');
+  } else if (tiles.length === 1) {
+    grid.classList.add('count-1');
+  } else if (tiles.length === 2) {
+    grid.classList.add('count-2');
+  }
+
+  grid.innerHTML = tiles.map((p) => {
+    const isSelf = p.id === AppState.peerId;
+    const isSpot = AppState.spotlightId === p.id;
+    const isPresenting = presenter && presenter.id === p.id;
+    const hasStream = isSelf
+      ? (BMeetRTC.isScreenSharing ? !!BMeetRTC.screenStream : (BMeetRTC.camOn && !!BMeetRTC.localStream))
+      : BMeetRTC.remoteStreams.has(p.id);
+    const speakCode = VOICE_LANGS[p.speakLang]?.code || 'BN';
+    const listenCode = VOICE_LANGS[p.listenLang]?.code || 'EN';
+    const avatarBg = p.color || (isSelf ? '#0F766E' : '#1E3A8A');
+
+    return `
+      <div class="video-tile ${isSelf ? 'self-tile' : ''} ${isSpot ? 'is-spotlight' : ''} ${isPresenting ? 'is-presenting' : ''}" id="tile-${p.id}">
+        <video
+          ${isSelf ? 'id="selfVideoEl" muted' : `data-remote-peer="${p.id}"`}
+          autoplay playsinline
+          class="${hasStream ? '' : 'hidden'} ${isSelf && !BMeetRTC.isScreenSharing ? 'mirrored' : ''} ${isSelf && BMeetRTC.studioLight ? 'studio-light-on' : ''} ${isSelf && BMeetRTC.bgBlur ? 'bg-blur-soft' : ''}">
+        </video>
+        <div class="tile-avatar-fallback ${hasStream ? 'hidden' : ''}">
+          <div class="big-avatar" style="background:${avatarBg};">${escapeHtml(p.initials || getInitials(p.name))}</div>
+          <div style="font-weight:700;">${escapeHtml(p.name)}</div>
+          <div style="font-size:0.75rem;color:#94A3B8;">🎙 ${VOICE_LANGS[p.speakLang]?.name || p.speakLang} → 🔊 ${VOICE_LANGS[p.listenLang]?.name || p.listenLang}</div>
+        </div>
+        <div class="tile-top-badges">
+          <span class="lang-badge">🎙 ${speakCode} • 🔊 ${listenCode}</span>
+          <div class="tile-top-right-badges">
+            ${isPresenting ? '<span class="present-badge">🖥️ Presenting</span>' : ''}
+            <span class="speaking-pill"><span class="eq-bars"><i></i><i></i><i></i></span> Speaking</span>
+            ${p.hand ? '<span class="hand-badge">✋ Hand Up</span>' : ''}
+          </div>
+        </div>
+        <div class="tile-footer">
+          <span class="tile-name"><span class="net-dot ${escapeHtml(p.networkQuality || 'good')}" title="Network: ${escapeHtml(p.networkQuality || 'good')}"></span>${escapeHtml(p.name)}${isSelf ? ' (You)' : ''} ${p.mic ? '' : '🔇'}</span>
+          <button class="tile-pin-btn" onclick="pinTile('${p.id}')" title="Spotlight">📌</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Bind live MediaStreams to video elements
+  const selfVid = document.getElementById('selfVideoEl');
+  if (selfVid) {
+    const src = BMeetRTC.isScreenSharing ? BMeetRTC.screenStream : BMeetRTC.localStream;
+    if (src) selfVid.srcObject = src;
+  }
+  for (const [rid, stream] of BMeetRTC.remoteStreams.entries()) {
+    const rv = document.querySelector(`video[data-remote-peer="${rid}"]`);
+    if (rv) rv.srcObject = stream;
+  }
+}
+
+function toggleGridLayout() {
+  AppState.spotlightMode = !AppState.spotlightMode;
+  if (AppState.spotlightMode && !AppState.spotlightId) {
+    AppState.spotlightId = AppState.peerId;
+  } else if (!AppState.spotlightMode) {
+    AppState.spotlightId = null;
+  }
+  document.getElementById('layoutBtn').textContent = AppState.spotlightMode ? '⊞ Auto Grid' : '⊞ Spotlight';
+  renderVideoGrid();
+}
+
+function pinTile(id) {
+  AppState.spotlightId = AppState.spotlightId === id ? null : id;
+  AppState.spotlightMode = !!AppState.spotlightId;
+  renderVideoGrid();
+}
+
+// ==================== MANY-TO-MANY LIVE VOICE TRANSLATOR ====================
+function onLiveLanguageChanged() {
+  AppState.speakLang = document.getElementById('liveSpeakLang').value;
+  AppState.listenLang = document.getElementById('liveListenLang').value;
+  postRoomEvent({ type: 'media-state', speakLang: AppState.speakLang, listenLang: AppState.listenLang });
+
+  const sName = VOICE_LANGS[AppState.speakLang]?.name;
+  const lName = VOICE_LANGS[AppState.listenLang]?.name;
+  document.getElementById('subOriginal').innerHTML = `🎙 Speaking: <strong>${sName}</strong> • Listening in: <strong>${lName}</strong>`;
+  document.getElementById('subTranslated').textContent = `🔊 BMeet Voice AI synced! All incoming speech will now play in ${lName}.`;
+  showToast(`🌐 Voice AI: Speak ${sName} → Listen in ${lName}`);
+  renderTranscriptList();
+  renderChatList();
+}
+
+function toggleLiveVoiceRecognition() {
+  const btn = document.getElementById('voiceListenBtn');
+  if (VoiceAI.listening) {
+    VoiceAI.stopRecognition();
+    btn.textContent = '🎙 Live Translate';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-teal');
+    showToast('🎙 Live Speech Translator Paused');
+  } else {
+    const ok = VoiceAI.startRecognition(
+      () => AppState.speakLang,
+      (phrase, lang) => {
+        postRoomEvent({ type: 'voice-speech', lang, text: phrase });
+      }
+    );
+    if (ok) {
+      btn.textContent = '⏹ Stop Translating';
+      btn.classList.remove('btn-teal');
+      btn.classList.add('btn-danger');
+      showToast(`🎙 Listening in ${VOICE_LANGS[AppState.speakLang]?.name}... Speak naturally!`);
+    }
+  }
+}
+
+function sendManualVoicePhrase() {
+  const inp = document.getElementById('manualVoiceInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  postRoomEvent({ type: 'voice-speech', lang: AppState.speakLang, text });
+}
+
+function handleIncomingVoiceSpeech(ev) {
+  const myListen = AppState.listenLang;
+  const translated = (ev.translations && ev.translations[myListen]) || ev.originalText;
+  const srcName = VOICE_LANGS[ev.srcLang]?.name || ev.srcLang;
+  const tgtName = VOICE_LANGS[myListen]?.name || myListen;
+
+  document.getElementById('subtitlesBox')?.classList.remove('hidden');
+  document.getElementById('subOriginal').innerHTML = `🎙 <strong>${escapeHtml(ev.speaker)}</strong> (${srcName}): “${escapeHtml(ev.originalText)}”`;
+  document.getElementById('subTranslated').innerHTML = `🔊 <strong>You Hear (${tgtName}):</strong> “${escapeHtml(translated)}”`;
+
+  appendTranscriptEntry({
+    time: ev.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    speaker: ev.speaker,
+    srcLang: ev.srcLang,
+    originalText: ev.originalText,
+    translations: ev.translations || { [ev.srcLang]: ev.originalText, [myListen]: translated }
+  });
+
+  highlightSpeakingTile(ev.peerId);
+  VoiceAI.speakTranslated(translated, myListen);
+}
+
+function toggleVoiceAudioOutput() {
+  VoiceAI.ttsEnabled = !VoiceAI.ttsEnabled;
+  const btn = document.getElementById('ttsToggleBtn');
+  btn.textContent = VoiceAI.ttsEnabled ? '🔊' : '🔇';
+  btn.classList.toggle('active', VoiceAI.ttsEnabled);
+  showToast(VoiceAI.ttsEnabled ? '🔊 Translated Voice Audio ON' : '🔇 Subtitles-Only Mode');
+}
+
+function toggleSubtitlesBox() {
+  document.getElementById('subtitlesBox')?.classList.toggle('hidden');
+  closeMobileDockMore();
+}
+
+function highlightSpeakingTile(id) {
+  document.querySelectorAll('.video-tile.speaking').forEach((t) => t.classList.remove('speaking'));
+  const el = document.getElementById(`tile-${id}`);
+  if (el) {
+    el.classList.add('speaking');
+    setTimeout(() => el.classList.remove('speaking'), 4200);
+  }
+}
+
+// 4-Language Interactive Demo (Ram=EN, Shyam=BN, Jadu=HI, Madhu=TE)
+function toggleFourLangDemoInRoom(forceStart = false) {
+  const btn = document.getElementById('demoRunBtn');
+  if (VoiceAI.demoActive && !forceStart) {
+    VoiceAI.demoActive = false;
+    clearInterval(VoiceAI.demoTimer);
+    AppState.demoTilesActive = false;
+    btn.textContent = '▶ 4-Lang Demo';
+    renderVideoGrid();
+    showToast('4-Language Demo Stopped');
+    return;
+  }
+
+  VoiceAI.demoActive = true;
+  VoiceAI.demoStep = 0;
+  AppState.demoTilesActive = true;
+  btn.textContent = '⏹ Stop Demo';
+  renderVideoGrid();
+  showToast('🎙 4-Language Live Demo Started (Ram=EN, Shyam=BN, Jadu=HI, Madhu=TE)');
+
+  const runTurn = async () => {
+    if (!VoiceAI.demoActive) return;
+    const turn = DEMO_TURNS[VoiceAI.demoStep % DEMO_TURNS.length];
+    VoiceAI.demoStep++;
+
+    const tileId = turn.speakerId === 'self' ? AppState.peerId : turn.speakerId;
+    highlightSpeakingTile(tileId);
+
+    const res = await VoiceAI.translateDirect(turn.text, turn.lang, AppState.listenLang, true);
+    const srcName = VOICE_LANGS[turn.lang]?.name || turn.lang;
+    const tgtName = VOICE_LANGS[AppState.listenLang]?.name || AppState.listenLang;
+
+    document.getElementById('subtitlesBox')?.classList.remove('hidden');
+    document.getElementById('subOriginal').innerHTML = `🎙 <strong>${escapeHtml(turn.speaker)}</strong> (${srcName}): “${escapeHtml(turn.text)}”`;
+    document.getElementById('subTranslated').innerHTML = `🔊 <strong>Your Selected Channel (${tgtName}):</strong> “${escapeHtml(res.translated)}”`;
+
+    appendTranscriptEntry({
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      speaker: turn.speaker,
+      srcLang: turn.lang,
+      originalText: turn.text,
+      translations: { [turn.lang]: turn.text, [AppState.listenLang]: res.translated }
+    });
+
+    VoiceAI.speakTranslated(res.translated, AppState.listenLang, res.audioBase64);
+  };
+
+  runTurn();
+  clearInterval(VoiceAI.demoTimer);
+  VoiceAI.demoTimer = setInterval(runTurn, 6500);
+}
+
+// ==================== DOCK CONTROLS ====================
+function toggleMeetingMic() {
+  BMeetRTC.setMic(!BMeetRTC.micOn);
+  postRoomEvent({ type: 'media-state', mic: BMeetRTC.micOn });
+  updateDockButtons();
+}
+
+function toggleMeetingCam() {
+  BMeetRTC.setCam(!BMeetRTC.camOn);
+  postRoomEvent({ type: 'media-state', cam: BMeetRTC.camOn });
+  updateDockButtons();
+  renderVideoGrid();
+}
+
+async function toggleScreenShare(forceStop = false) {
+  if (BMeetRTC.isScreenSharing || forceStop) {
+    BMeetRTC.stopScreenShare();
+    postRoomEvent({ type: 'media-state', screenSharing: false });
+    showToast('🖥️ Screen Share Stopped');
+  } else {
+    const s = await BMeetRTC.startScreenShare();
+    if (!s) return showToast('Screen share cancelled');
+    postRoomEvent({ type: 'media-state', screenSharing: true });
+    showToast('🖥️ Presenting Your Screen Live!');
+  }
+  updateDockButtons();
+  renderVideoGrid();
+}
+
+async function toggleRecording() {
+  if (BMeetRTC.isRecording) {
+    BMeetRTC.stopRecording();
+    document.getElementById('recIndicator')?.classList.add('hidden');
+    showToast('💾 Recording saved as WebM video!');
+  } else {
+    const ok = await BMeetRTC.startRecording(AppState.roomCode);
+    if (!ok) return showToast('Turn on Camera or Screen Share first to record.');
+    document.getElementById('recIndicator')?.classList.remove('hidden');
+    showToast('⏺️ Live Recording Started');
+  }
+  updateDockButtons();
+}
+
+function toggleRaiseHand() {
+  AppState.handRaised = !AppState.handRaised;
+  postRoomEvent({ type: 'media-state', hand: AppState.handRaised });
+  updateDockButtons();
+  closeMobileDockMore();
+  if (AppState.handRaised) showToast('✋ You raised your hand');
+}
+
+function updateDockButtons() {
+  const m = document.getElementById('btnMic');
+  const c = document.getElementById('btnCam');
+  const sc = document.getElementById('btnScreen');
+  const rec = document.getElementById('btnRecord');
+  const h = document.getElementById('btnHand');
+  m?.classList.toggle('active', BMeetRTC.micOn);
+  m?.classList.toggle('off', !BMeetRTC.micOn);
+  c?.classList.toggle('active', BMeetRTC.camOn);
+  c?.classList.toggle('off', !BMeetRTC.camOn);
+  sc?.classList.toggle('active', BMeetRTC.isScreenSharing);
+  rec?.classList.toggle('off', BMeetRTC.isRecording);
+  h?.classList.toggle('active', AppState.handRaised);
+}
+
+function toggleReactionPicker() {
+  document.getElementById('reactionPicker')?.classList.toggle('hidden');
+}
+
+function sendReaction(emoji) {
+  document.getElementById('reactionPicker')?.classList.add('hidden');
+  postRoomEvent({ type: 'reaction', emoji });
+}
+
+function spawnFloatingReaction(emoji, author) {
+  const layer = document.getElementById('reactionsLayer');
+  if (!layer) return;
+  const el = document.createElement('div');
+  el.className = 'float-emoji';
+  el.style.left = (15 + Math.random() * 70) + '%';
+  el.innerHTML = `${emoji}<span>${escapeHtml(author)}</span>`;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+}
+
+// ==================== DRAWER: PEOPLE, HOST, CHAT, POLLS, BREAKOUTS, NOTES ====================
+function openDrawerTab(tab) {
+  closeMobileDockMore();
+  document.getElementById('sideDrawer')?.classList.remove('hidden');
+  switchDrawerTab(tab);
+}
+
+function closeSideDrawer() {
+  document.getElementById('sideDrawer')?.classList.add('hidden');
+}
+
+function switchDrawerTab(tab) {
+  AppState.activeDrawerTab = tab;
+  document.querySelectorAll('.dtab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.drawer-pane').forEach((p) => p.classList.add('hidden'));
+  document.getElementById(`pane-${tab}`)?.classList.remove('hidden');
+  if (tab === 'chat') {
+    AppState.unreadChat = 0;
+    updateChatUnreadBadges();
+    const el = document.getElementById('chatMessagesEl');
+    if (el) el.scrollTop = el.scrollHeight;
+  } else if (tab === 'transcript') {
+    renderTranscriptList();
+  }
+}
+
+function updateChatUnreadBadges() {
+  const n = AppState.unreadChat;
+  ['chatUnreadBadge', 'chatTabBadge'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = n > 99 ? '99+' : String(n);
+    el.classList.toggle('hidden', n <= 0);
+  });
+}
+
+// ==================== LIVE TRANSCRIPT SIDEBAR (.TXT EXPORT) ====================
+function appendTranscriptEntry(entry) {
+  AppState.transcript.push(entry);
+  if (AppState.transcript.length > 300) AppState.transcript.shift();
+  renderTranscriptList();
+}
+
+function renderTranscriptList() {
+  const el = document.getElementById('transcriptListEl');
+  const cnt = document.getElementById('transcriptCount');
+  if (cnt) cnt.textContent = String(AppState.transcript.length);
+  if (!el) return;
+
+  if (!AppState.transcript.length) {
+    el.innerHTML = '<div class="empty-state">Speak with <strong>Live Translate</strong> or run the <strong>4-Lang Demo</strong> — every translated line appears here ready for <code>.txt</code> download.</div>';
+    return;
+  }
+
+  const tgt = AppState.listenLang;
+  const tgtName = VOICE_LANGS[tgt]?.name || tgt.toUpperCase();
+
+  el.innerHTML = AppState.transcript.map((item) => {
+    const srcName = VOICE_LANGS[item.srcLang]?.name || item.srcLang;
+    const translated = (item.translations && item.translations[tgt]) || item.originalText;
+    return `
+      <div class="transcript-item">
+        <div class="chat-meta">
+          <strong>${escapeHtml(item.speaker)} • ${escapeHtml(srcName)}</strong>
+          <span>${escapeHtml(item.time)}</span>
+        </div>
+        <div class="transcript-orig">🎙 ${escapeHtml(item.originalText)}</div>
+        <div class="transcript-trans">🔊 (${escapeHtml(tgtName)}): ${escapeHtml(translated)}</div>
+      </div>
+    `;
+  }).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+function buildTranscriptTxt() {
+  const tgt = AppState.listenLang;
+  const tgtName = VOICE_LANGS[tgt]?.name || tgt.toUpperCase();
+  const header = [
+    `BMeet Live Translated Transcript — Room ${AppState.roomCode}`,
+    `Company: Bright Career Technology Private Limited`,
+    `Exported: ${new Date().toLocaleString()}`,
+    `Selected Listening Language: ${tgtName} (${tgt.toUpperCase()})`,
+    '====================================================================',
+    ''
+  ].join('\n');
+
+  const lines = AppState.transcript.map((item, idx) => {
+    const srcName = VOICE_LANGS[item.srcLang]?.name || item.srcLang;
+    const translated = (item.translations && item.translations[tgt]) || item.originalText;
+    return [
+      `${idx + 1}. [${item.time}] ${item.speaker} (${srcName})`,
+      `   Original:   ${item.originalText}`,
+      `   Translated (${tgtName}): ${translated}`,
+      ''
+    ].join('\n');
+  }).join('\n');
+
+  return header + (lines || 'No spoken transcript lines recorded yet.\n');
+}
+
+function downloadTranscriptTxt() {
+  if (!AppState.transcript.length) {
+    return showToast('No transcript lines yet — speak or start the 4-Lang Demo first!');
+  }
+  const blob = new Blob([buildTranscriptTxt()], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BMeet_${AppState.roomCode}_Transcript.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  showToast('📥 Translated transcript downloaded (.txt)!');
+}
+
+function copyTranscriptTxt() {
+  if (!AppState.transcript.length) {
+    return showToast('No transcript lines to copy yet.');
+  }
+  copyTextFallback(buildTranscriptTxt());
+  showToast('📋 Translated transcript copied!');
+}
+
+function clearTranscriptLog() {
+  AppState.transcript = [];
+  renderTranscriptList();
+  showToast('🗑️ Transcript cleared');
+}
+
+function syncHostUI() {
+  const isHost = AppState.role === 'host';
+  document.getElementById('hostControlsBox')?.classList.toggle('hidden', !isHost);
+  document.getElementById('lockIndicator')?.classList.toggle('hidden', !AppState.locked);
+  document.getElementById('lobbyIndicator')?.classList.toggle('hidden', !AppState.waitingRoomEnabled);
+  const lockBtn = document.getElementById('btnLockRoom');
+  if (lockBtn) lockBtn.textContent = AppState.locked ? '🔒 Unlock Room' : '🔓 Lock Room';
+  const lobBtn = document.getElementById('btnLobbyToggle');
+  if (lobBtn) lobBtn.textContent = AppState.waitingRoomEnabled ? '🚪 Waiting Room: ON' : '🚪 Waiting Room: OFF';
+
+  const wCount = document.getElementById('waitingCountBadge');
+  if (wCount) wCount.textContent = String(AppState.waitingGuests.length);
+
+  const banner = document.getElementById('lobbyKnockBanner');
+  if (isHost && AppState.waitingGuests.length > 0) {
+    const g = AppState.waitingGuests[0];
+    document.getElementById('knockBannerText').textContent = `🔔 ${g.name} wants to join this BMeet room`;
+    banner?.classList.remove('hidden');
+  } else {
+    banner?.classList.add('hidden');
+  }
+
+  const waitSec = document.getElementById('waitingListSection');
+  const waitEl = document.getElementById('waitingListEl');
+  if (waitSec && waitEl) {
+    if (isHost && AppState.waitingGuests.length > 0) {
+      waitSec.classList.remove('hidden');
+      waitEl.innerHTML = AppState.waitingGuests.map((g) => `
+        <div class="person-row">
+          <div>
+            <strong>${escapeHtml(g.name)}</strong>
+            <div style="font-size:0.72rem;color:var(--muted);">Waiting to join</div>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-teal btn-xs" onclick="admitGuestById('${g.id}')">✓</button>
+            <button class="btn btn-danger btn-xs" onclick="denyGuestById('${g.id}')">✕</button>
+          </div>
+        </div>
+      `).join('');
+    } else {
+      waitSec.classList.add('hidden');
+      waitEl.innerHTML = '';
+    }
+  }
+}
+
+function admitGuestById(id) {
+  AppState.waitingGuests = AppState.waitingGuests.filter((g) => g.id !== id);
+  hostAction('admit-guest', id);
+  syncHostUI();
+}
+
+function denyGuestById(id) {
+  AppState.waitingGuests = AppState.waitingGuests.filter((g) => g.id !== id);
+  hostAction('deny-guest', id);
+  syncHostUI();
+}
+
+function hostAction(action, targetPeerId = null) {
+  postRoomEvent({ type: 'host-action', action, targetPeerId });
+}
+
+function admitAllGuests() {
+  if (!AppState.waitingGuests.length) return;
+  const count = AppState.waitingGuests.length;
+  AppState.waitingGuests = [];
+  hostAction('admit-all');
+  syncHostUI();
+  showToast(`✓ Admitted all ${count} waiting guest(s)`);
+}
+
+function admitPendingGuest() {
+  const g = AppState.waitingGuests.shift();
+  if (g) hostAction('admit-guest', g.id);
+  syncHostUI();
+}
+
+function denyPendingGuest() {
+  const g = AppState.waitingGuests.shift();
+  if (g) hostAction('deny-guest', g.id);
+  syncHostUI();
+}
+
+function downloadAttendanceCsv() {
+  window.open(`/api/room/attendance?room=${encodeURIComponent(AppState.roomCode)}`, '_blank');
+}
+
+function renderParticipantsList() {
+  const el = document.getElementById('participantsListEl');
+  const countEl = document.getElementById('peopleCountTab');
+  if (countEl) countEl.textContent = String(AppState.participants.length);
+  if (!el) return;
+
+  el.innerHTML = AppState.participants.map((p) => `
+    <div class="person-row">
+      <div>
+        <strong>${escapeHtml(p.name)}</strong> ${p.role === 'host' ? '<span class="badge-mini">Host</span>' : ''}
+        <div style="font-size:0.72rem;color:var(--muted);">🎙 ${VOICE_LANGS[p.speakLang]?.code || p.speakLang} → 🔊 ${VOICE_LANGS[p.listenLang]?.code || p.listenLang}</div>
+      </div>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <span>${p.mic ? '🎙️' : '🔇'}</span>
+        ${AppState.role === 'host' && p.id !== AppState.peerId ? `<button class="btn btn-danger btn-xs" onclick="hostAction('kick','${p.id}')">✕</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function sendChatMsg() {
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  postRoomEvent({ type: 'chat', text });
+}
+
+async function renderChatList() {
+  const el = document.getElementById('chatMessagesEl');
+  if (!el) return;
+  const autoTr = document.getElementById('autoTranslateChatChk')?.checked;
+
+  const items = await Promise.all(AppState.chat.map(async (m) => {
+    let transHtml = '';
+    if (autoTr && m.lang && m.lang !== AppState.listenLang) {
+      if (!m._trCache) m._trCache = {};
+      if (!m._trCache[AppState.listenLang]) {
+        const res = await VoiceAI.translateDirect(m.text, m.lang, AppState.listenLang, false);
+        m._trCache[AppState.listenLang] = res.translated;
+      }
+      if (m._trCache[AppState.listenLang] !== m.text) {
+        transHtml = `<div class="chat-trans">🌐 ${escapeHtml(m._trCache[AppState.listenLang])}</div>`;
+      }
+    }
+    return `
+      <div class="chat-bubble">
+        <div class="chat-meta"><strong>${escapeHtml(m.author)}</strong><span>${m.time}</span></div>
+        <div>${escapeHtml(m.text)}</div>
+        ${transHtml}
+      </div>
+    `;
+  }));
+
+  el.innerHTML = items.join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+function createLivePoll() {
+  const q = document.getElementById('newPollQ').value.trim();
+  const opts = document.getElementById('newPollOpts').value.split(',').map((s) => s.trim()).filter(Boolean);
+  if (!q || opts.length < 2) return showToast('Enter a question and at least 2 comma-separated options.');
+  document.getElementById('newPollQ').value = '';
+  document.getElementById('newPollOpts').value = '';
+  postRoomEvent({ type: 'poll-create', question: q, options: opts });
+}
+
+function votePoll(pollId, optionId) {
+  postRoomEvent({ type: 'poll-vote', pollId, optionId });
+}
+
+function renderPollsList() {
+  const el = document.getElementById('pollsListEl');
+  if (!el) return;
+  el.innerHTML = AppState.polls.map((poll) => {
+    const total = poll.options.reduce((a, b) => a + b.votes, 0) || 1;
+    return `
+      <div class="poll-card">
+        <div style="font-weight:800;margin-bottom:4px;">${escapeHtml(poll.question)}</div>
+        ${poll.options.map((o) => {
+          const pct = Math.round((o.votes / total) * 100);
+          return `<button class="poll-opt-btn" onclick="votePoll('${poll.id}','${o.id}')">
+            <span>${escapeHtml(o.text)}</span><strong>${o.votes} (${pct}%)</strong>
+          </button>`;
+        }).join('')}
+      </div>
+    `;
+  }).join('');
+}
+
+function joinBreakout(id) {
+  postRoomEvent({ type: 'breakout-join', breakoutId: id });
+  showToast('🚪 Joined Breakout Pod');
+}
+
+function renderBreakoutsList() {
+  const el = document.getElementById('breakoutListEl');
+  if (!el) return;
+  el.innerHTML = AppState.breakoutRooms.map((br) => `
+    <div class="breakout-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>${escapeHtml(br.name)}</strong>
+        <button class="btn btn-teal btn-xs" onclick="joinBreakout('${br.id}')">Join</button>
+      </div>
+      <div style="font-size:0.74rem;color:var(--muted);margin-top:4px;">
+        ${br.members.length ? 'Members: ' + br.members.map((m) => escapeHtml(m.name)).join(', ') : 'No members yet'}
+      </div>
+    </div>
+  `).join('');
+}
+
+function addManualNote() {
+  const inp = document.getElementById('manualNoteInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  postRoomEvent({ type: 'note-add', noteType: 'Action', text });
+}
+
+function renderNotesList() {
+  const el = document.getElementById('notesListEl');
+  if (!el) return;
+  el.innerHTML = AppState.notes.slice().reverse().map((n) => `
+    <div class="note-item">
+      <div class="chat-meta"><strong style="color:var(--primary);">${escapeHtml(n.type)} • ${escapeHtml(n.speaker || '')}</strong><span>${n.time}</span></div>
+      <div>${escapeHtml(n.text)}</div>
+    </div>
+  `).join('');
+}
+
+function buildNotesMarkdown() {
+  return `# BMeet Meeting Summary — Room ${AppState.roomCode}\nGenerated by Bright Career Technology Private Limited\n\n` +
+    AppState.notes.map((n) => `- **[${n.time}] (${n.type} — ${n.speaker || 'System'}):** ${n.text}`).join('\n');
+}
+
+function exportMeetingNotes() {
+  const blob = new Blob([buildNotesMarkdown()], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BMeet_${AppState.roomCode}_Notes.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function copyMeetingNotes() {
+  navigator.clipboard?.writeText(buildNotesMarkdown()).catch(() => {});
+  showToast('📋 Meeting notes copied!');
+}
+
+// ==================== SHARE MODAL & LEAVE ====================
+function openShareModal() {
+  const base = window.location.origin;
+  const primary = `${base}/?room=${encodeURIComponent(AppState.roomCode)}`;
+  document.getElementById('sharePrimaryUrl').value = primary;
+
+  const lanBlock = document.getElementById('shareLanBlock');
+  if (AppState.lanIp && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    document.getElementById('shareLanUrl').value = `http://${AppState.lanIp}:${AppState.port}/?room=${encodeURIComponent(AppState.roomCode)}`;
+    lanBlock?.classList.remove('hidden');
+  } else {
+    lanBlock?.classList.add('hidden');
+  }
+  document.getElementById('shareModal')?.classList.remove('hidden');
+}
+
+function closeShareModal() {
+  document.getElementById('shareModal')?.classList.add('hidden');
+}
+
+function copyInput(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.select();
+  navigator.clipboard?.writeText(el.value).catch(() => {});
+  showToast('📋 Link copied!');
+}
+
+function shareOnWhatsApp() {
+  const url = document.getElementById('sharePrimaryUrl').value;
+  const text = `Join my live BMeet video meeting (with Live Multilingual Voice Translator) — Room ${AppState.roomCode}: ${url}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function startClock() {
+  AppState.clockSeconds = 0;
+  clearInterval(AppState.clockInterval);
+  AppState.clockInterval = setInterval(() => {
+    AppState.clockSeconds++;
+    const m = String(Math.floor(AppState.clockSeconds / 60)).padStart(2, '0');
+    const s = String(AppState.clockSeconds % 60).padStart(2, '0');
+    const el = document.getElementById('meetClockText');
+    if (el) el.textContent = `${m}:${s} • BMeet HD • Room ${AppState.roomCode}`;
+  }, 1000);
+}
+
+function leaveMeeting() {
+  VoiceAI.stopRecognition();
+  if (VoiceAI.demoActive) {
+    VoiceAI.demoActive = false;
+    clearInterval(VoiceAI.demoTimer);
+  }
+  BMeetRTC.stopQualityMonitor();
+  BMeetRTC.stopRecording();
+  BMeetRTC.closeAllPeers();
+  BMeetRTC.stopLocalMedia();
+  setReconnectBanner(false);
+  document.getElementById('lobbyIndicator')?.classList.add('hidden');
+  if (AppState.sse) {
+    AppState.sse.close();
+    AppState.sse = null;
+  }
+  clearInterval(AppState.clockInterval);
+  AppState.demoTilesActive = false;
+  AppState.handRaised = false;
+  AppState.spotlightMode = false;
+  AppState.spotlightId = null;
+  AppState.unreadChat = 0;
+  AppState.transcript = [];
+  updateChatUnreadBadges();
+  renderTranscriptList();
+  closeMobileDockMore();
+  document.getElementById('presentingBanner')?.classList.add('hidden');
+  const demoBtn = document.getElementById('demoRunBtn');
+  if (demoBtn) demoBtn.textContent = '▶ 4-Lang Demo';
+  const voiceBtn = document.getElementById('voiceListenBtn');
+  if (voiceBtn) {
+    voiceBtn.textContent = '🎙 Live Translate';
+    voiceBtn.classList.remove('btn-danger');
+    voiceBtn.classList.add('btn-teal');
+  }
+  document.getElementById('recIndicator')?.classList.add('hidden');
+  document.getElementById('sideDrawer')?.classList.add('hidden');
+  document.getElementById('waitingOverlay')?.classList.add('hidden');
+  document.getElementById('meetingView')?.classList.add('hidden');
+  document.getElementById('greenRoomView')?.classList.add('hidden');
+  document.getElementById('mainTopbar')?.classList.remove('hidden');
+  document.getElementById('homeView')?.classList.remove('hidden');
+  try { history.replaceState({}, '', '/'); } catch (_) {}
+}

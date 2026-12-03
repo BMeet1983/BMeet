@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BMeet — HD Video Meetings &amp; Live Voice Translator | Bright Career Technology</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0F766E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BMeet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- ==================== TOP NAVIGATION BAR (HOME & LOBBY) ==================== -->
+<header class="topbar" id="mainTopbar">
+  <div class="brand-wrap" onclick="goHome()">
+    <img src="/icon.svg" alt="BMeet" class="brand-logo">
+    <div>
+      <div class="brand-name">BMeet <span class="brand-pill">HD + Voice AI</span></div>
+      <div class="brand-sub" data-i18n="companyName">Bright Career Technology Pvt. Ltd.</div>
+    </div>
+  </div>
+
+  <div class="top-actions">
+    <div class="paused-chip" title="BDesign is paused for now per your plan">
+      <span>🎨 BDesign</span>
+      <span class="paused-tag" data-i18n="pausedTag">Paused</span>
+    </div>
+
+    <select id="uiLangSelect" class="pill-select" onchange="setSiteLang(this.value)" aria-label="Website Language">
+      <option value="en">🌐 English</option>
+      <option value="bn">🌐 বাংলা</option>
+      <option value="hi">🌐 हिन्दी</option>
+    </select>
+
+    <button class="icon-pill" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Mode">☀️</button>
+    <button class="btn btn-primary btn-sm" onclick="openGreenRoom(generateRoomCode())" data-i18n="newMeetingBtn">+ New Meeting</button>
+  </div>
+</header>
+
+<!-- ==================== VIEW 1: LANDING / HOME ==================== -->
+<main id="homeView" class="home-view">
+  <section class="hero-grid">
+    <div class="hero-left">
+      <div class="hero-eyebrow" data-i18n="heroBadge">⚡ Bright Career Technology — Flagship Meeting Platform</div>
+      <h1 data-i18n="heroTitle">Speak Any Language.<br><span>Meet Live in HD.</span></h1>
+      <p class="hero-desc" data-i18n="heroDesc">
+        Host crystal-clear 1080p video meetings with our built-in <strong>Many-to-Many Live Voice Translator</strong> — you speak Bengali, Ram hears English, Shyam hears Bengali, Jadu hears Hindi, and Madhu hears Telugu in real time!
+      </p>
+
+      <div class="join-card">
+        <div class="join-row">
+          <button class="btn btn-primary btn-lg" onclick="openGreenRoom(generateRoomCode())" data-i18n="startInstant">🎥 Start Instant BMeet</button>
+          <div class="code-input-wrap">
+            <input type="text" id="homeRoomInput" placeholder="Enter code (e.g. BCT-2026)" value="BCT-2026">
+            <button class="btn btn-outline" onclick="joinFromHome()" data-i18n="joinBtn">Join →</button>
+          </div>
+        </div>
+        <div class="quick-demo-row">
+          <button class="btn btn-teal-soft" onclick="startFourLanguageDemo()" data-i18n="tryDemoBtn">🎙 Try 4-Language Live Demo (Ram / Shyam / Jadu / Madhu)</button>
+          <button class="btn btn-ghost hidden" id="installPwaBtn">📲 Install BMeet App</button>
+        </div>
+      </div>
+
+      <div class="trust-pills">
+        <span>✅ Multi-Device WebRTC HD</span>
+        <span>✅ 6 Indian &amp; Global Languages</span>
+        <span>✅ Waiting Lobby &amp; Host Controls</span>
+        <span>✅ Local Recording &amp; Auto Notes</span>
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <div class="preview-card">
+        <div class="preview-header">
+          <span class="live-dot"></span>
+          <strong>BMeet Live Voice Matrix</strong>
+          <span class="badge-mini">0.9s Delay</span>
+        </div>
+        <div class="demo-matrix">
+          <div class="matrix-tile active">
+            <div class="m-avatar" style="background:#0F766E;">SH</div>
+            <div>
+              <div class="m-name">Shyam (Host)</div>
+              <div class="m-lang">🎙 Speaks: বাংলা</div>
+            </div>
+            <span class="m-wave">Speaking</span>
+          </div>
+          <div class="matrix-tile">
+            <div class="m-avatar" style="background:#2563EB;">RA</div>
+            <div>
+              <div class="m-name">Ram (Client)</div>
+              <div class="m-lang">🔊 Hears: English</div>
+            </div>
+            <span class="m-pill">EN</span>
+          </div>
+          <div class="matrix-tile">
+            <div class="m-avatar" style="background:#D97706;">JA</div>
+            <div>
+              <div class="m-name">Jadu (Sales)</div>
+              <div class="m-lang">🔊 Hears: हिन्दी</div>
+            </div>
+            <span class="m-pill">HI</span>
+          </div>
+          <div class="matrix-tile">
+            <div class="m-avatar" style="background:#DB2777;">MA</div>
+            <div>
+              <div class="m-name">Madhu (Tech)</div>
+              <div class="m-lang">🔊 Hears: తెలుగు</div>
+            </div>
+            <span class="m-pill">TE</span>
+          </div>
+        </div>
+        <div class="preview-caption">
+          <div class="pc-orig">🎙 বাংলা: “সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট সেশনে স্বাগতম।”</div>
+          <div class="pc-trans">🔊 EN: “Hello everyone! Welcome to Bright Career Technology’s BMeet session.”</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features-strip">
+    <div class="feat-box">
+      <div class="feat-ico">🌐</div>
+      <h3 data-i18n="f1Title">Many-to-Many Live Voice</h3>
+      <p data-i18n="f1Desc">Everyone speaks naturally in their native tongue and hears every other participant in their chosen language with automatic audio ducking.</p>
+    </div>
+    <div class="feat-box">
+      <div class="feat-ico">🛡️</div>
+      <h3 data-i18n="f2Title">Pro Host Controls &amp; Lobby</h3>
+      <p data-i18n="f2Desc">Enable Waiting Room knock-to-join, Lock Room, Mute All, Spotlight Speaker, Breakout Rooms, and 1-click Attendance CSV export.</p>
+    </div>
+    <div class="feat-box">
+      <div class="feat-ico">🎬</div>
+      <h3 data-i18n="f3Title">Screen Share, Record &amp; Notes</h3>
+      <p data-i18n="f3Desc">Share your screen in HD, record meetings directly as WebM video, run live Polls, and download multilingual AI Meeting Notes.</p>
+    </div>
+    <div class="feat-box">
+      <div class="feat-ico">📱</div>
+      <h3 data-i18n="f4Title">Mobile-First &amp; Zero-Install</h3>
+      <p data-i18n="f4Desc">Works on Desktop, Android &amp; iOS browsers with 1-tap WhatsApp room links and PWA Home Screen install.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== VIEW 2: PRE-JOIN GREEN ROOM ==================== -->
+<section id="greenRoomView" class="greenroom-view hidden">
+  <div class="greenroom-card">
+    <div class="gr-head">
+      <div>
+        <h2 data-i18n="grTitle">Ready to Join BMeet?</h2>
+        <div class="gr-room-tag">Room Code: <strong id="grRoomCode">BCT-2026</strong></div>
+      </div>
+      <button class="close-x" onclick="closeGreenRoom()" title="Back to Home">✕</button>
+    </div>
+
+    <div class="gr-body">
+      <div class="gr-video-box">
+        <video id="grPreviewVideo" autoplay playsinline muted></video>
+        <div id="grVideoOffOverlay" class="video-off-overlay hidden">
+          <div class="big-avatar" id="grAvatarInitials">SH</div>
+          <span>Camera is Off</span>
+        </div>
+        <div class="gr-media-bar">
+          <button class="circle-btn active" id="grMicBtn" onclick="togglePreJoinMic()" title="Toggle Microphone">🎙️</button>
+          <button class="circle-btn active" id="grCamBtn" onclick="togglePreJoinCam()" title="Toggle Camera">📹</button>
+          <button class="circle-btn" id="grLightBtn" onclick="toggleStudioLight()" title="AI Studio Light">✨</button>
+          <button class="circle-btn" id="grBlurBtn" onclick="toggleBgBlur()" title="Soft Focus">🌫️</button>
+        </div>
+      </div>
+
+      <div class="gr-form">
+        <label data-i18n="yourName">Your Display Name</label>
+        <input type="text" id="grNameInput" placeholder="e.g. Shyam (Host)" value="Shyam (Host)" oninput="updateGreenRoomAvatar()">
+
+        <div class="gr-lang-grid">
+          <div>
+            <label data-i18n="iSpeakLabel">🎙 I Speak (আমি বলব)</label>
+            <select id="grSpeakLang">
+              <option value="bn" selected>বাংলা (Bengali)</option>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="te">తెలుగు (Telugu)</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+              <option value="mr">मराठी (Marathi)</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="iListenLabel">🔊 I Listen In (আমি শুনব)</label>
+            <select id="grListenLang">
+              <option value="en" selected>English</option>
+              <option value="bn">বাংলা (Bengali)</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="te">తెలుగు (Telugu)</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+              <option value="mr">मराठी (Marathi)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="toggle-inline gr-security-toggle">
+          <input type="checkbox" id="grWaitingRoomChk">
+          <span>🛡️ Start with Waiting Room ON (Host approves guests)</span>
+        </label>
+
+        <div class="gr-tip">
+          💡 <strong>Tip:</strong> Open this same room link on a 2nd browser tab or mobile phone on the same server to test live 2-way HD video &amp; real-time multilingual translation!
+        </div>
+
+        <div class="gr-actions">
+          <button class="btn btn-primary btn-lg full-w" onclick="enterMeetingRoom()" data-i18n="joinNowBtn">Join BMeet Now →</button>
+          <button class="btn btn-outline full-w" onclick="closeGreenRoom()" data-i18n="cancelBack">✕ Back to Home</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== VIEW 3: WAITING ROOM OVERLAY ==================== -->
+<div id="waitingOverlay" class="modal-backdrop hidden">
+  <div class="modal-box center-text">
+    <button class="close-x modal-x" onclick="leaveMeeting()">✕</button>
+    <div class="pulse-ring">🔔</div>
+    <h3>Waiting for the Host to Admit You</h3>
+    <p id="waitingMessage">You knocked on room <strong id="waitingRoomId">BCT-2026</strong>. You will enter automatically once approved.</p>
+    <button class="btn btn-outline" onclick="leaveMeeting()">Cancel &amp; Leave</button>
+  </div>
+</div>
+
+<!-- ==================== VIEW 4: LIVE BMEET MEETING STAGE ==================== -->
+<section id="meetingView" class="meeting-view hidden">
+  <!-- Meeting Header -->
+  <div class="meet-topbar">
+    <div class="meet-left">
+      <img src="/icon.svg" alt="BMeet" class="mini-logo">
+      <div>
+        <div class="meet-room-title">
+          <strong id="meetRoomBadge">BCT-2026</strong>
+          <span class="net-badge good" id="netQualityBadge" title="Live Connection Quality">
+            <span class="net-bars"><i></i><i></i><i></i></span>
+            <span id="netQualityLabel">Good</span>
+          </span>
+          <span class="rec-badge hidden" id="recIndicator">● REC <span id="recTimer">00:00</span></span>
+          <span class="lock-badge hidden" id="lockIndicator">🔒 Locked</span>
+          <span class="lobby-badge hidden" id="lobbyIndicator">🛡️ Lobby ON</span>
+        </div>
+        <div class="meet-meta" id="meetClockText">00:00 • BMeet HD • Bright Career Tech</div>
+      </div>
+    </div>
+
+    <div class="meet-center-voice">
+      <span class="v-lbl">🎙</span>
+      <select id="liveSpeakLang" class="mini-select" onchange="onLiveLanguageChanged()" title="Language You Speak">
+        <option value="bn">বাংলা</option>
+        <option value="en">English</option>
+        <option value="hi">हिन्दी</option>
+        <option value="te">తెలుగు</option>
+        <option value="ta">தமிழ்</option>
+        <option value="mr">मराठी</option>
+      </select>
+      <span class="v-arrow">→</span>
+      <span class="v-lbl">🔊</span>
+      <select id="liveListenLang" class="mini-select" onchange="onLiveLanguageChanged()" title="Language You Hear">
+        <option value="en">English</option>
+        <option value="bn">বাংলা</option>
+        <option value="hi">हिन्दी</option>
+        <option value="te">తెలుగు</option>
+        <option value="ta">தமிழ்</option>
+        <option value="mr">मराठी</option>
+      </select>
+
+      <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 Live Translate</button>
+      <button class="btn btn-gold btn-xs" id="demoRunBtn" onclick="toggleFourLangDemoInRoom()">▶ 4-Lang Demo</button>
+      <button class="icon-mini active" id="ttsToggleBtn" onclick="toggleVoiceAudioOutput()" title="Translated Voice Audio ON/OFF">🔊</button>
+    </div>
+
+    <div class="meet-right">
+      <button class="btn btn-teal-soft btn-xs" id="copyRoomLinkBtn" onclick="copyMeetingLinkQuick()" title="Copy Meeting Link">🔗 Copy Link</button>
+      <button class="btn btn-outline btn-xs" id="layoutBtn" onclick="toggleGridLayout()" title="Switch Grid / Spotlight">⊞ Spotlight</button>
+      <button class="btn btn-outline btn-xs" onclick="openShareModal()">📤 Invite</button>
+      <button class="icon-mini" id="meetThemeToggleBtn" onclick="toggleTheme()" title="Theme">☀️</button>
+      <button class="close-x sm-x" onclick="leaveMeeting()" title="Leave Meeting">✕</button>
+    </div>
+  </div>
+
+  <!-- Reconnecting Status Banner -->
+  <div id="reconnectBanner" class="reconnect-banner hidden">
+    <span id="reconnectBannerText">🔄 Connection interrupted — reconnecting automatically...</span>
+  </div>
+
+  <!-- Screen Share Active Presentation Banner -->
+  <div id="presentingBanner" class="presenting-banner hidden">
+    <span>🖥️ <strong id="presentingBannerText">You are presenting your screen to everyone</strong></span>
+    <button class="btn btn-danger btn-xs" onclick="toggleScreenShare(true)">⏹ Stop Presenting</button>
+  </div>
+
+  <!-- Host Lobby Knock Banner -->
+  <div id="lobbyKnockBanner" class="knock-banner hidden">
+    <span id="knockBannerText">🔔 Guest wants to join this BMeet room</span>
+    <div class="knock-actions">
+      <button class="btn btn-teal btn-xs" onclick="admitPendingGuest()">✓ Admit</button>
+      <button class="btn btn-danger btn-xs" onclick="denyPendingGuest()">✕ Deny</button>
+    </div>
+  </div>
+
+  <!-- Main Stage + Slide-Over Side Panel -->
+  <div class="meet-workspace">
+    <div class="stage-area">
+      <!-- Floating Reactions Layer -->
+      <div id="reactionsLayer" class="reactions-layer"></div>
+
+      <!-- Dynamic Video Grid -->
+      <div id="videoGrid" class="video-grid count-1"></div>
+
+      <!-- Dual Live Subtitles Overlay -->
+      <div id="subtitlesBox" class="subtitles-box">
+        <div class="sub-head">
+          <span class="sub-tag">🌐 Many-to-Many Live Voice Translator</span>
+          <span id="duckingStatus" class="duck-badge hidden">🎚 Audio Ducking 18%</span>
+          <button class="btn btn-ghost btn-xxs" onclick="openDrawerTab('transcript')" title="Open Live Transcript Sidebar">📜 Transcript</button>
+          <button class="sub-close" onclick="toggleSubtitlesBox()" title="Hide Subtitles">✕</button>
+        </div>
+        <div id="subOriginal" class="sub-orig">Click <strong>🎙 Live Translate</strong> to speak in your language, or click <strong>▶ 4-Lang Demo</strong>!</div>
+        <div id="subTranslated" class="sub-trans">Everyone hears translations live in their own selected language.</div>
+        <div class="quick-speak-bar">
+          <input type="text" id="manualVoiceInput" placeholder="Type &amp; press Enter to test live voice translation across languages..." onkeydown="if(event.key==='Enter') sendManualVoicePhrase()">
+          <button class="btn btn-teal btn-xs" onclick="sendManualVoicePhrase()">Translate &amp; Speak</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side Drawer (People / Chat / Transcript / Polls / Breakouts / AI Notes) -->
+    <aside id="sideDrawer" class="side-drawer hidden">
+      <div class="drawer-header">
+        <div class="drawer-tabs">
+          <button class="dtab active" data-tab="people" onclick="switchDrawerTab('people')">👥 <span id="peopleCountTab">1</span></button>
+          <button class="dtab" data-tab="chat" onclick="switchDrawerTab('chat')">💬 Chat <span id="chatTabBadge" class="unread-badge hidden">0</span></button>
+          <button class="dtab" data-tab="transcript" onclick="switchDrawerTab('transcript')">📜 Transcript</button>
+          <button class="dtab" data-tab="polls" onclick="switchDrawerTab('polls')">📊 Polls</button>
+          <button class="dtab" data-tab="breakouts" onclick="switchDrawerTab('breakouts')">🚪 Pods</button>
+          <button class="dtab" data-tab="notes" onclick="switchDrawerTab('notes')">📝 Notes</button>
+        </div>
+        <button class="close-x sm-x" onclick="closeSideDrawer()" title="Close Panel">✕</button>
+      </div>
+
+      <!-- Tab: People & Host Controls -->
+      <div class="drawer-pane" id="pane-people">
+        <div id="hostControlsBox" class="host-controls-card hidden">
+          <div class="hc-title">🛡️ Host Controls</div>
+          <div class="hc-grid">
+            <button class="btn btn-outline btn-xs" onclick="hostAction('mute-all')">🔇 Mute All</button>
+            <button class="btn btn-outline btn-xs" id="btnLockRoom" onclick="hostAction('toggle-lock')">🔓 Lock Room</button>
+            <button class="btn btn-outline btn-xs" id="btnLobbyToggle" onclick="hostAction('toggle-lobby')">🚪 Waiting Room: OFF</button>
+            <button class="btn btn-outline btn-xs" onclick="downloadAttendanceCsv()">📥 Attendance CSV</button>
+          </div>
+        </div>
+        <div id="waitingListSection" class="hidden">
+          <div class="waiting-sec-head">
+            <div class="sec-mini-title" style="margin:0;">Waiting Lobby (<span id="waitingCountBadge">0</span>)</div>
+            <button class="btn btn-teal btn-xxs" onclick="admitAllGuests()">✓ Admit All</button>
+          </div>
+          <div id="waitingListEl"></div>
+        </div>
+        <div class="sec-mini-title">In This Meeting</div>
+        <div id="participantsListEl" class="people-list"></div>
+      </div>
+
+      <!-- Tab: Live Chat -->
+      <div class="drawer-pane hidden" id="pane-chat">
+        <div class="chat-top-bar">
+          <label class="toggle-inline">
+            <input type="checkbox" id="autoTranslateChatChk" checked onchange="renderChatList()">
+            <span>Auto-translate chat to my listening language</span>
+          </label>
+        </div>
+        <div id="chatMessagesEl" class="chat-feed"></div>
+        <div class="drawer-input-row">
+          <input type="text" id="chatInput" placeholder="Send a message to everyone..." onkeydown="if(event.key==='Enter') sendChatMsg()">
+          <button class="btn btn-primary btn-xs" onclick="sendChatMsg()">Send</button>
+        </div>
+      </div>
+
+      <!-- Tab: Live Translated Transcript Sidebar -->
+      <div class="drawer-pane hidden" id="pane-transcript">
+        <div class="transcript-toolbar">
+          <div class="small-muted" style="margin:0;">Live original + translated log (<span id="transcriptCount">0</span> lines)</div>
+          <div class="notes-actions">
+            <button class="btn btn-teal btn-xs" onclick="downloadTranscriptTxt()">📥 Download .txt</button>
+            <button class="btn btn-outline btn-xs" onclick="copyTranscriptTxt()">📋 Copy</button>
+            <button class="btn btn-ghost btn-xs" onclick="clearTranscriptLog()" title="Clear Transcript">🗑️</button>
+          </div>
+        </div>
+        <div id="transcriptListEl" class="transcript-feed">
+          <div class="empty-state">Speak with <strong>Live Translate</strong> or run the <strong>4-Lang Demo</strong> — every translated line appears here ready for <code>.txt</code> download.</div>
+        </div>
+      </div>
+
+      <!-- Tab: Interactive Polls -->
+      <div class="drawer-pane hidden" id="pane-polls">
+        <div class="poll-creator">
+          <input type="text" id="newPollQ" placeholder="Ask a live poll question...">
+          <input type="text" id="newPollOpts" placeholder="Options comma-separated (Yes, No, Maybe)">
+          <button class="btn btn-primary btn-xs full-w" onclick="createLivePoll()">+ Launch Live Poll</button>
+        </div>
+        <div id="pollsListEl" class="polls-list"></div>
+      </div>
+
+      <!-- Tab: Breakout Rooms -->
+      <div class="drawer-pane hidden" id="pane-breakouts">
+        <p class="small-muted">Split large meetings or classes into focused breakout pods:</p>
+        <div id="breakoutListEl" class="breakout-list"></div>
+      </div>
+
+      <!-- Tab: AI Meeting Notes -->
+      <div class="drawer-pane hidden" id="pane-notes">
+        <div class="notes-actions">
+          <button class="btn btn-teal btn-xs" onclick="exportMeetingNotes()">📥 Download Notes (.md)</button>
+          <button class="btn btn-outline btn-xs" onclick="copyMeetingNotes()">📋 Copy All</button>
+        </div>
+        <div id="notesListEl" class="notes-feed"></div>
+        <div class="drawer-input-row">
+          <input type="text" id="manualNoteInput" placeholder="Add an action item..." onkeydown="if(event.key==='Enter') addManualNote()">
+          <button class="btn btn-primary btn-xs" onclick="addManualNote()">+ Add</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Bottom Floating Glass Control Dock (Collapsible on Mobile) -->
+  <footer class="meet-dock" id="meetDock">
+    <div class="dock-shell">
+      <!-- Primary Controls (Always Visible on Desktop & Mobile) -->
+      <div class="dock-primary">
+        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="Toggle Microphone">
+          <span>🎙️</span><small>Mic</small>
+        </button>
+        <button class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" title="Toggle Camera">
+          <span>📹</span><small>Camera</small>
+        </button>
+        <button class="dock-btn" id="btnScreen" onclick="toggleScreenShare()" title="Present Screen">
+          <span>🖥️</span><small>Present</small>
+        </button>
+        <div class="react-wrap">
+          <button class="dock-btn" id="btnReact" onclick="toggleReactionPicker()" title="Quick Emoji Reactions">
+            <span>😊</span><small>React</small>
+          </button>
+          <div id="reactionPicker" class="reaction-picker hidden">
+            <button onclick="sendReaction('👍')">👍</button>
+            <button onclick="sendReaction('❤️')">❤️</button>
+            <button onclick="sendReaction('👏')">👏</button>
+            <button onclick="sendReaction('😂')">😂</button>
+            <button onclick="sendReaction('🎉')">🎉</button>
+            <button onclick="sendReaction('🔥')">🔥</button>
+            <button onclick="sendReaction('🙌')">🙌</button>
+            <button onclick="sendReaction('💯')">💯</button>
+          </div>
+        </div>
+        <button class="dock-btn" id="btnChatDock" onclick="openDrawerTab('chat')" title="Live Chat">
+          <span>🗨️</span><small>Chat</small>
+          <span id="chatUnreadBadge" class="dock-badge hidden">0</span>
+        </button>
+        <button class="dock-btn mobile-only-btn" id="btnDockMore" onclick="toggleMobileDockMore()" title="More Controls">
+          <span>⋯</span><small>More</small>
+        </button>
+      </div>
+
+      <!-- Secondary Controls (Inline on Desktop, Collapsible Glass Tray on Mobile) -->
+      <div class="dock-secondary" id="dockSecondary">
+        <button class="dock-btn" id="btnHand" onclick="toggleRaiseHand()" title="Raise Hand">
+          <span>✋</span><small>Hand</small>
+        </button>
+        <button class="dock-btn" id="btnStudioLight" onclick="toggleStudioLight()" title="AI Studio Light">
+          <span>✨</span><small>Light</small>
+        </button>
+        <button class="dock-btn" id="btnRecord" onclick="toggleRecording()" title="Record Video">
+          <span>⏺️</span><small>Record</small>
+        </button>
+        <button class="dock-btn" id="btnCC" onclick="toggleSubtitlesBox()" title="Toggle Live Subtitles">
+          <span>💬</span><small>CC / AI</small>
+        </button>
+        <button class="dock-btn" id="btnTranscriptDock" onclick="openDrawerTab('transcript')" title="Live Transcript">
+          <span>📜</span><small>Transcript</small>
+        </button>
+        <button class="dock-btn" onclick="openDrawerTab('people')" title="Participants & Host Controls">
+          <span>👥</span><small>People</small>
+        </button>
+        <button class="dock-btn" onclick="openDrawerTab('polls')" title="Polls, Pods & Notes">
+          <span>📊</span><small>Tools</small>
+        </button>
+        <button class="dock-btn" onclick="copyMeetingLinkQuick()" title="Copy Meeting Link">
+          <span>🔗</span><small>Link</small>
+        </button>
+      </div>
+
+      <!-- End Call Button -->
+      <button class="dock-btn dock-end" onclick="leaveMeeting()" title="Leave Meeting">
+        <span>📞</span><small>Leave</small>
+      </button>
+    </div>
+  </footer>
+</section>
+
+<!-- ==================== SHARE / INVITE MODAL ==================== -->
+<div id="shareModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeShareModal()">
+  <div class="modal-box">
+    <button class="close-x modal-x" onclick="closeShareModal()" title="Close">✕</button>
+    <h3>📤 Share BMeet Room Link</h3>
+    <p class="small-muted">Invite anyone to join live on Desktop or Mobile:</p>
+
+    <label>Meeting Room Link (Current Host)</label>
+    <div class="copy-row">
+      <input type="text" id="sharePrimaryUrl" readonly>
+      <button class="btn btn-primary btn-xs" onclick="copyInput('sharePrimaryUrl')">Copy</button>
+    </div>
+
+    <div id="shareLanBlock" class="hidden">
+      <label>Same Wi-Fi Mobile Link (LAN)</label>
+      <div class="copy-row">
+        <input type="text" id="shareLanUrl" readonly>
+        <button class="btn btn-outline btn-xs" onclick="copyInput('shareLanUrl')">Copy</button>
+      </div>
+    </div>
+
+    <div class="share-cta-row">
+      <button class="btn btn-teal full-w" onclick="shareOnWhatsApp()">💬 Share Invite on WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toastWrap" class="toast-wrap"></div>
+
+<script src="/js/i18n.js"></script>
+<script src="/js/webrtc.js"></script>
+<script src="/js/voice-ai.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

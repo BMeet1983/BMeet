@@ -1,0 +1,16 @@
+{
+  "name": "bmeet-by-bright-career-tech",
+  "version": "1.0.0",
+  "description": "BMeet — Real-Time HD Video Conferencing & Many-to-Many Live Voice Translator by Bright Career Technology Private Limited",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "check": "node --check server.js && node --check public/js/app.js && node --check public/js/webrtc.js && node --check public/js/voice-ai.js && node --check public/js/i18n.js && node --check public/sw.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "Bright Career Technology Private Limited",
+  "license": "MIT"
+}
