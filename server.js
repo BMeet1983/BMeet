@@ -408,15 +408,15 @@ function serveStatic(req, res, pathname) {
     const contentType = isManifest
       ? 'application/manifest+json; charset=utf-8'
       : (MIME[ext] || 'application/octet-stream');
-    const cacheHeader = isSw
-      ? 'no-cache, no-store, must-revalidate'
-      : (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico')
-        ? 'public, max-age=86400'
-        : 'no-cache';
+    const isImage = (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico');
     const extraHeaders = {
       'Content-Type': contentType,
-      'Cache-Control': cacheHeader
+      'Cache-Control': isImage ? 'public, max-age=86400' : 'no-cache, no-store, must-revalidate'
     };
+    if (!isImage) {
+      extraHeaders['Pragma'] = 'no-cache';
+      extraHeaders['Expires'] = '0';
+    }
     if (isSw) extraHeaders['Service-Worker-Allowed'] = '/';
     res.writeHead(200, getSecurityHeaders(extraHeaders));
     res.end(data);

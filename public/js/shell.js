@@ -363,36 +363,29 @@ const BimiShell = {
       return;
     }
 
-    const consent = confirm(
-      'Contact Access Permission:\n\nAllow BMeet & BTalk to check ONLY the contacts you choose to see who already has an account? Your phonebook is never accessed or uploaded silently.'
-    );
-    if (!consent) return;
+    const caps = typeof BMeetContacts !== 'undefined'
+      ? BMeetContacts.detectCapabilities()
+      : { hasWebContactPicker: false, hasNativeFullAccess: false };
 
-    // 1. Native Android / iOS Bridge if inside wrapped native app
-    if (window.BimiNativeBridge && typeof window.BimiNativeBridge.getPhoneContacts === 'function') {
-      try {
-        const list = await window.BimiNativeBridge.getPhoneContacts();
-        return this.syncAndMergePhoneList(list);
-      } catch (_) {}
-    }
-
-    // 2. Real PWA Contact Picker API (Android Chrome / Edge)
-    if ('contacts' in navigator && typeof navigator.contacts.select === 'function') {
-      try {
-        const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
-        const entries = [];
-        for (const c of picked || []) {
-          const name = (Array.isArray(c.name) ? c.name[0] : c.name) || 'Phone Contact';
-          const tels = Array.isArray(c.tel) ? c.tel : (c.tel ? [c.tel] : []);
-          tels.forEach((phone) => { if (phone) entries.push({ name, phone }); });
-        }
-        if (entries.length) return this.syncAndMergePhoneList(entries);
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
+    // 1. Direct User-Click Web Contact Picker API (NO confirm() before select() so Android gesture stays active!)
+    if (caps.hasWebContactPicker) {
+      const res = await BMeetContacts.pickWithWebApi();
+      if (res.ok && res.contacts.length) {
+        BTalkApp.addImportedContacts(res.contacts, true);
+        BTalkApp.openSyncContactsModal();
+        showToast(`✅ Selected ${res.contacts.length} contact(s). Review or tap Check Selected.`);
+        return;
       }
+      if (res.code === 'CANCELLED' || res.code === 'EMPTY') {
+        showToast(res.message);
+        return;
+      }
+      showToast(res.message);
+      BTalkApp.openSyncContactsModal();
+      return;
     }
 
-    // 3. Fallback modal for Desktop / iPhone Safari (vCard .vcf import or manual phone matching)
+    // 2. Native Android App (Capacitor READ_CONTACTS) or fallback modal (Desktop / iOS / HTTP)
     BTalkApp.openSyncContactsModal();
   },
 
@@ -404,71 +397,133 @@ const BimiShell = {
     const reader = new FileReader();
     reader.onload = () => {
       const raw = String(reader.result || '');
-      const entries = [];
-      for (const card of raw.split(/BEGIN:VCARD/i)) {
-        if (!card.trim()) continue;
-        const fn = card.match(/FN[^:]*:([^\r\n]+)/i);
-        const name = fn ? fn[1].trim() : 'Phone Contact';
-        for (const m of card.matchAll(/TEL[^:]*:([^\r\n]+)/gi)) {
-          if (m[1]?.trim()) entries.push({ name, phone: m[1].trim() });
-        }
-      }
-      if (!entries.length) return showToast('No phone numbers found in .vcf file.');
-      this.syncAndMergePhoneList(entries);
+      const entries = typeof BMeetContacts !== 'undefined' ? BMeetContacts.parseVcf(raw) : [];
+      if (!entries.length) return showToast('No valid phone numbers found in .vcf file.');
+      BTalkApp.addImportedContacts(entries, true);
+      BTalkApp.openSyncContactsModal();
+      showToast(`📂 Loaded ${entries.length} contact(s) from .vcf. Search & select contacts to check.`);
     };
     reader.readAsText(file);
   },
 
-  async syncAndMergePhoneList(entries) {
-    const { ok, data } = await BTalkApp.api('/api/btalk/contacts/sync', {
-      method: 'POST',
-      body: { permissionGranted: true, contacts: entries }
-    });
-    if (!ok) return showToast(data.error || 'Contact sync failed');
-    const merged = [];
-    for (const m of data.onBimi || []) {
-      merged.push({
+  mergeMatchedPhoneContacts(onBimi, notOnBimi) {
+    const byKey = new Map(this.syncedPhoneContacts.map((p) => [p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`, p]));
+    for (const m of onBimi || []) {
+      const norm = typeof BMeetContacts !== 'undefined'
+        ? BMeetContacts.normalizePhone(m.matchedPhone || `${m.user.countryCode || ''}${m.user.phone || ''}`)
+        : { display: m.matchedPhone || '', digits: '', e164: '', matchKey: '' };
+      byKey.set(`u:${m.user.id}`, {
         name: m.user.displayName,
         phoneBookName: m.phoneBookName,
-        phone: m.user.phone ? `${m.user.countryCode || ''} ${m.user.phone}` : 'Private Number',
+        phone: norm.display || (m.user.phone ? `${m.user.countryCode || ''} ${m.user.phone}` : m.user.btalkId),
+        displayPhone: norm.display,
+        digits: norm.digits,
+        e164: norm.e164,
+        matchKey: norm.matchKey,
         registered: true,
         user: m.user
       });
     }
-    for (const n of data.notOnBimi || []) {
-      merged.push({
+    for (const n of notOnBimi || []) {
+      const norm = typeof BMeetContacts !== 'undefined'
+        ? BMeetContacts.normalizePhone(n.phone)
+        : { display: n.phone, digits: '', e164: '', matchKey: n.phone };
+      byKey.set(`p:${norm.matchKey || n.phone}`, {
         name: n.name,
-        phone: n.phone,
+        phone: norm.e164 || n.phone,
+        displayPhone: norm.display || n.phone,
+        digits: norm.digits,
+        e164: norm.e164,
+        matchKey: norm.matchKey,
         registered: false,
         user: null
       });
     }
-    this.syncedPhoneContacts = merged;
-    showToast(`✅ Synced: ${(data.onBimi || []).length} on BMeet & BTalk, ${(data.notOnBimi || []).length} to invite.`);
-    this.renderFullContactsPage();
+    this.syncedPhoneContacts = Array.from(byKey.values());
+    this.filterFullContactsLocal();
   },
 
-  async renderFullContactsPage() {
+  clearSyncedPhoneContacts() {
+    this.syncedPhoneContacts = [];
+    if (typeof BTalkApp !== 'undefined') {
+      BTalkApp.importedContacts = [];
+      BTalkApp.selectedContactIds.clear();
+    }
+    this.filterFullContactsLocal();
+    showToast('🗑️ Cleared imported phone contacts.');
+  },
+
+  clearFullContactsSearch() {
+    const inp = document.getElementById('waContactSearchInput');
+    if (inp) {
+      inp.value = '';
+      inp.focus();
+    }
+    document.getElementById('waContactSearchClearBtn')?.classList.add('hidden');
+    this.filterFullContactsLocal();
+  },
+
+  async renderFullContactsPage(skipNetworkFetch = false) {
     const box = document.getElementById('waContactsAlphaList');
-    const sub = document.getElementById('waContactsCountSub');
     if (!box) return;
 
     if (!BTalkApp.user) {
       box.innerHTML = `<div class="center-text" style="padding:26px;">
-        <p class="small-muted">Sign in once with your unified <strong>BMeet & BTalk</strong> account to view &amp; select your contacts.</p>
-        <button class="btn btn-blue btn-sm" onclick="BimiShell.openModule('bitk')">Sign In to BMeet & BTalk</button>
+        <p class="small-muted">Sign in once with your unified <strong>BMeet &amp; BTalk</strong> account to view &amp; select your contacts.</p>
+        <button class="btn btn-blue btn-sm" onclick="BimiShell.openModule('bitk')">Sign In to BMeet &amp; BTalk</button>
       </div>`;
       return;
     }
 
-    await BTalkApp.loadContacts();
+    // Fetch backend contacts once when opening the page (NEVER on every search keystroke!)
+    if (!skipNetworkFetch) {
+      await BTalkApp.loadContacts();
+    }
 
-    // Combine accepted contacts + suggested discoverable users + synced phonebook entries
+    // Update honest capability status banner on Contacts page
+    const statusText = document.getElementById('waContactsStatusText');
+    if (statusText && typeof BMeetContacts !== 'undefined') {
+      const caps = BMeetContacts.detectCapabilities();
+      if (caps.hasWebContactPicker) {
+        statusText.innerHTML = '✅ <strong>Android Contact Picker ready:</strong> Tap <strong>Contacts</strong> to pick people from your phone, search locally, and message or invite them.';
+      } else if (caps.hasNativeFullAccess) {
+        statusText.innerHTML = '✅ <strong>Android App Contacts ready:</strong> Tap <strong>Manage / Import</strong> to load &amp; search your Android contacts with permission.';
+      } else if (!caps.isSecure) {
+        statusText.innerHTML = 'ℹ️ <strong>Local HTTP detected:</strong> Open the live <strong>HTTPS</strong> URL on Android Chrome/Edge for direct Contact Picker, or use <strong>.vcf</strong> / <strong>Manage</strong>.';
+      } else {
+        statusText.innerHTML = '📱 Pick phone contacts on Android Chrome/Edge (HTTPS), or use <strong>.vcf</strong> / <strong>Manage</strong> on this browser.';
+      }
+    }
+
+    this.filterFullContactsLocal();
+  },
+
+  /**
+   * PART 3: 100% Local Instant Search on Full Contacts Page (ZERO API calls per keystroke).
+   */
+  filterFullContactsLocal() {
+    const box = document.getElementById('waContactsAlphaList');
+    const sub = document.getElementById('waContactsCountSub');
+    const clearSearchBtn = document.getElementById('waContactSearchClearBtn');
+    const clearSyncedBtn = document.getElementById('waClearSyncedBtn');
+    if (!box || !BTalkApp.user) return;
+
+    const q = (document.getElementById('waContactSearchInput')?.value || '').trim();
+    if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !q);
+    if (clearSyncedBtn) clearSyncedBtn.classList.toggle('hidden', this.syncedPhoneContacts.length === 0);
+
+    // Combine accepted contacts + discoverable users + synced phonebook entries (all in memory)
     const byKey = new Map();
     for (const c of BTalkApp.contacts.accepted || []) {
+      const rawPhone = c.user.phone ? `${c.user.countryCode || ''}${c.user.phone}` : '';
+      const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
       byKey.set(`u:${c.user.id}`, {
         name: c.user.displayName,
-        phone: c.user.phone ? `${c.user.countryCode || ''} ${c.user.phone}` : c.user.btalkId,
+        phone: norm ? norm.display : (rawPhone || c.user.btalkId),
+        displayPhone: norm ? norm.display : (rawPhone || c.user.btalkId),
+        digits: norm ? norm.digits : '',
+        e164: norm ? norm.e164 : '',
+        matchKey: norm ? norm.matchKey : '',
         registered: true,
         accepted: true,
         user: c.user
@@ -476,9 +531,15 @@ const BimiShell = {
     }
     for (const s of BTalkApp.suggestions || []) {
       if (!byKey.has(`u:${s.id}`)) {
+        const rawPhone = s.phone ? `${s.countryCode || ''}${s.phone}` : '';
+        const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
         byKey.set(`u:${s.id}`, {
           name: s.displayName,
-          phone: s.phone ? `${s.countryCode || ''} ${s.phone}` : s.btalkId,
+          phone: norm ? norm.display : (rawPhone || s.btalkId),
+          displayPhone: norm ? norm.display : (rawPhone || s.btalkId),
+          digits: norm ? norm.digits : '',
+          e164: norm ? norm.e164 : '',
+          matchKey: norm ? norm.matchKey : '',
           registered: true,
           accepted: false,
           user: s
@@ -486,30 +547,24 @@ const BimiShell = {
       }
     }
     for (const p of this.syncedPhoneContacts) {
-      const k = p.user ? `u:${p.user.id}` : `p:${p.phone}`;
+      const k = p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`;
       if (!byKey.has(k)) byKey.set(k, p);
     }
 
-    const q = (document.getElementById('waContactSearchInput')?.value || '').trim().toLowerCase();
-    let all = Array.from(byKey.values()).filter((item) => {
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        String(item.phone || '').toLowerCase().includes(q) ||
-        String(item.user?.btalkId || '').toLowerCase().includes(q) ||
-        String(item.user?.username || '').toLowerCase().includes(q)
-      );
-    });
+    const combined = Array.from(byKey.values());
+    const all = typeof BMeetContacts !== 'undefined'
+      ? BMeetContacts.filterContacts(combined, q)
+      : combined;
 
     all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     if (sub) sub.textContent = `${all.length} contact(s) • Alphabetical A–Z`;
 
     if (!all.length) {
-      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">No contacts matched. Tap <strong>Allow &amp; Pick Contacts</strong> above to find people on BMeet & BTalk.</div>`;
+      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">No contacts matched${q ? ` "<strong>${escapeHtml(q)}</strong>"` : ''}. Tap <strong>Contacts</strong> above to pick phone contacts.</div>`;
       return;
     }
 
-    // Group alphabetically A-Z
+    // Group alphabetically A-Z (Unicode regional names group cleanly under their first char or #)
     const groups = new Map();
     for (const item of all) {
       const ch = (item.name[0] || '#').toUpperCase();
@@ -535,13 +590,13 @@ const BimiShell = {
               <div style="min-width:0;">
                 <div style="font-weight:700;font-size:0.89rem;">${escapeHtml(item.name)} ${item.user?.verified ? '✓' : ''}</div>
                 <div style="font-size:0.74rem;color:var(--muted);">
-                  ${escapeHtml(item.phone || '')}${online ? ' • 🟢 Online' : ''}
+                  ${escapeHtml(item.displayPhone || item.phone || '')}${online ? ' • 🟢 Online' : ''}
                 </div>
               </div>
             </div>
             ${item.registered
-              ? `<span class="wa-status-chip registered">BMeet & BTalk</span>`
-              : `<button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BTalkApp.inviteExternalPhone('${escapeHtml(item.phone)}','${escapeHtml(item.name)}')">📤 Invite</button>`
+              ? `<span class="wa-status-chip registered">Message</span>`
+              : `<button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BTalkApp.inviteExternalPhone('${escapeHtml(item.e164 || item.phone)}','${escapeHtml(item.name)}')">📤 Invite</button>`
             }
           </div>
         `;

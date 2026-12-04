@@ -134,6 +134,7 @@
 
 .wa-search-bar {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-bottom: 12px;
   max-width: 100%;
@@ -143,6 +144,179 @@
   flex: 1;
   min-width: 0;
   width: 100%;
+}
+
+/* ==================== ANDROID-STYLE CONTACTS SEARCH, SELECTION & CHECKBOX LIST ==================== */
+.contacts-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 36px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.contacts-modal-head h3 {
+  margin: 0 !important;
+  padding-right: 0 !important;
+}
+
+.contact-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.contact-search-ico {
+  position: absolute;
+  left: 11px;
+  font-size: 0.9rem;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.contact-search-field input[type="search"],
+.contact-search-field input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  background: var(--bimi-card-2);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 11px;
+  padding: 9px 36px 9px 34px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.contact-search-field input:focus {
+  border-color: var(--bimi-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.contact-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.contact-search-clear:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.contact-sel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 10px;
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  font-size: 0.82rem;
+}
+
+.contact-sel-all {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  margin: 0 !important;
+  font-weight: 700;
+  color: var(--text) !important;
+  cursor: pointer;
+}
+
+.contact-pick-list {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.contact-pick-row {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin: 0 !important;
+  border-radius: 11px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.contact-pick-row.selected {
+  border-color: var(--bimi-blue);
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.contact-pick-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.contact-pick-meta {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.contact-pick-name {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.contact-pick-phone {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.contact-pick-check {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: var(--bimi-blue);
+  cursor: pointer;
+}
+
+.bt-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
 }
 
 .wa-alpha-head {

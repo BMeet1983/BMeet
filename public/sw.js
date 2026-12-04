@@ -1,7 +1,7 @@
-/* BMeet & BTalk Production Service Worker (v8)
-   Network-First + Safe Cache Cleanup + Instant Activation & Auto-Update (SKIP_WAITING) */
+/* BMeet & BTalk Production Service Worker (v9)
+   Instant-Refresh Network-First (no stale cache on refresh) + Offline Fallback + Auto-Update */
 
-const CACHE_NAME = 'bmeet-btalk-v8';
+const CACHE_NAME = 'bmeet-btalk-v9';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   '/js/i18n.js',
   '/js/webrtc.js',
   '/js/voice-ai.js',
+  '/js/native-contacts.js',
   '/js/app.js',
   '/js/btalk.js',
   '/js/shell.js'
@@ -28,10 +29,8 @@ self.addEventListener('install', (event) => {
       Promise.all(SHELL_ASSETS.map((url) => cache.add(url).catch(() => {})))
     )
   );
-  // Activate immediately on fresh install so PWA works on first visit
-  if (!self.registration.active) {
-    self.skipWaiting();
-  }
+  // Always activate immediately so refreshing the same link loads the newest release right away
+  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -54,10 +53,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
-  // Navigation requests: network-first with clean offline fallback to app shell
+  // Navigation requests: always bypass browser HTTP cache to fetch fresh HTML on refresh, fallback to cache offline
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();
@@ -70,8 +69,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isCodeAsset = /\.(js|css|html|json|webmanifest)$/i.test(url.pathname);
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isCodeAsset ? { cache: 'no-store' } : undefined)
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();

@@ -1050,34 +1050,73 @@
   </div>
 </div>
 
-<!-- WhatsApp-Style Mobile Contact Sync & Automatic Matching Modal -->
+<!-- Android Native Contact Picker, Local Search & Account Matching Modal -->
 <div id="syncContactsModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('syncContactsModal')">
   <div class="modal-box bt-modal-wide">
     <button class="close-x modal-x" onclick="BTalkApp.closeModal('syncContactsModal')">✕</button>
-    <h3>📱 Select &amp; Import Contacts</h3>
-    <div class="bt-legal-box" style="margin-top:6px;margin-bottom:10px;">
-      <strong>🔒 Contact Privacy Promise:</strong> Your phone contacts are <strong>never accessed without your explicit permission</strong> and are never silently uploaded. Only the contact names and phone numbers you select are checked against registered BMeet &amp; BTalk accounts so you can message or invite them.
+    <div class="contacts-modal-head">
+      <h3>📱 Contacts</h3>
+      <span id="btImportedCounterPill" class="wa-status-chip registered hidden">Selected: 0 / 0</span>
     </div>
-    <div id="btContactsApiBadge" class="small-muted" style="margin-bottom:8px;"></div>
 
+    <!-- Mandatory Top Search Bar (Local Instant Search: Name, Partial/Full Number, +91, Regional Languages) -->
+    <div class="contact-search-field" id="btContactSearchWrap">
+      <span class="contact-search-ico" aria-hidden="true">🔍</span>
+      <input type="search" id="btContactSearchInput" placeholder="Search by name, mobile number, or +91..." autocomplete="off" oninput="BTalkApp.onImportedContactsSearch()">
+      <button type="button" id="btContactSearchClearBtn" class="contact-search-clear hidden" onclick="BTalkApp.clearImportedSearch()" aria-label="Clear search" title="Clear search">✕</button>
+    </div>
+
+    <!-- Honest Capability Status (Clean on HTTPS Android; explains HTTP / browser limitation honestly) -->
+    <div id="btContactsApiBadge" class="small-muted" style="margin:8px 0;"></div>
+    <a id="btContactsHttpsBtn" href="#" target="_blank" rel="noopener" class="btn btn-teal btn-xs full-w hidden" style="margin-bottom:8px;text-decoration:none;">🔒 Open Live HTTPS App for Android Contact Picker →</a>
+
+    <!-- Primary User-Click Triggers (Direct click event calls navigator.contacts.select()) -->
     <div class="bt-sync-actions">
-      <button class="btn btn-teal btn-sm" id="btPickPhoneBtn" onclick="BTalkApp.pickDeviceContacts()">📱 Allow &amp; Pick Mobile Contacts</button>
+      <button type="button" class="btn btn-teal btn-sm" id="btPickPhoneBtn" onclick="BTalkApp.pickDeviceContacts()">📱 Contacts</button>
+      <button type="button" class="btn btn-blue btn-sm hidden" id="btNativeFullContactsBtn" onclick="BTalkApp.loadNativeAndroidContacts()">📒 Load All Android Contacts</button>
       <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
-        📂 Import Contacts (.vcf)
+        📂 Import (.vcf)
         <input type="file" id="btVcfInput" accept=".vcf,text/vcard" class="hidden" onchange="BTalkApp.handleVcfFile(event)">
       </label>
+      <button type="button" class="btn btn-outline btn-sm hidden" id="btClearImportedBtn" onclick="BTalkApp.clearImportedContacts()">🗑️ Clear Imported</button>
     </div>
 
-    <div class="bt-form-row" style="margin-top:12px;">
-      <label>Manual Contact Entry / Invite (works on all browsers &amp; devices)</label>
+    <!-- Select All & Counter Toolbar (Visible ONLY after user explicitly picks/imports/authorizes contacts) -->
+    <div id="btImportedToolbar" class="contact-sel-toolbar hidden">
+      <label class="contact-sel-all">
+        <input type="checkbox" id="btSelectAllImportedChk" onchange="BTalkApp.toggleSelectAllImported(this.checked)">
+        <span>Select All</span>
+      </label>
+      <span id="btImportedCountText" class="small-muted" style="margin:0;font-weight:700;">Selected: 0 / 0</span>
+    </div>
+
+    <!-- Searchable, Selectable Imported Contacts List -->
+    <div id="btImportedContactsList" class="contact-pick-list"></div>
+
+    <!-- Explicit Consent Check CTA (Sends ONLY checked contact phone numbers to backend) -->
+    <button type="button" id="btCheckSelectedBtn" class="btn btn-blue btn-sm full-w hidden" style="margin-top:8px;" onclick="BTalkApp.checkSelectedImportedContacts()" disabled>
+      🔍 Check Selected on BMeet &amp; BTalk (0)
+    </button>
+
+    <!-- Account Matching Results: Already on BMeet & BTalk vs Not yet on BMeet & BTalk -->
+    <div id="btSyncResultsBox" style="margin-top:10px;max-height:280px;overflow-y:auto;"></div>
+
+    <!-- Manual Contact Entry (Works on all devices/browsers) -->
+    <div class="bt-form-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--bimi-line);">
+      <label>Manual Contact Entry / Check (optional)</label>
       <div class="bt-grid-2" style="margin-bottom:6px;">
         <input type="text" id="btManualContactName" placeholder="Contact Name (optional)">
-        <input type="text" id="btManualPhonesInput" placeholder="Phone number(s), e.g. 9000000002" onkeydown="if(event.key==='Enter') BTalkApp.matchManualPhones()">
+        <input type="text" id="btManualPhonesInput" placeholder="Mobile number(s), e.g. +91 9000000002" onkeydown="if(event.key==='Enter') BTalkApp.matchManualPhones()">
       </div>
-      <button class="btn btn-blue btn-xs full-w" onclick="BTalkApp.matchManualPhones()">🔍 Check Account &amp; Invite</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-xs" style="flex:1;" onclick="BTalkApp.addManualToImportedList()">+ Add to List</button>
+        <button type="button" class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.matchManualPhones()">🔍 Check Account &amp; Invite</button>
+      </div>
     </div>
 
-    <div id="btSyncResultsBox" style="margin-top:12px;max-height:320px;overflow-y:auto;"></div>
+    <div class="bt-legal-box" style="margin-top:10px;font-size:0.75rem;">
+      <strong>🔒 Privacy Guarantee:</strong> Contacts are never silently uploaded or permanently stored. Only the phone numbers you explicitly check are matched transiently over HTTPS against discoverable BMeet &amp; BTalk accounts.
+    </div>
   </div>
 </div>
 
@@ -1116,24 +1155,29 @@
       </div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">🔄 Pick Contacts</button>
+      <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Contacts</button>
       <button class="btn btn-outline btn-xs" onclick="BTalkApp.openAddContactModal()">+ Find</button>
     </div>
   </div>
 
   <div class="wa-contacts-card">
     <div class="wa-search-bar">
-      <input type="text" id="waContactSearchInput" placeholder="Search contacts by name, BTalk ID, or phone..." oninput="BimiShell.renderFullContactsPage()">
-      <label class="btn btn-outline btn-xs" style="margin:0;cursor:pointer;" title="Import Android/iPhone .vcf file">
+      <div class="contact-search-field" style="flex:1;margin:0;">
+        <span class="contact-search-ico" aria-hidden="true">🔍</span>
+        <input type="search" id="waContactSearchInput" placeholder="Search name, number, or +91..." autocomplete="off" oninput="BimiShell.filterFullContactsLocal()">
+        <button type="button" id="waContactSearchClearBtn" class="contact-search-clear hidden" onclick="BimiShell.clearFullContactsSearch()" aria-label="Clear search" title="Clear search">✕</button>
+      </div>
+      <label class="btn btn-outline btn-xs" style="margin:0;cursor:pointer;flex-shrink:0;" title="Import Android/iPhone .vcf file">
         📂 .vcf
         <input type="file" accept=".vcf,text/vcard" class="hidden" onchange="BimiShell.handleFullContactsVcf(event)">
       </label>
     </div>
     <div id="waContactsPermissionStrip" class="bt-legal-box" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <span>📱 Select contacts from your phone to find who already uses <strong>BMeet &amp; BTalk</strong> or send an instant invite (explicit permission required; never uploaded silently).</span>
+      <span id="waContactsStatusText">📱 Tap <strong>Contacts</strong> to pick phone contacts on Android Chrome/Edge (HTTPS) and check who is on <strong>BMeet &amp; BTalk</strong>.</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">Allow &amp; Pick Contacts</button>
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openSyncContactsModal()">Manual Entry</button>
+        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Contacts</button>
+        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openSyncContactsModal()">Manage / Import</button>
+        <button class="btn btn-outline btn-xs hidden" id="waClearSyncedBtn" onclick="BimiShell.clearSyncedPhoneContacts()">🗑️ Clear Imported</button>
       </div>
     </div>
     <div id="waContactsAlphaList"></div>
@@ -1311,6 +1355,7 @@
 <script src="/js/i18n.js"></script>
 <script src="/js/webrtc.js"></script>
 <script src="/js/voice-ai.js"></script>
+<script src="/js/native-contacts.js"></script>
 <script src="/js/app.js"></script>
 <script src="/js/btalk.js"></script>
 <script src="/js/shell.js"></script>

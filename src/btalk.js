@@ -557,7 +557,7 @@ function createBTalkModule(deps) {
         ok: true,
         appName: store.db.appConfig?.appName || 'BMeet & BTalk',
         version: store.db.appConfig?.pwa?.version || '2.1.0',
-        swCache: 'bmeet-btalk-v8',
+        swCache: 'bmeet-btalk-v9',
         updatedAt: store.db.appConfig?.updatedAt || new Date().toISOString()
       });
     }
@@ -936,7 +936,7 @@ function createBTalkModule(deps) {
       }
     }
 
-    // WhatsApp-Style Automatic Phone Contact Matching (Permission-Gated, Respects Privacy Discovery Setting)
+    // Privacy-Safe Phone Contact Matching (Permission-Gated, Indian +91 & International Normalization, Zero Persistent Contact Storage, Zero Phone Logging)
     if (pathname === '/api/btalk/contacts/sync' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
@@ -944,20 +944,50 @@ function createBTalkModule(deps) {
           return sendJson(res, 403, { error: 'Explicit user contact permission is required before matching.' });
         }
         const rawEntries = Array.isArray(body.contacts) ? body.contacts.slice(0, 300) : [];
-        const phoneToKey = (raw) => {
-          const digits = String(raw || '').replace(/[^0-9]/g, '');
-          if (digits.length < 7) return '';
-          return digits.length > 10 ? digits.slice(-10) : digits;
+
+        // Normalize phone numbers consistently (strips spaces/dashes/formatting & handles +91 / 0091 / 0-prefix)
+        const normalizeForMatch = (raw, defaultCc = '+91') => {
+          const cleaned = String(raw || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
+          let digits = cleaned.replace(/[^0-9]/g, '');
+          if (digits.startsWith('00') && digits.length > 10) digits = digits.slice(2);
+          if (digits.length < 7) return { keys: [], normalizedDisplay: cleaned };
+
+          const keys = new Set();
+          keys.add(digits);
+
+          // Indian +91 normalization (10-digit, 0 + 10-digit, 91 + 10-digit)
+          if (digits.length === 10) {
+            keys.add(digits);
+            keys.add(`91${digits}`);
+          } else if (digits.length === 11 && digits.startsWith('0')) {
+            const ten = digits.slice(1);
+            keys.add(ten);
+            keys.add(`91${ten}`);
+          } else if (digits.length === 12 && digits.startsWith('91')) {
+            const ten = digits.slice(2);
+            keys.add(ten);
+            keys.add(digits);
+          } else if (digits.length > 10) {
+            keys.add(digits.slice(-10));
+          }
+
+          const ccDigits = String(defaultCc || '').replace(/[^0-9]/g, '');
+          if (ccDigits && digits.length === 10) {
+            keys.add(`${ccDigits}${digits}`);
+          }
+
+          return { keys: Array.from(keys), normalizedDisplay: cleaned };
         };
 
-        // Build fast lookup map of active users who allow Contact Discovery
+        // Build transient in-memory lookup of active discoverable users (never exposes full database)
         const discoverableByKey = new Map();
         for (const u of store.db.users) {
           if (u.id === user.id || u.status !== 'active') continue;
           if (u.contactDiscoveryEnabled === false) continue;
           if (isBlockedBetween(user.id, u.id)) continue;
-          const k = phoneToKey(u.phone);
-          if (k) discoverableByKey.set(k, u);
+          const uFull = `${u.countryCode || ''}${u.phone || ''}`;
+          const { keys } = normalizeForMatch(uFull || u.phone, u.countryCode || '+91');
+          for (const k of keys) discoverableByKey.set(k, u);
         }
 
         const matchedMap = new Map();
@@ -965,36 +995,48 @@ function createBTalkModule(deps) {
         const seenMissing = new Set();
 
         for (const item of rawEntries) {
-          const label = String(item?.name || '').trim().slice(0, 60) || 'Phone Contact';
-          const rawPhone = String(item?.phone || '').trim().slice(0, 28);
-          const key = phoneToKey(rawPhone);
-          if (!key) continue;
+          const label = String(item?.name || '').normalize('NFC').trim().slice(0, 80) || 'Phone Contact';
+          const rawPhone = String(item?.phone || '').trim().slice(0, 32);
+          const { keys } = normalizeForMatch(rawPhone);
+          if (!keys.length) continue;
 
-          const hit = discoverableByKey.get(key);
+          let hit = null;
+          for (const k of keys) {
+            if (discoverableByKey.has(k)) {
+              hit = discoverableByKey.get(k);
+              break;
+            }
+          }
+
           if (hit) {
             if (!matchedMap.has(hit.id)) {
               const rel = getContactRelation(user.id, hit.id);
               matchedMap.set(hit.id, {
                 phoneBookName: label,
+                matchedPhone: rawPhone,
                 relationStatus: rel ? rel.status : 'none',
                 user: sanitizePublicUser(hit, user.id)
               });
             }
-          } else if (!seenMissing.has(key)) {
-            seenMissing.add(key);
-            notOnBimi.push({ name: label, phone: rawPhone });
+          } else {
+            const primaryKey = keys[0];
+            if (!seenMissing.has(primaryKey)) {
+              seenMissing.add(primaryKey);
+              notOnBimi.push({ name: label, phone: rawPhone });
+            }
           }
         }
 
+        // Privacy protection: log ONLY aggregate counts — never log phone numbers or contact names!
         store.logAudit(user.id, 'contacts.sync_match', {
-          checked: rawEntries.length,
-          matched: matchedMap.size
+          checkedCount: rawEntries.length,
+          matchedCount: matchedMap.size
         });
 
         return sendJson(res, 200, {
           ok: true,
           onBimi: Array.from(matchedMap.values()),
-          notOnBimi: notOnBimi.slice(0, 100)
+          notOnBimi: notOnBimi.slice(0, 150)
         });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });

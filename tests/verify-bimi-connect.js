@@ -423,18 +423,24 @@ async function run() {
     }, tok1);
     assert.strictEqual(syncNoPerm.status, 403);
 
-    // Automatic matching check (matches registered Anita + lists unregistered friend to Invite)
+    // Automatic matching check with Indian +91, 0-prefix, spaces/dashes normalization
     const syncOk = await req('POST', '/api/btalk/contacts/sync', {
       permissionGranted: true,
       contacts: [
         { name: 'Anita Mobile', phone: '+91 99887-76655' },
-        { name: 'Unregistered Friend', phone: '7000011111' }
+        { name: 'Anita Zero Prefix', phone: '09988776655' },
+        { name: 'অমর বন্ধু', phone: '+91 70000 11111' }
       ]
     }, tok1);
     assert.strictEqual(syncOk.status, 200);
     assert.strictEqual(syncOk.json.onBimi.length, 1);
     assert.strictEqual(syncOk.json.onBimi[0].user.id, reg3.json.user.id);
     assert.strictEqual(syncOk.json.notOnBimi.length, 1);
+    assert.strictEqual(syncOk.json.notOnBimi[0].name, 'অমর বন্ধু');
+
+    // Privacy check: backend audit logs must NEVER store raw phone numbers from contact sync
+    const dbDump = fs.readFileSync(TMP_DB, 'utf8');
+    assert.strictEqual(dbDump.includes('70000 11111'), false, 'Imported contact phone must never be stored in DB or audit logs');
 
     // 1-Tap Instant Connect from matched contact (no manual ID sharing!)
     const instantConn = await req('POST', '/api/btalk/contacts/connect-matched', {
@@ -483,7 +489,13 @@ async function run() {
     const swRes = await req('GET', '/sw.js');
     assert.strictEqual(swRes.status, 200);
     assert.strictEqual(swRes.headers['service-worker-allowed'], '/');
-    assert.ok(swRes.raw.includes("bmeet-btalk-v8"));
+    assert.ok((swRes.headers['cache-control'] || '').includes('no-store'));
+    assert.ok(swRes.raw.includes('bmeet-btalk-v9'));
+
+    const nativeContactsJs = await req('GET', '/js/native-contacts.js');
+    assert.strictEqual(nativeContactsJs.status, 200);
+    assert.ok((nativeContactsJs.headers['cache-control'] || '').includes('no-store'));
+    assert.ok(nativeContactsJs.raw.includes('navigator.contacts.select'));
 
     for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/b2m', '/b2b', '/bmeet', '/btalk', '/bmit', '/bitk']) {
       const r = await req('GET', p);
@@ -507,7 +519,7 @@ async function run() {
 
     const verRes = await req('GET', '/api/btalk/version');
     assert.strictEqual(verRes.status, 200);
-    assert.strictEqual(verRes.json.swCache, 'bmeet-btalk-v8');
+    assert.strictEqual(verRes.json.swCache, 'bmeet-btalk-v9');
 
     // Non-admin cannot modify app config
     const nonAdmCfg = await req('POST', '/api/btalk/admin/config-update', { pwa: { version: '9.9.9' } }, tok3);
