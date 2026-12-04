@@ -15,10 +15,10 @@ const PORT = 3099;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP_DB = path.join(os.tmpdir(), `bimi-test-${Date.now()}.json`);
 
-function req(method, urlPath, body = null, token = null) {
+function req(method, urlPath, body = null, token = null, extraHeaders = null) {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : null;
-    const headers = {};
+    const headers = Object.assign({}, extraHeaders || {});
     if (payload) {
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(payload);
@@ -455,18 +455,35 @@ async function run() {
 
     console.log('PASS [9/10] WhatsApp-Style Phone Contact Sync, 1-Tap Connect, Discovery Privacy & PWA Mobile App UI');
 
-    // 10. Official BMeet & BTalk Branding, PWA Manifest/SW, Password Eye Toggle, Clean Login ID, Back Buttons & Unified Admin (/admin & /admin/login)
+    // 10. Official BMeet & BTalk Branding, PWA Manifest/SW, HTTPS Public URL Detection, Password Eye Toggle, Clean Login ID, Back Buttons & Unified Admin (/admin & /admin/login)
+    assert.strictEqual(health.json.publicUrl, null, 'Local HTTP /health must not return hardcoded/LAN publicUrl');
+    const httpsHealth = await req('GET', '/health', null, null, {
+      'x-forwarded-proto': 'https',
+      host: 'bmeet-live.example.com'
+    });
+    assert.strictEqual(httpsHealth.status, 200);
+    assert.strictEqual(httpsHealth.json.publicUrl, 'https://bmeet-live.example.com');
+
     const manifestRes = await req('GET', '/manifest.json');
     assert.strictEqual(manifestRes.status, 200);
     assert.ok((manifestRes.headers['content-type'] || '').includes('application/manifest+json'));
     assert.strictEqual(manifestRes.json.name, 'BMeet & BTalk');
     assert.strictEqual(manifestRes.json.short_name, 'BMeet');
-    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-192.png' && i.type === 'image/png'));
-    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-512.png' && i.type === 'image/png'));
+    assert.strictEqual(manifestRes.json.start_url, '/');
+    assert.strictEqual(manifestRes.json.scope, '/');
+    assert.strictEqual(manifestRes.json.display, 'standalone');
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-192.png' && i.type === 'image/png' && i.purpose === 'any'));
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-512.png' && i.type === 'image/png' && i.purpose === 'maskable'));
+
+    const webmanifestRes = await req('GET', '/manifest.webmanifest');
+    assert.strictEqual(webmanifestRes.status, 200);
+    assert.ok((webmanifestRes.headers['content-type'] || '').includes('application/manifest+json'));
+    assert.strictEqual(webmanifestRes.json.start_url, '/');
 
     const swRes = await req('GET', '/sw.js');
     assert.strictEqual(swRes.status, 200);
     assert.strictEqual(swRes.headers['service-worker-allowed'], '/');
+    assert.ok(swRes.raw.includes("bmeet-btalk-v8"));
 
     for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/b2m', '/b2b', '/bmeet', '/btalk', '/bmit', '/bitk']) {
       const r = await req('GET', p);
@@ -490,7 +507,7 @@ async function run() {
 
     const verRes = await req('GET', '/api/btalk/version');
     assert.strictEqual(verRes.status, 200);
-    assert.strictEqual(verRes.json.swCache, 'bmeet-btalk-v7');
+    assert.strictEqual(verRes.json.swCache, 'bmeet-btalk-v8');
 
     // Non-admin cannot modify app config
     const nonAdmCfg = await req('POST', '/api/btalk/admin/config-update', { pwa: { version: '9.9.9' } }, tok3);

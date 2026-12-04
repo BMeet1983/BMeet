@@ -1,7 +1,7 @@
-/* BMeet & BTalk Production Service Worker (v7)
+/* BMeet & BTalk Production Service Worker (v8)
    Network-First + Safe Cache Cleanup + Instant Activation & Auto-Update (SKIP_WAITING) */
 
-const CACHE_NAME = 'bmeet-btalk-v7';
+const CACHE_NAME = 'bmeet-btalk-v8';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -9,6 +9,7 @@ const SHELL_ASSETS = [
   '/css/btalk.css',
   '/css/shell.css',
   '/manifest.json',
+  '/manifest.webmanifest',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -23,7 +24,9 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(SHELL_ASSETS.map((url) => cache.add(url).catch(() => {})))
+    )
   );
   // Activate immediately on fresh install so PWA works on first visit
   if (!self.registration.active) {

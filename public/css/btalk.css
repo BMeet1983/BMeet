@@ -358,9 +358,10 @@ body.assist-text-mode #manualVoiceInput {
 /* Auth Gate Card */
 .bt-auth-shell {
   max-width: 960px;
+  width: 100%;
   margin: 14px auto;
   display: grid;
-  grid-template-columns: 1fr 1.1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 24px;
   align-items: stretch;
 }
@@ -370,6 +371,8 @@ body.assist-text-mode #manualVoiceInput {
   color: #F8FAFC;
   border-radius: 16px;
   padding: 28px;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -420,6 +423,8 @@ body.assist-text-mode #manualVoiceInput {
   border: 1px solid var(--bimi-line);
   border-radius: 16px;
   padding: 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bt-auth-tabs {
@@ -486,14 +491,22 @@ body.assist-text-mode #manualVoiceInput {
 
 .bt-phone-group {
   display: grid;
-  grid-template-columns: 105px 1fr;
+  grid-template-columns: 105px minmax(0, 1fr);
   gap: 8px;
+}
+.bt-phone-group > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bt-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+.bt-grid-2 > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bt-check {
@@ -519,6 +532,8 @@ body.assist-text-mode #manualVoiceInput {
   border-radius: 9px;
   font-size: 0.82rem;
   margin-bottom: 12px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 [data-theme="light"] .bt-error-box {
   color: #B91C1C;
@@ -527,9 +542,10 @@ body.assist-text-mode #manualVoiceInput {
 /* ==================== MAIN 2-PANE BTALK LAYOUT ==================== */
 .bt-app-shell {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 340px minmax(0, 1fr);
   height: calc(100vh - 104px);
   min-height: 540px;
+  max-width: 100%;
   background: var(--bimi-card);
   border: 1px solid var(--bimi-line);
   border-radius: 16px;
@@ -542,6 +558,8 @@ body.assist-text-mode #manualVoiceInput {
   border-right: 1px solid var(--bimi-line);
   background: var(--bimi-card);
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bt-side-head {
@@ -709,6 +727,8 @@ body.assist-text-mode #manualVoiceInput {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg);
 }
 
@@ -885,8 +905,9 @@ body.assist-text-mode #manualVoiceInput {
 }
 
 .bt-att-img {
-  max-width: 260px;
+  max-width: min(260px, 100%);
   max-height: 220px;
+  height: auto;
   border-radius: 8px;
   display: block;
   margin-top: 4px;
@@ -929,15 +950,20 @@ body.assist-text-mode #manualVoiceInput {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bt-composer input[type="text"] {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
 }
 
 .bt-icon-btn {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 9px;
   border: 1px solid var(--bimi-line);
   background: var(--bimi-card-2);
@@ -970,21 +996,29 @@ body.assist-text-mode #manualVoiceInput {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   padding: 9px 10px;
   background: var(--bimi-card-2);
   border: 1px solid var(--bimi-line);
   border-radius: 10px;
   margin-bottom: 6px;
 }
+.bt-contact-card > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 
 .bt-modal-wide {
-  max-width: 680px !important;
+  max-width: min(680px, calc(100vw - 24px)) !important;
   max-height: 88vh;
   overflow-y: auto;
 }
 
 .bt-modal-xl {
-  max-width: 880px !important;
+  max-width: min(880px, calc(100vw - 24px)) !important;
   max-height: 88vh;
   overflow-y: auto;
 }
@@ -1005,7 +1039,7 @@ body.assist-text-mode #manualVoiceInput {
 
 .bt-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin: 12px 0 16px;
 }
@@ -1015,6 +1049,7 @@ body.assist-text-mode #manualVoiceInput {
   border: 1px solid var(--bimi-line);
   border-radius: 10px;
   padding: 11px;
+  min-width: 0;
 }
 
 .bt-kpi-val {
@@ -1056,6 +1091,8 @@ body.assist-text-mode #manualVoiceInput {
   line-height: 1.5;
   color: var(--muted);
   margin-top: 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .bt-qr-box {
@@ -1184,10 +1221,10 @@ body.assist-text-mode #manualVoiceInput {
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 920px) {
   .bt-auth-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .bt-kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .bimi-nav-tab .nav-sub {
     display: none;
@@ -1199,7 +1236,7 @@ body.assist-text-mode #manualVoiceInput {
     padding: 10px;
   }
   .bt-app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     height: calc(100vh - 96px);
   }
   .bt-app-shell.mobile-chat-open .bt-sidebar {
@@ -1214,7 +1251,59 @@ body.assist-text-mode #manualVoiceInput {
   .bt-msg-row {
     max-width: 90%;
   }
+  .bt-composer-wrap {
+    padding: 8px;
+  }
+  .bt-composer {
+    gap: 5px;
+  }
+  .bt-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.88rem;
+  }
+  .bt-composer .btn {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+  .bt-chat-head-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .bt-chat-head-left > div {
+    min-width: 0;
+  }
+  .bt-chat-head-title,
+  .bt-chat-head-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .bimi-profile-name {
     display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .bt-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bt-phone-group {
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .bt-auth-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bt-auth-tab {
+    padding: 8px 6px;
+    font-size: 0.8rem;
+  }
+  .bt-side-title-row {
+    flex-wrap: wrap;
+  }
+  .bt-side-actions .btn {
+    flex: 1 1 auto;
   }
 }

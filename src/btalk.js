@@ -557,7 +557,7 @@ function createBTalkModule(deps) {
         ok: true,
         appName: store.db.appConfig?.appName || 'BMeet & BTalk',
         version: store.db.appConfig?.pwa?.version || '2.1.0',
-        swCache: 'bmeet-btalk-v7',
+        swCache: 'bmeet-btalk-v8',
         updatedAt: store.db.appConfig?.updatedAt || new Date().toISOString()
       });
     }

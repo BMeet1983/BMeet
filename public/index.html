@@ -1081,26 +1081,26 @@
   </div>
 </div>
 
-<!-- Smart App Install Guide Modal (Fallback for iOS Safari / browsers without native prompt) -->
+<!-- Smart App Install Guide Modal (Honest PWA Diagnostics & Install Guide) -->
 <div id="pwaInstallGuideModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('pwaInstallGuideModal')">
   <div class="modal-box">
     <button class="close-x modal-x" onclick="BTalkApp.closeModal('pwaInstallGuideModal')">✕</button>
     <h3>📲 Install BMeet &amp; BTalk App</h3>
-    <p class="small-muted">Install BMeet &amp; BTalk directly onto your Home Screen as a standalone mobile app — opens full-screen without browser bars and needs no Play Store download:</p>
-    <div class="bt-form-row">
-      <label>Working HTTPS App Installation URL</label>
+    <p class="small-muted">Install BMeet &amp; BTalk onto your Home Screen as a full-screen standalone app — no browser address bar and no Play Store download required:</p>
+    <div id="pwaDiagStatus" class="small-muted" style="font-weight:700;margin-bottom:8px;"></div>
+    <div id="pwaUrlRowWrap" class="bt-form-row hidden">
+      <label>Live HTTPS App Installation URL</label>
       <div class="copy-row">
         <input type="text" id="pwaInstallUrlInput" readonly>
         <button class="btn btn-primary btn-xs" onclick="copyInput('pwaInstallUrlInput')">Copy</button>
       </div>
+      <a id="pwaOpenHttpsBtn" href="#" target="_blank" rel="noopener" class="btn btn-teal btn-xs full-w hidden" style="margin-top:8px;text-decoration:none;">🚀 Open Live HTTPS App to Install →</a>
     </div>
-    <div id="pwaHttpsWarnBox" class="bt-error-box hidden" style="margin-bottom:10px;">
-      ⚠️ <strong>Local HTTP detected:</strong> Android browsers block app installation on insecure Wi-Fi IP addresses (and <code>localhost</code> on a phone causes "This site can't be reached"). Open the live <strong>https://</strong> URL above on your phone to install properly.
-    </div>
+    <div id="pwaHttpsWarnBox" class="bt-error-box hidden" style="margin-bottom:10px;"></div>
     <div class="bt-legal-box" id="pwaGuideSteps">
-      <strong>Android (Chrome / Edge):</strong> Open the HTTPS link above → tap <strong>Install App</strong> (or menu <strong>⋮</strong> → <strong>Install app</strong> / <strong>Add to Home screen</strong>).<br><br>
-      <strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share (↑)</strong> icon → tap <strong>Add to Home Screen</strong> → tap <strong>Add</strong>.<br><br>
-      <strong>Laptop / Desktop (Chrome / Edge):</strong> Click the <strong>Install</strong> icon on the right side of the address bar.
+      <strong>Android (Chrome / Edge):</strong> Open the live <strong>https://</strong> URL → tap <strong>Install App</strong> (or menu <strong>⋮</strong> → <strong>Install app</strong> / <strong>Add to Home screen</strong>).<br><br>
+      <strong>iPhone / iPad (Safari):</strong> Open the <strong>https://</strong> URL → tap <strong>Share (↑)</strong> → <strong>Add to Home Screen</strong> → <strong>Add</strong>.<br><br>
+      <strong>Laptop / Desktop (Chrome / Edge):</strong> Click the <strong>Install</strong> icon in the right side of the address bar.
     </div>
   </div>
 </div>

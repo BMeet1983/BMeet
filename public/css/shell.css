@@ -49,7 +49,9 @@
   z-index: 98;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
   background: #0A1F44;
   color: #FFFFFF;
   border: 1px solid #F97316;
@@ -58,14 +60,17 @@
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
   font-size: 0.84rem;
   font-weight: 700;
+  width: max-content;
   max-width: calc(100vw - 24px);
 }
 
 /* ==================== GLOBAL SECONDARY PAGE SHELL & BACK BAR ==================== */
 .app-page-view {
   max-width: 1120px;
+  width: 100%;
   margin: 0 auto;
   padding: 16px 20px 32px;
+  overflow-wrap: anywhere;
 }
 
 .app-page-header {
@@ -123,16 +128,21 @@
   border: 1px solid var(--bimi-line);
   border-radius: 14px;
   padding: 14px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .wa-search-bar {
   display: flex;
   gap: 8px;
   margin-bottom: 12px;
+  max-width: 100%;
 }
 
 .wa-search-bar input {
   flex: 1;
+  min-width: 0;
+  width: 100%;
 }
 
 .wa-alpha-head {
@@ -160,6 +170,8 @@
   border-radius: 11px;
   border: 1px solid transparent;
   cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
 
@@ -172,7 +184,14 @@
   display: flex;
   align-items: center;
   gap: 11px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.wa-contact-left > div {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wa-status-chip {
@@ -198,13 +217,15 @@
   border-radius: 16px;
   padding: 22px;
   max-width: 560px;
+  width: 100%;
   margin: 0 auto;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .contact-profile-actions {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 16px;
 }
@@ -216,6 +237,8 @@
   border-radius: 14px;
   padding: 16px;
   margin-bottom: 14px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .settings-card h4 {
@@ -256,6 +279,7 @@
 /* ==================== FULL-PAGE UNIFIED ADMIN CONTROL PANEL (/admin & /admin/login) ==================== */
 .admin-login-box {
   max-width: 440px;
+  width: 100%;
   margin: 28px auto;
   background: var(--bimi-card);
   border: 1px solid var(--bimi-line);
@@ -266,6 +290,7 @@
 .admin-tabs-bar {
   display: flex;
   gap: 6px;
+  max-width: 100%;
   overflow-x: auto;
   padding-bottom: 6px;
   margin-bottom: 14px;
@@ -282,6 +307,7 @@
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-tab-btn.active {
@@ -296,6 +322,9 @@
   border-radius: 14px;
   padding: 16px;
   margin-bottom: 14px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 /* ==================== DYNAMIC 5-POSITION MOBILE BOTTOM NAVIGATION ==================== */
@@ -371,6 +400,9 @@
     left: 0;
     right: 0;
     bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
     z-index: 60;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -515,41 +547,93 @@
 /* ==================== MOBILE APP-LIKE ZERO-OVERFLOW POLISH ==================== */
 @media (max-width: 768px) {
   html, body {
-    max-width: 100vw;
+    width: 100%;
+    max-width: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
+  }
+  .bimi-unified-topbar {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 7px 8px !important;
+  }
+  .bimi-topbar-main {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+  .brand-wrap {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 6px !important;
+    overflow: hidden;
+  }
+  .brand-wrap > div:last-child {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .bmbk-dual-logos {
+    flex-shrink: 0;
+    margin-right: 0;
   }
   .brand-pill,
   .brand-sub {
     display: none !important;
   }
   .brand-name {
-    font-size: 0.96rem !important;
+    font-size: 0.9rem !important;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
   }
   .bmbk-logo-primary {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
   .bmbk-logo-secondary {
-    width: 20px;
-    height: 20px;
-    margin-left: -8px;
-    margin-top: 12px;
+    width: 18px;
+    height: 18px;
+    margin-left: -7px;
+    margin-top: 10px;
+  }
+  .top-actions {
+    flex-shrink: 0;
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+  }
+  .icon-pill {
+    width: 32px;
+    height: 32px;
+    font-size: 0.85rem;
+    flex-shrink: 0;
   }
   .pwa-install-chip {
-    padding: 6px 9px !important;
-    font-size: 0.74rem !important;
+    padding: 5px 8px !important;
+    font-size: 0.72rem !important;
+    white-space: nowrap !important;
+    flex-shrink: 0;
   }
   .bimi-profile-btn {
-    padding: 4px 8px !important;
-    max-width: 120px;
+    padding: 3px 7px 3px 4px !important;
+    gap: 5px;
+    max-width: 104px;
+    flex-shrink: 0;
+  }
+  .bimi-profile-avatar {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
   }
   .bimi-profile-name {
-    max-width: 68px;
+    max-width: 58px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
   .app-page-header {
     flex-wrap: wrap;
@@ -558,6 +642,10 @@
   .app-page-title {
     font-size: 0.98rem;
   }
+  .app-back-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
   .bt-chat-header {
     flex-wrap: wrap;
     gap: 8px;
@@ -565,6 +653,7 @@
   }
   .bt-chat-head-actions {
     width: 100%;
+    max-width: 100%;
     display: flex;
     gap: 5px;
     overflow-x: auto;
@@ -574,9 +663,10 @@
     flex-shrink: 0;
     padding: 5px 8px;
     font-size: 0.72rem;
+    white-space: nowrap;
   }
   .bt-auth-shell {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
     gap: 14px !important;
     margin: 6px auto !important;
   }
@@ -639,8 +729,40 @@
     max-height: 90dvh;
     overflow-y: auto;
   }
+  .login-info-row {
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .admin-login-box {
+    margin: 14px auto;
+    padding: 16px;
+  }
+  .admin-panel-card {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 440px) {
+  .brand-name {
+    font-size: 0.84rem !important;
+  }
+  .pwa-install-chip {
+    padding: 5px 7px !important;
+    font-size: 0.7rem !important;
+  }
   .bimi-profile-btn {
-    padding: 4px 7px !important;
-    max-width: 110px;
+    padding: 3px !important;
+    max-width: none;
+  }
+  .bimi-profile-name {
+    display: none !important;
+  }
+  .settings-dual-dropdowns {
+    gap: 8px;
+  }
+  .settings-dd-field select {
+    font-size: 0.78rem;
+    padding: 9px 6px;
   }
 }

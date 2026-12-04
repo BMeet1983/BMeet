@@ -373,7 +373,8 @@ const MIME = {
 };
 
 function serveStatic(req, res, pathname) {
-  const safePath = pathname === '/' ? '/index.html' : pathname;
+  let safePath = pathname === '/' ? '/index.html' : pathname;
+  if (safePath === '/manifest.webmanifest') safePath = '/manifest.json';
   const fullPath = path.normalize(path.join(PUBLIC_DIR, safePath));
   if (!fullPath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
@@ -444,6 +445,10 @@ const server = http.createServer(async (req, res) => {
   // 1. Server status, health check & network info (Render Health Check -> /health)
   if ((pathname === '/health' || pathname === '/api/health') && req.method === 'GET') {
     const ice = getIceServers();
+    const envPublicUrl = String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/$/, '');
+    const liveHttpsUrl = proto === 'https' && req.headers.host
+      ? `https://${req.headers.host}`
+      : (envPublicUrl.startsWith('https://') ? envPublicUrl : null);
     return sendJson(res, 200, {
       ok: true,
       status: 'healthy',
@@ -454,7 +459,7 @@ const server = http.createServer(async (req, res) => {
       activeRooms: rooms.size,
       lanIp: getLocalIPv4(),
       port: PORT,
-      publicUrl: process.env.PUBLIC_URL || 'https://bmeet-bright-career-tech.onrender.com',
+      publicUrl: liveHttpsUrl,
       turnConfigured: ice.turnConfigured,
       voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant'),
       btalkEnabled: true

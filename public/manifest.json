@@ -3,7 +3,7 @@
   "name": "BMeet & BTalk",
   "short_name": "BMeet",
   "description": "BMeet & BTalk — Unified HD Video Meetings (BMeet), Business Chat, Contacts & Live Voice Translation (BTalk) by Bright Career Technology Private Limited",
-  "start_url": "/?source=pwa",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

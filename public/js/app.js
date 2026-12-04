@@ -107,6 +107,8 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 let deferredPwaPrompt = null;
+let pwaSwRegistered = false;
+let pwaSwError = '';
 
 function isRunningAsInstalledApp() {
   return (
@@ -132,32 +134,82 @@ function updatePwaInstallButtons() {
 async function triggerPwaInstall() {
   if (isRunningAsInstalledApp()) {
     updatePwaInstallButtons();
-    showToast('✅ BMeet & BTalk is already running as an installed app!');
+    showToast('✅ BMeet & BTalk is already installed and running in standalone app mode!');
     return;
   }
+
+  // 1. Trigger genuine native browser PWA installation prompt when available (Android Chrome/Edge & Desktop Chrome/Edge)
   if (deferredPwaPrompt) {
     try {
-      deferredPwaPrompt.prompt();
+      await deferredPwaPrompt.prompt();
       const choice = await deferredPwaPrompt.userChoice;
       if (choice && choice.outcome === 'accepted') {
         deferredPwaPrompt = null;
         document.getElementById('topInstallAppBtn')?.classList.add('hidden');
         document.getElementById('installPwaBtn')?.classList.add('hidden');
         showToast('📲 Installing BMeet & BTalk App to your Home Screen...');
+      } else {
+        showToast('Installation dismissed — you can tap Install App anytime.');
       }
       return;
-    } catch (_) {}
+    } catch (err) {
+      pwaSwError = err?.message || 'Install prompt failed.';
+    }
   }
-  // Populate working HTTPS installation URL & local HTTP warning inside Install Guide modal
-  const isLocalHttp = location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+
+  // 2. Honest diagnostic modal when native prompt is unavailable (NEVER fake success or show a dead/local IP URL)
+  const isHttps = location.protocol === 'https:';
   const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  const httpsUrl = (AppState.publicUrl || 'https://bmeet-bright-career-tech.onrender.com').replace(/\/$/, '') + '/';
+  const isInsecureLan = !isHttps && !isLocalhost;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const deployedHttps = (AppState.publicUrl && AppState.publicUrl.startsWith('https://'))
+    ? AppState.publicUrl.replace(/\/$/, '') + '/'
+    : (isHttps ? (window.location.origin + '/') : '');
+
+  const urlBlock = document.getElementById('pwaUrlRowWrap');
   const urlEl = document.getElementById('pwaInstallUrlInput');
-  if (urlEl) urlEl.value = (isLocalHttp || isLocalhost) ? httpsUrl : (window.location.origin + '/');
+  const openHttpsBtn = document.getElementById('pwaOpenHttpsBtn');
+  if (deployedHttps) {
+    urlBlock?.classList.remove('hidden');
+    if (urlEl) urlEl.value = deployedHttps;
+    if (openHttpsBtn) {
+      openHttpsBtn.href = deployedHttps;
+      openHttpsBtn.classList.toggle('hidden', isHttps);
+    }
+  } else {
+    // Do NOT show a local LAN IP (192.168.x.x) or unverified hardcoded URL as an install URL
+    urlBlock?.classList.add('hidden');
+    openHttpsBtn?.classList.add('hidden');
+  }
+
   const warnEl = document.getElementById('pwaHttpsWarnBox');
   if (warnEl) {
-    warnEl.classList.toggle('hidden', !isLocalHttp);
+    const reasons = [];
+    if (isInsecureLan) {
+      reasons.push(`Current address (${location.origin}) uses insecure HTTP over a local Wi-Fi IP. Android Chrome/Edge requires HTTPS for Service Workers and PWA app installation.`);
+      if (!deployedHttps) {
+        reasons.push('No live HTTPS deployment URL is configured yet. Deploy this project over HTTPS (e.g. Render Blueprint via render.yaml) or set PUBLIC_URL=https://your-domain to enable 1-tap Android installation.');
+      }
+    } else if (isLocalhost) {
+      reasons.push('You are testing on PC localhost. Desktop Chrome/Edge supports PWA install from the address bar icon, while Android phones require your deployed HTTPS URL.');
+    } else if (isHttps && !pwaSwRegistered) {
+      reasons.push(`Service Worker is not active yet${pwaSwError ? ' (' + pwaSwError + ')' : ''}. Refresh once and tap Install App again.`);
+    } else if (isHttps && isIOS) {
+      reasons.push('iOS Safari does not provide an automatic install button — use the Share (↑) → Add to Home Screen steps below.');
+    } else if (isHttps) {
+      reasons.push('Your browser did not fire the automatic install banner (the app may already be installed, or use the browser menu ⋮ → Install App below).');
+    }
+    warnEl.innerHTML = reasons.map((r) => `<div>⚠️ ${escapeHtml(r)}</div>`).join('');
+    warnEl.classList.toggle('hidden', reasons.length === 0);
   }
+
+  const statusEl = document.getElementById('pwaDiagStatus');
+  if (statusEl) {
+    const httpsBadge = isHttps ? '✅ HTTPS Active' : (isLocalhost ? '⚠️ Localhost (PC only)' : '❌ Insecure Local HTTP');
+    const swBadge = pwaSwRegistered ? '✅ Service Worker Ready' : '⏳ Service Worker Pending';
+    statusEl.textContent = `${httpsBadge} • ${swBadge} • Display: Standalone`;
+  }
+
   document.getElementById('pwaInstallGuideModal')?.classList.remove('hidden');
 }
 
@@ -178,8 +230,20 @@ function togglePasswordVisibility(inputId, btnEl) {
 }
 
 function registerPWA() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then((reg) => {
+        pwaSwRegistered = Boolean(reg);
+        pwaSwError = '';
+      })
+      .catch((err) => {
+        pwaSwRegistered = false;
+        pwaSwError = err?.message || 'Registration blocked';
+      });
+  } else if (!('serviceWorker' in navigator)) {
+    pwaSwError = 'Browser does not support Service Workers (requires HTTPS).';
+  } else {
+    pwaSwError = 'HTTPS required for Service Worker on non-localhost addresses.';
   }
   updatePwaInstallButtons();
 
@@ -212,7 +276,7 @@ async function fetchHealthInfo() {
       const d = await r.json();
       AppState.lanIp = d.lanIp;
       AppState.port = d.port;
-      AppState.publicUrl = d.publicUrl || 'https://bmeet-bright-career-tech.onrender.com';
+      AppState.publicUrl = (d.publicUrl && d.publicUrl.startsWith('https://')) ? d.publicUrl : null;
     }
   } catch (_) {}
 }
