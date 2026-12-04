@@ -10,6 +10,58 @@ const VOICE_LANGS = {
   mr: { name: 'मराठी', code: 'MR', bcp47: 'mr-IN' }
 };
 
+// One-Tap Quick Phrases for Non-Speaking / Speech-Impaired Callers (translated live to the other person's language!)
+const ASSIST_QUICK_PHRASES = {
+  bn: [
+    'হ্যালো, আমি শুনতে পাচ্ছি।',
+    'আমি লিখে উত্তর দিচ্ছি, দয়া করে অপেক্ষা করুন।',
+    'দয়া করে একটু ধীরে বলুন।',
+    'হ্যাঁ, আমি একমত।',
+    'না, এখন নয়।',
+    'ধন্যবাদ!'
+  ],
+  en: [
+    'Hello, I can hear you clearly.',
+    'I am typing my reply, please give me a moment.',
+    'Please speak a little slowly.',
+    'Yes, I agree.',
+    'No, not right now.',
+    'Thank you!'
+  ],
+  hi: [
+    'नमस्ते, मैं आपको सुन पा रहा हूँ।',
+    'मैं टाइप करके जवाब दे रहा हूँ, कृपया थोड़ा रुकें।',
+    'कृपया थोड़ा धीरे बोलें।',
+    'हाँ, मैं सहमत हूँ।',
+    'नहीं, अभी नहीं।',
+    'धन्यवाद!'
+  ],
+  te: [
+    'నమస్కారం, నేను మిమ్మల్ని వినగలుగుతున్నాను.',
+    'నేను టైప్ చేసి సమాధానం ఇస్తున్నాను, దయచేసి వేచి ఉండండి.',
+    'దయచేసి కొంచెం నెమ్మదిగా మాట్లాడండి.',
+    'అవును, నేను అంగీకరిస్తున్నాను.',
+    'కాదు, ఇప్పుడు కాదు.',
+    'ధన్యవాదాలు!'
+  ],
+  ta: [
+    'வணக்கம், என்னால் உங்களைக் கேட்க முடிகிறது.',
+    'நான் தட்டச்சு செய்து பதிலளிக்கிறேன், சிறிது காத்திருக்கவும்.',
+    'தயவுசெய்து சற்று மெதுவாகப் பேசுங்கள்.',
+    'ஆம், நான் ஒப்புக்கொள்கிறேன்.',
+    'இல்லை, இப்போது இல்லை.',
+    'நன்றி!'
+  ],
+  mr: [
+    'नमस्कार, मला तुमचा आवाज येत आहे.',
+    'मी टाईप करून उत्तर देत आहे, कृपया थोडा वेळ थांबा.',
+    'कृपया थोडे हळू बोला.',
+    'होय, मी सहमत आहे.',
+    'नाही, आत्ता नाही.',
+    'धन्यवाद!'
+  ]
+};
+
 const DEMO_PARTICIPANTS = [
   { id: 'demo-ram', name: 'Ram (Client)', speakLang: 'en', listenLang: 'en', color: '#2563EB', initials: 'RA' },
   { id: 'demo-jadu', name: 'Jadu (Sales)', speakLang: 'hi', listenLang: 'hi', color: '#D97706', initials: 'JA' },
@@ -56,9 +108,18 @@ const VoiceAI = {
   demoActive: false,
   demoTimer: null,
   demoStep: 0,
+  lastSpokenText: '',
+  lastSpokenLang: 'bn',
+  _lastInterimSentAt: 0,
 
-  speakTranslated(text, langCode, base64Audio = null) {
-    if (!this.ttsEnabled || !text) return;
+  speakTranslated(text, langCode, base64Audio = null, forceSpeak = false) {
+    if ((!this.ttsEnabled && !forceSpeak) || !text) return;
+    this.lastSpokenText = text;
+    this.lastSpokenLang = langCode || 'en';
+
+    // Update Screen-Reader ARIA Live Region for Blind / TalkBack / NVDA / VoiceOver users
+    const srEl = document.getElementById('bimiSrLive');
+    if (srEl) srEl.textContent = text;
 
     // If server returned Sarvam AI Neural TTS audio, play it directly with ducking!
     if (base64Audio) {
@@ -77,7 +138,7 @@ const VoiceAI = {
       const utter = new SpeechSynthesisUtterance(text);
       const bcp = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
       utter.lang = bcp;
-      utter.rate = 1.02;
+      utter.rate = 1.0;
 
       const voices = window.speechSynthesis.getVoices();
       const match = voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ||
@@ -91,23 +152,61 @@ const VoiceAI = {
     } catch (_) {}
   },
 
-  startRecognition(getSpeakLangFn, onPhraseCapturedFn) {
+  announceStatus(text, langCode = 'en', forceAudio = false) {
+    if (!text) return;
+    const srEl = document.getElementById('bimiSrLive');
+    if (srEl) srEl.textContent = text;
+    if (!forceAudio && typeof AppState !== 'undefined' && AppState.assistMode !== 'voice-assist') return;
+    if (!('speechSynthesis' in window)) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
+      utter.rate = 1.02;
+      const voices = window.speechSynthesis.getVoices();
+      const match = voices.find((v) => v.lang.toLowerCase().startsWith(langCode));
+      if (match) utter.voice = match;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  },
+
+  repeatLastSpoken() {
+    if (!this.lastSpokenText) {
+      this.announceStatus('No previous speech to repeat yet.', 'en', true);
+      return;
+    }
+    this.speakTranslated(this.lastSpokenText, this.lastSpokenLang, null, true);
+  },
+
+  startRecognition(getSpeakLangFn, onPhraseCapturedFn, onInterimCapturedFn = null) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      showToast('Use Chrome/Edge for live mic speech recognition — or type in the bar below to test translation!');
+      showToast('Use Chrome/Edge for live mic speech recognition — or type in the bar below to speak via text!');
       return false;
     }
     this.stopRecognition();
     this.recognition = new SR();
     this.recognition.continuous = true;
-    this.recognition.interimResults = false;
+    this.recognition.interimResults = true;
     this.recognition.lang = VOICE_LANGS[getSpeakLangFn()]?.bcp47 || 'bn-IN';
 
     this.recognition.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      if (last && last.isFinal) {
-        const phrase = last[0]?.transcript?.trim();
-        if (phrase) onPhraseCapturedFn(phrase, getSpeakLangFn());
+      let interimBuf = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const transcript = res[0]?.transcript?.trim();
+        if (!transcript) continue;
+        if (res.isFinal) {
+          onPhraseCapturedFn(transcript, getSpeakLangFn());
+        } else {
+          interimBuf += (interimBuf ? ' ' : '') + transcript;
+        }
+      }
+      if (interimBuf && typeof onInterimCapturedFn === 'function') {
+        const now = Date.now();
+        if (now - this._lastInterimSentAt >= 320) {
+          this._lastInterimSentAt = now;
+          onInterimCapturedFn(interimBuf, getSpeakLangFn());
+        }
       }
     };
 

@@ -15,6 +15,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { createBTalkModule } = require('./src/btalk');
 
 // Lightweight zero-dependency .env loader (never overwrites existing environment vars)
 function loadDotEnv() {
@@ -147,6 +148,7 @@ function serializeParticipant(p) {
     name: p.name,
     speakLang: p.speakLang,
     listenLang: p.listenLang,
+    assistMode: p.assistMode || 'standard',
     role: p.role,
     mic: p.mic,
     cam: p.cam,
@@ -363,6 +365,9 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json'
 };
@@ -391,7 +396,7 @@ function serveStatic(req, res, pathname) {
       return;
     }
     const ext = path.extname(fullPath).toLowerCase();
-    const cacheHeader = (ext === '.png' || ext === '.svg' || ext === '.ico')
+    const cacheHeader = (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico')
       ? 'public, max-age=86400'
       : 'no-store';
     res.writeHead(200, getSecurityHeaders({
@@ -401,6 +406,15 @@ function serveStatic(req, res, pathname) {
     res.end(data);
   });
 }
+
+const btalk = createBTalkModule({
+  readJsonBody,
+  sendJson,
+  getSecurityHeaders,
+  translateTextServer,
+  synthesizeSarvamTTS,
+  rooms
+});
 
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -426,7 +440,8 @@ const server = http.createServer(async (req, res) => {
       lanIp: getLocalIPv4(),
       port: PORT,
       turnConfigured: ice.turnConfigured,
-      voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant')
+      voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant'),
+      btalkEnabled: true
     });
   }
 
@@ -442,6 +457,8 @@ const server = http.createServer(async (req, res) => {
     const name = String(parsed.searchParams.get('name') || 'Guest').slice(0, 40);
     const speakLang = parsed.searchParams.get('speakLang') || 'bn';
     const listenLang = parsed.searchParams.get('listenLang') || 'en';
+    const rawAssist = parsed.searchParams.get('assistMode') || 'standard';
+    const assistMode = ['standard', 'text-assist', 'voice-assist'].includes(rawAssist) ? rawAssist : 'standard';
 
     if (!peerId) return sendJson(res, 400, { error: 'peerId required' });
 
@@ -473,6 +490,7 @@ const server = http.createServer(async (req, res) => {
       name,
       speakLang,
       listenLang,
+      assistMode,
       role,
       mic: true,
       cam: true,
@@ -565,6 +583,7 @@ const server = http.createServer(async (req, res) => {
         if (['good', 'fair', 'weak'].includes(body.networkQuality)) sender.networkQuality = body.networkQuality;
         if (body.speakLang) sender.speakLang = body.speakLang;
         if (body.listenLang) sender.listenLang = body.listenLang;
+        if (['standard', 'text-assist', 'voice-assist'].includes(body.assistMode)) sender.assistMode = body.assistMode;
         broadcastRoom(room, 'participants-updated', {
           participants: Array.from(room.participants.values()).map(serializeParticipant),
           spotlightId: room.spotlightId
@@ -587,10 +606,24 @@ const server = http.createServer(async (req, res) => {
           author: sender.name,
           emoji: String(body.emoji || '👍').slice(0, 8)
         });
+      } else if (type === 'voice-interim' && sender) {
+        // Real-time word-by-word live caption stream as speaker speaks (for Deaf / Non-Speaking Assist Mode)
+        const text = String(body.text || '').trim().slice(0, 320);
+        const srcLang = body.lang || sender.speakLang || 'bn';
+        if (text) {
+          broadcastRoom(room, 'voice-interim', {
+            peerId: sender.id,
+            speaker: sender.name,
+            srcLang,
+            text,
+            ts: Date.now()
+          });
+        }
       } else if (type === 'voice-speech' && sender) {
         // Real-Time Many-to-Many Live Voice Translation Broadcast!
-        // Compute unique target languages currently selected by listeners in the room (Broadcast-Once!)
+        // Works for BOTH spoken speech (mouth -> live captions/voice) AND typed speech (non-speaking user typing -> translated spoken voice!)
         const srcLang = body.lang || sender.speakLang || 'bn';
+        const inputMode = body.inputMode === 'typed' ? 'typed' : 'spoken';
         const text = String(body.text || '').trim().slice(0, 450);
         if (!text) return sendJson(res, 200, { ok: true });
 
@@ -616,6 +649,7 @@ const server = http.createServer(async (req, res) => {
           peerId: sender.id,
           speaker: sender.name,
           srcLang,
+          inputMode,
           originalText: text,
           translations,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -625,7 +659,7 @@ const server = http.createServer(async (req, res) => {
         const note = {
           time: speechEvent.time,
           speaker: sender.name,
-          type: 'Voice AI',
+          type: inputMode === 'typed' ? 'Type-to-Voice' : 'Voice AI',
           text: `[${srcLang.toUpperCase()}] ${text}${translations.en && srcLang !== 'en' ? ' → (EN: ' + translations.en + ')' : ''}`
         };
         room.notes.push(note);
@@ -767,6 +801,12 @@ const server = http.createServer(async (req, res) => {
     return res.end(header + rows);
   }
 
+  // 6b. Bimi Connect / BTalk Unified Module Routes (/api/btalk/*)
+  if (pathname.startsWith('/api/btalk/')) {
+    const handled = await btalk.handleRequest(req, res, parsed);
+    if (handled !== false) return;
+  }
+
   // Return JSON 404 for unknown API paths; SPA fallback to index.html for all room URLs (/room/:id, /?room=:id)
   if (pathname.startsWith('/api/')) {
     return sendJson(res, 404, { error: 'API route not found' });
@@ -858,6 +898,7 @@ function startServer(port, retriesLeft = 10) {
 function gracefulShutdown(signal) {
   console.log(`\nReceived ${signal}. Closing BMeet server cleanly...`);
   clearInterval(roomCleanupTimer);
+  btalk.shutdown();
   for (const room of rooms.values()) {
     for (const p of room.participants.values()) {
       try { p.res.end(); } catch (_) {}

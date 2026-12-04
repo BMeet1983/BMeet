@@ -1,0 +1,1220 @@
+/* Bimi Connect — BTalk + Unified Navigation + Profile + Admin Styles
+   Bright Career Technology Private Limited (BCT)
+   Clean commercial aesthetic: Deep Navy (#0A1F44), Brand Blue (#2563EB), Restrained Orange Accent (#F97316) */
+
+:root {
+  --bimi-navy: #0A1F44;
+  --bimi-blue: #2563EB;
+  --bimi-blue-hover: #1D4ED8;
+  --bimi-orange: #F97316;
+  --bimi-card: #111827;
+  --bimi-card-2: #1E293B;
+  --bimi-line: rgba(148, 163, 184, 0.2);
+  --bimi-bubble-in: #1E293B;
+  --bimi-bubble-out: #1D4ED8;
+}
+
+[data-theme="light"] {
+  --bimi-card: #FFFFFF;
+  --bimi-card-2: #F1F5F9;
+  --bimi-line: rgba(15, 23, 42, 0.12);
+  --bimi-bubble-in: #F1F5F9;
+  --bimi-bubble-out: #1D4ED8;
+}
+
+body.bimi-accessible {
+  font-size: 18px;
+}
+body.bimi-accessible .btn,
+body.bimi-accessible input,
+body.bimi-accessible select {
+  font-size: 1rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==================== ASSISTIVE ACCESSIBILITY MODES (NON-SPEAKING / DEAF & BLIND) ==================== */
+.assist-pill-select {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid rgba(37, 99, 235, 0.45) !important;
+  background: rgba(37, 99, 235, 0.14) !important;
+  color: var(--text) !important;
+}
+
+.sub-interim {
+  font-size: 0.92rem;
+  color: #F59E0B;
+  font-weight: 700;
+  min-height: 1.2em;
+  margin-bottom: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid #F97316;
+  background: rgba(249, 115, 22, 0.1);
+  border-radius: 6px;
+}
+
+.assist-phrases-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+.assist-phrase-chip {
+  border: 1px solid rgba(37, 99, 235, 0.4);
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--text);
+  border-radius: 99px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.assist-phrase-chip:hover {
+  background: var(--bimi-blue);
+  color: #FFFFFF;
+}
+
+.assist-peer-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(37, 99, 235, 0.18);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.4);
+  font-size: 0.83rem;
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+
+/* Text & Captions Mode (Non-Speaking / Deaf): High-contrast enlarged live writing + Type-to-Speak */
+body.assist-text-mode .subtitles-box {
+  border: 2px solid var(--bimi-blue);
+  padding: 14px 16px;
+}
+
+body.assist-text-mode .sub-orig {
+  font-size: 1.08rem;
+  line-height: 1.45;
+}
+
+body.assist-text-mode .sub-trans {
+  font-size: 1.22rem;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #38BDF8;
+}
+[data-theme="light"] body.assist-text-mode .sub-trans {
+  color: #1D4ED8;
+}
+
+body.assist-text-mode .sub-interim {
+  font-size: 1.15rem;
+}
+
+body.assist-text-mode #manualVoiceInput {
+  font-size: 1.02rem;
+  padding: 11px 14px;
+  border: 2px solid var(--bimi-blue);
+}
+
+/* Voice-First Blind Mode: Ultra-clear large tactile audio deck & visual focus */
+.blind-voice-deck {
+  background: var(--bimi-navy);
+  color: #FFFFFF;
+  border: 2px solid #F97316;
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+
+.blind-deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.blind-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.blind-big-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 68px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.blind-big-btn:focus {
+  outline: 3px solid #F97316;
+  outline-offset: 2px;
+}
+
+.blind-big-btn.active {
+  background: #0F766E;
+  border-color: #2DD4BF;
+}
+
+.blind-big-btn.danger {
+  background: #DC2626;
+  border-color: #FCA5A5;
+}
+
+.assist-badge-tile {
+  background: rgba(249, 115, 22, 0.88);
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .blind-deck-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ==================== UNIFIED TOP NAVIGATION (BIMI: SIDE-BY-SIDE AT TOP ON DESKTOP & MOBILE) ==================== */
+.bimi-unified-topbar {
+  padding: 10px 20px !important;
+}
+
+.bimi-topbar-main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bimi-brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--bimi-line);
+  background: #FFFFFF;
+}
+
+.bimi-module-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.bimi-nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.bimi-nav-tab:hover {
+  color: var(--text);
+}
+
+.bimi-nav-tab.active {
+  background: var(--bimi-blue);
+  color: #FFFFFF;
+}
+
+.bimi-nav-tab .nav-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.82;
+}
+
+.bimi-nav-tab.active .nav-accent-dot {
+  background: var(--bimi-orange);
+}
+
+.nav-unread-pill {
+  background: var(--bimi-orange);
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 99px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.bimi-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 99px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.bimi-profile-btn:hover {
+  border-color: var(--bimi-blue);
+}
+
+.bimi-profile-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bimi-navy);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.bimi-profile-avatar .status-dot {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22C55E;
+  border: 2px solid var(--bimi-card);
+}
+
+.btn-blue {
+  background: var(--bimi-blue);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+.btn-blue:hover {
+  background: var(--bimi-blue-hover);
+}
+.btn-orange-soft {
+  background: rgba(249, 115, 22, 0.14);
+  color: var(--bimi-orange);
+  border-color: rgba(249, 115, 22, 0.35);
+}
+
+/* ==================== BTALK WORKSPACE ==================== */
+.bt-view {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 18px 20px 28px;
+}
+
+/* Auth Gate Card */
+.bt-auth-shell {
+  max-width: 960px;
+  margin: 14px auto;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.bt-auth-brand {
+  background: var(--bimi-navy);
+  color: #F8FAFC;
+  border-radius: 16px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.bt-auth-brand-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.bt-auth-brand-top img {
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  object-fit: cover;
+}
+
+.bt-auth-brand h2 {
+  margin: 0 0 8px;
+  font-size: 1.55rem;
+  line-height: 1.25;
+}
+
+.bt-auth-brand p {
+  margin: 0 0 18px;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #CBD5E1;
+}
+
+.bt-auth-points {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.87rem;
+  color: #E2E8F0;
+}
+
+.bt-auth-card {
+  background: var(--bimi-card);
+  border: 1px solid var(--bimi-line);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.bt-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--bimi-card-2);
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+.bt-auth-tab {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+}
+
+.bt-auth-tab.active {
+  background: var(--bimi-blue);
+  color: #FFFFFF;
+}
+
+.bt-form-row {
+  margin-bottom: 12px;
+}
+
+.bt-form-row label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.bt-form-row input[type="text"],
+.bt-form-row input[type="password"],
+.bt-form-row input[type="email"],
+.bt-form-row input[type="datetime-local"],
+.bt-form-row select,
+.bt-form-row textarea {
+  width: 100%;
+  background: var(--bimi-card-2);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 0.88rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.bt-form-row input:focus,
+.bt-form-row select:focus,
+.bt-form-row textarea:focus {
+  border-color: var(--bimi-blue);
+}
+
+.bt-phone-group {
+  display: grid;
+  grid-template-columns: 105px 1fr;
+  gap: 8px;
+}
+
+.bt-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.bt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 8px 0;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.bt-check input {
+  margin-top: 2px;
+}
+
+.bt-error-box {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #FCA5A5;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  margin-bottom: 12px;
+}
+[data-theme="light"] .bt-error-box {
+  color: #B91C1C;
+}
+
+/* ==================== MAIN 2-PANE BTALK LAYOUT ==================== */
+.bt-app-shell {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  height: calc(100vh - 104px);
+  min-height: 540px;
+  background: var(--bimi-card);
+  border: 1px solid var(--bimi-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.bt-sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--bimi-line);
+  background: var(--bimi-card);
+  min-height: 0;
+}
+
+.bt-side-head {
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--bimi-line);
+}
+
+.bt-side-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bt-side-title-row h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-id-pill {
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.14);
+  color: #60A5FA;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+[data-theme="light"] .bt-id-pill {
+  color: var(--bimi-blue);
+}
+
+.bt-side-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.bt-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--bimi-card-2);
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.bt-side-tab {
+  border: none;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.bt-side-tab.active {
+  background: var(--bimi-blue);
+  color: #FFFFFF;
+}
+
+.bt-side-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.bt-conv-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 11px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 4px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.bt-conv-item:hover {
+  background: var(--bimi-card-2);
+}
+
+.bt-conv-item.active {
+  background: rgba(37, 99, 235, 0.13);
+  border-color: rgba(37, 99, 235, 0.4);
+}
+
+.bt-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bimi-navy);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.bt-avatar.group {
+  background: #0F766E;
+}
+
+.bt-online-dot {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22C55E;
+  border: 2px solid var(--bimi-card);
+}
+
+.bt-conv-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.bt-conv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bt-conv-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bt-conv-time {
+  font-size: 0.7rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.bt-conv-preview {
+  font-size: 0.77rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* ==================== ACTIVE CHAT PANEL ==================== */
+.bt-chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.bt-chat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  color: var(--muted);
+}
+
+.bt-chat-empty img {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+  background: #FFFFFF;
+  object-fit: cover;
+}
+
+.bt-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--bimi-card);
+  border-bottom: 1px solid var(--bimi-line);
+}
+
+.bt-chat-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bt-chat-head-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+.bt-chat-head-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.bt-chat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bt-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bt-msg-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 76%;
+}
+
+.bt-msg-row.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.bt-msg-bubble {
+  background: var(--bimi-bubble-in);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 13px;
+  padding: 9px 12px;
+  font-size: 0.89rem;
+  line-height: 1.45;
+  word-break: break-word;
+  position: relative;
+}
+
+.bt-msg-row.mine .bt-msg-bubble {
+  background: var(--bimi-bubble-out);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+.bt-msg-sender {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #60A5FA;
+  margin-bottom: 3px;
+}
+
+.bt-msg-reply-box {
+  font-size: 0.75rem;
+  padding: 5px 8px;
+  border-left: 3px solid var(--bimi-orange);
+  background: rgba(0, 0, 0, 0.16);
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+
+.bt-msg-fwd {
+  font-size: 0.71rem;
+  opacity: 0.8;
+  font-style: italic;
+  margin-bottom: 4px;
+}
+
+.bt-msg-translated {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.25);
+  font-size: 0.83rem;
+}
+
+.bt-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.69rem;
+  opacity: 0.78;
+  margin-top: 5px;
+  justify-content: flex-end;
+}
+
+.bt-msg-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.bt-msg-act-btn {
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.bt-msg-act-btn:hover {
+  color: var(--text);
+  border-color: var(--bimi-blue);
+}
+
+.bt-meet-card {
+  margin-top: 6px;
+  background: rgba(10, 31, 68, 0.75);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #FFFFFF;
+}
+
+.bt-meet-card-title {
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+
+.bt-att-img {
+  max-width: 260px;
+  max-height: 220px;
+  border-radius: 8px;
+  display: block;
+  margin-top: 4px;
+}
+
+.bt-att-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.bt-composer-wrap {
+  background: var(--bimi-card);
+  border-top: 1px solid var(--bimi-line);
+  padding: 10px 14px;
+}
+
+.bt-reply-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bimi-card-2);
+  border-left: 3px solid var(--bimi-orange);
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  margin-bottom: 8px;
+}
+
+.bt-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-composer input[type="text"] {
+  flex: 1;
+}
+
+.bt-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.bt-icon-btn.recording {
+  background: #DC2626;
+  color: #FFFFFF;
+  border-color: #DC2626;
+}
+
+/* ==================== CONTACTS, PROFILE, ADMIN & MODALS ==================== */
+.bt-section-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  margin: 12px 4px 6px;
+}
+
+.bt-contact-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  margin-bottom: 6px;
+}
+
+.bt-modal-wide {
+  max-width: 680px !important;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.bt-modal-xl {
+  max-width: 880px !important;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.bt-meter-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--bimi-card-2);
+  overflow: hidden;
+  margin: 6px 0;
+}
+
+.bt-meter-fill {
+  height: 100%;
+  background: var(--bimi-blue);
+  border-radius: 99px;
+}
+
+.bt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+
+.bt-kpi {
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  padding: 11px;
+}
+
+.bt-kpi-val {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.bt-kpi-lbl {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.bt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.bt-table th,
+.bt-table td {
+  text-align: left;
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--bimi-line);
+}
+
+.bt-table th {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.bt-legal-box {
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-top: 10px;
+}
+
+.bt-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px;
+  background: #FFFFFF;
+  color: #0A1F44;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+
+.bt-ring-modal {
+  border: 2px solid var(--bimi-orange) !important;
+}
+
+.bt-sched-card {
+  margin-top: 16px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.bt-sched-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.bt-sched-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  flex-wrap: wrap;
+}
+
+.bt-smart-box {
+  background: var(--bimi-card-2);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.bt-back-btn {
+  display: none;
+}
+
+.bt-sync-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.pwa-install-chip {
+  font-weight: 800;
+}
+
+/* ==================== MOBILE APP TOP SIDE-BY-SIDE HEADER (NO SPLIT NAVIGATION) ==================== */
+@media (max-width: 768px) {
+  .bimi-unified-topbar {
+    padding: 8px 10px !important;
+  }
+  .bimi-topbar-main {
+    gap: 8px;
+  }
+  .brand-wrap {
+    order: 1;
+  }
+  .top-actions {
+    order: 2;
+    margin-left: auto;
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+  }
+  /* Side-by-side full-width tabs directly at the TOP on Mobile! */
+  .bimi-module-nav {
+    order: 3;
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 4px;
+  }
+  .bimi-nav-tab {
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 0.82rem;
+    gap: 5px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .assist-pill-select {
+    max-width: 94px;
+    padding: 5px 6px;
+    font-size: 0.7rem;
+  }
+  .pill-select {
+    display: none; /* Clean mobile header — language still switchable inside Profile / Meetings */
+  }
+  .pwa-install-chip {
+    padding: 5px 8px !important;
+    font-size: 0.72rem !important;
+  }
+  .home-view {
+    padding: 14px 12px 24px !important;
+  }
+  .bt-app-shell {
+    height: calc(100vh - 126px) !important;
+    border-radius: 12px;
+  }
+}
+
+/* ==================== RESPONSIVE ==================== */
+@media (max-width: 920px) {
+  .bt-auth-shell {
+    grid-template-columns: 1fr;
+  }
+  .bt-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .bimi-nav-tab .nav-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .bt-view {
+    padding: 10px;
+  }
+  .bt-app-shell {
+    grid-template-columns: 1fr;
+    height: calc(100vh - 96px);
+  }
+  .bt-app-shell.mobile-chat-open .bt-sidebar {
+    display: none;
+  }
+  .bt-app-shell:not(.mobile-chat-open) .bt-chat-panel {
+    display: none;
+  }
+  .bt-back-btn {
+    display: inline-flex;
+  }
+  .bt-msg-row {
+    max-width: 90%;
+  }
+  .bimi-profile-name {
+    display: none;
+  }
+}

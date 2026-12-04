@@ -1,16 +1,22 @@
 {
   "id": "/",
-  "name": "BMeet — Bright Career Technology",
-  "short_name": "BMeet",
-  "description": "HD Video Conferencing & Many-to-Many Live Voice Translator by Bright Career Technology Private Limited",
+  "name": "B-MIT BITK",
+  "short_name": "B-MIT BITK",
+  "description": "B-MIT BITK — Official Unified Mobile & Web Communication Platform (B-MIT HD Meetings & Live Voice AI + BITK Chats, Calling & Contacts) by Bright Career Technology Private Limited",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#080C15",
-  "theme_color": "#0F766E",
+  "background_color": "#0A1F44",
+  "theme_color": "#0A1F44",
   "categories": ["business", "communication", "productivity"],
   "icons": [
+    {
+      "src": "/bimi-btalk-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
@@ -32,10 +38,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Start Instant BMeet",
-      "short_name": "New Meeting",
-      "url": "/?room=BCT-2026",
+      "name": "B-MIT Instant Meeting",
+      "short_name": "B-MIT",
+      "url": "/?tab=bmit",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "BITK Chats & Contacts",
+      "short_name": "BITK",
+      "url": "/?tab=bitk",
+      "icons": [{ "src": "/bimi-btalk-logo.jpg", "sizes": "512x512", "type": "image/jpeg" }]
     }
   ]
 }

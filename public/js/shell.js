@@ -1,0 +1,1068 @@
+/* B-MIT BITK — Mobile App Shell, Dynamic 5-Position Bottom Navigation, History Back System,
+   Full-Screen WhatsApp-Style Contacts, Notifications, Settings, Unified Admin Panel & PWA Auto-Update
+   Bright Career Technology Private Limited (BCT) */
+
+const BimiShell = {
+  appConfig: null,
+  navCtx: 'main', // 'main' | 'bmit' | 'bitk'
+  currentRoute: 'bmit-home',
+  historyStack: [],
+  syncedPhoneContacts: [], // { name, phone, registered, user }
+  selectedContact: null,
+  notifications: [],
+  adminTab: 'overview',
+  adminData: null,
+  waitingSw: null,
+  knownVersion: null,
+
+  async init() {
+    await this.loadAppConfig();
+    this.setupPwaAutoUpdate();
+    this.setupPopState();
+    this.restoreInitialRoute();
+    this.renderMobileBottomNav();
+
+    // Sync Settings dropdowns with current app state
+    this.syncSettingsDropdowns();
+  },
+
+  // ==================== APP CONFIG & OFFICIAL B-MIT BITK BRANDING ====================
+  async loadAppConfig() {
+    try {
+      const r = await fetch('/api/btalk/app-config', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.config) {
+          this.appConfig = d.config;
+          this.applyAppConfig(d.config);
+        }
+      }
+    } catch (_) {}
+  },
+
+  applyAppConfig(cfg) {
+    if (!cfg) return;
+    const nameEl = document.getElementById('brandAppName');
+    if (nameEl) nameEl.textContent = cfg.appName || 'B-MIT BITK';
+    document.title = `${cfg.appName || 'B-MIT BITK'} — Meetings, Chats & Voice AI`;
+
+    const verEl = document.getElementById('settingsVersionMeta');
+    if (verEl) verEl.textContent = `${cfg.appName || 'B-MIT BITK'} • Version ${cfg.pwa?.version || '2.0.0'} • Updated ${new Date(cfg.updatedAt || Date.now()).toLocaleDateString()}`;
+
+    const bmitBtn = document.getElementById('navTabBMeet');
+    const bitkBtn = document.getElementById('navTabBTalk');
+    const cntBtn = document.getElementById('navTabContacts');
+    if (bmitBtn) bmitBtn.classList.toggle('hidden', cfg.modules?.bmitEnabled === false);
+    if (bitkBtn) bitkBtn.classList.toggle('hidden', cfg.modules?.bitkEnabled === false);
+    if (cntBtn) cntBtn.classList.toggle('hidden', cfg.modules?.contactsEnabled === false);
+
+    if (this.knownVersion && cfg.pwa?.version && cfg.pwa.version !== this.knownVersion && cfg.pwa?.autoUpdatePrompt !== false) {
+      this.showUpdateBanner(`🆕 ${cfg.appName || 'B-MIT BITK'} v${cfg.pwa.version} is available!`);
+    }
+    if (cfg.pwa?.version) this.knownVersion = cfg.pwa.version;
+    this.renderMobileBottomNav();
+  },
+
+  // ==================== GLOBAL HISTORY-AWARE ROUTING & BACK BUTTON SYSTEM ====================
+  setupPopState() {
+    window.addEventListener('popstate', (e) => {
+      const state = e.state;
+      if (state && state.route) {
+        this.applyView(state.route, state.navCtx || 'main', false);
+      } else {
+        this.restoreInitialRoute(false);
+      }
+    });
+  },
+
+  restoreInitialRoute(push = false) {
+    const path = window.location.pathname;
+    const qs = new URLSearchParams(window.location.search);
+
+    if (path === '/admin/login') {
+      this.applyView('admin-login', 'main', push);
+      return;
+    }
+    if (path === '/admin') {
+      this.applyView('admin', 'main', push);
+      return;
+    }
+    if (path === '/contacts') {
+      this.applyView('contacts', 'main', push);
+      return;
+    }
+    if (path === '/notifications') {
+      this.applyView('notifications', 'main', push);
+      return;
+    }
+    if (path === '/settings') {
+      this.applyView('settings', 'main', push);
+      return;
+    }
+    if (path === '/bitk' || path === '/btalk' || qs.get('tab') === 'bitk' || qs.get('tab') === 'btalk') {
+      this.applyView('bitk-chats', 'bitk', push);
+      return;
+    }
+    if (path === '/bmit' || qs.get('tab') === 'bmit') {
+      this.applyView('bmit-home', 'bmit', push);
+      return;
+    }
+
+    // Preserve previous view across normal refresh if user was on a non-room view
+    if (!path.startsWith('/room/') && !path.startsWith('/invite/') && !qs.get('room')) {
+      const saved = sessionStorage.getItem('bmbk_last_route');
+      const savedCtx = sessionStorage.getItem('bmbk_last_ctx') || 'main';
+      if (saved && ['bmit-home', 'bitk-chats', 'contacts', 'notifications', 'settings'].includes(saved)) {
+        this.applyView(saved, savedCtx, false);
+        return;
+      }
+    }
+    this.applyView('bmit-home', 'main', false);
+  },
+
+  openModule(mod) {
+    if (mod === 'bmit') {
+      if (this.appConfig?.modules?.bmitEnabled === false) return showToast('B-MIT module is currently disabled by Admin.');
+      this.navigate('bmit-home', { navCtx: 'bmit' });
+    } else if (mod === 'bitk') {
+      if (this.appConfig?.modules?.bitkEnabled === false) return showToast('BITK module is currently disabled by Admin.');
+      this.navigate('bitk-chats', { navCtx: 'bitk' });
+    }
+  },
+
+  returnToMainNav() {
+    this.navCtx = 'main';
+    this.renderMobileBottomNav();
+    const pill = document.getElementById('brandModulePill');
+    if (pill) pill.textContent = 'Unified';
+    showToast('Main Navigation');
+  },
+
+  navigate(route, opts = {}) {
+    const nextCtx = opts.navCtx || (route.startsWith('bmit') ? (this.navCtx === 'bmit' ? 'bmit' : 'main') : route.startsWith('bitk') ? 'bitk' : this.navCtx);
+    if (this.currentRoute && this.currentRoute !== route) {
+      this.historyStack.push({ route: this.currentRoute, navCtx: this.navCtx });
+      if (this.historyStack.length > 30) this.historyStack.shift();
+    }
+    this.applyView(route, nextCtx, true, opts);
+  },
+
+  goBack() {
+    // If inside an active mobile BITK chat conversation, close chat thread first
+    const ws = document.getElementById('btWorkspace');
+    if (this.currentRoute === 'bitk-chats' && ws && ws.classList.contains('mobile-chat-open')) {
+      BTalkApp.closeMobileChat();
+      return;
+    }
+
+    if (this.historyStack.length > 0) {
+      const prev = this.historyStack.pop();
+      this.applyView(prev.route, prev.navCtx, false);
+      try { window.history.replaceState({ route: prev.route, navCtx: prev.navCtx }, '', this.routeToPath(prev.route)); } catch (_) {}
+      return;
+    }
+
+    // If inside a module submenu, return to Main Navigation cleanly
+    if (this.navCtx !== 'main') {
+      this.applyView('bmit-home', 'main', false);
+      try { window.history.replaceState({ route: 'bmit-home', navCtx: 'main' }, '', '/'); } catch (_) {}
+      return;
+    }
+
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      this.applyView('bmit-home', 'main', false);
+    }
+  },
+
+  routeToPath(route) {
+    const map = {
+      'bmit-home': '/',
+      'bitk-chats': '/bitk',
+      'bitk-calls': '/bitk',
+      'contacts': '/contacts',
+      'contact-profile': '/contacts',
+      'notifications': '/notifications',
+      'settings': '/settings',
+      'admin': '/admin',
+      'admin-login': '/admin/login'
+    };
+    return map[route] || '/';
+  },
+
+  applyView(route, navCtx = 'main', pushHistory = true, opts = {}) {
+    // Leave live meeting cleanly only when explicitly navigating away
+    if (!document.getElementById('meetingView')?.classList.contains('hidden')) {
+      leaveMeeting();
+    }
+    if (!document.getElementById('greenRoomView')?.classList.contains('hidden')) {
+      BMeetRTC.stopLocalMedia();
+      document.getElementById('greenRoomView').classList.add('hidden');
+    }
+
+    this.currentRoute = route;
+    this.navCtx = navCtx;
+    sessionStorage.setItem('bmbk_last_route', route);
+    sessionStorage.setItem('bmbk_last_ctx', navCtx);
+
+    const viewIds = [
+      'homeView',
+      'btalkView',
+      'contactsFullView',
+      'contactProfileView',
+      'notificationsView',
+      'settingsView',
+      'adminAppView'
+    ];
+    viewIds.forEach((id) => document.getElementById(id)?.classList.add('hidden'));
+
+    // Update Desktop Top Tabs active state
+    document.getElementById('navTabBMeet')?.classList.toggle('active', route === 'bmit-home');
+    document.getElementById('navTabBTalk')?.classList.toggle('active', route === 'bitk-chats' || route === 'bitk-calls');
+    document.getElementById('navTabContacts')?.classList.toggle('active', route === 'contacts' || route === 'contact-profile');
+    document.getElementById('navTabAlerts')?.classList.toggle('active', route === 'notifications');
+    document.getElementById('navTabSettings')?.classList.toggle('active', route === 'settings');
+
+    const pill = document.getElementById('brandModulePill');
+    if (pill) {
+      pill.textContent = navCtx === 'bmit' ? 'B-MIT' : navCtx === 'bitk' ? 'BITK' : (route.startsWith('admin') ? 'Admin' : 'Unified');
+    }
+
+    if (route === 'bmit-home') {
+      document.getElementById('homeView')?.classList.remove('hidden');
+    } else if (route === 'bitk-chats' || route === 'bitk-calls') {
+      document.getElementById('btalkView')?.classList.remove('hidden');
+      if (typeof BTalkApp !== 'undefined') {
+        BTalkApp.onModuleOpened();
+        if (route === 'bitk-calls' && BTalkApp.user) {
+          BTalkApp.closeMobileChat();
+          BTalkApp.switchSideTab('calls');
+        } else if (BTalkApp.user && opts.subTab === 'chats') {
+          BTalkApp.switchSideTab('chats');
+        }
+      }
+    } else if (route === 'contacts') {
+      document.getElementById('contactsFullView')?.classList.remove('hidden');
+      this.renderFullContactsPage();
+    } else if (route === 'contact-profile') {
+      document.getElementById('contactProfileView')?.classList.remove('hidden');
+      this.renderContactProfilePage();
+    } else if (route === 'notifications') {
+      document.getElementById('notificationsView')?.classList.remove('hidden');
+      this.loadNotificationsPage();
+    } else if (route === 'settings') {
+      document.getElementById('settingsView')?.classList.remove('hidden');
+      this.syncSettingsDropdowns();
+    } else if (route === 'admin' || route === 'admin-login') {
+      document.getElementById('adminAppView')?.classList.remove('hidden');
+      this.renderAdminAppView(route === 'admin-login');
+    }
+
+    document.getElementById('mobileDynNav')?.classList.remove('hidden');
+    this.renderMobileBottomNav();
+
+    if (pushHistory) {
+      try {
+        window.history.pushState({ route, navCtx }, '', this.routeToPath(route));
+      } catch (_) {}
+    }
+  },
+
+  // ==================== DYNAMIC 5-POSITION MOBILE BOTTOM NAVIGATION ====================
+  renderMobileBottomNav() {
+    const bar = document.getElementById('mobileDynNav');
+    if (!bar) return;
+
+    const labels = this.appConfig?.bottomNavLabels || {
+      bmit: 'B-MIT',
+      bitk: 'BITK',
+      contacts: 'Contacts',
+      notifications: 'Alerts',
+      profile: 'Profile'
+    };
+
+    const unreadChat = (typeof BTalkApp !== 'undefined')
+      ? (BTalkApp.conversations || []).reduce((s, c) => s + (c.unreadCount || 0), 0) + (BTalkApp.contacts?.incoming?.length || 0)
+      : 0;
+    const unreadAlerts = (this.notifications || []).filter((n) => !n.read).length + (BTalkApp?.contacts?.incoming?.length || 0);
+
+    bar.className = `mobile-dyn-nav ctx-${this.navCtx}`;
+    let slots = [];
+
+    if (this.navCtx === 'bmit') {
+      // Dynamic B-MIT 5-Slot Navigation (Replaces Main Nav cleanly)
+      slots = [
+        { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
+        { ico: '<img src="/icon.svg" alt="B-MIT">', lbl: 'B-MIT', active: this.currentRoute === 'bmit-home', fn: "BimiShell.navigate('bmit-home',{navCtx:'bmit'})" },
+        { ico: '📅', lbl: 'Schedule', active: false, fn: 'BTalkApp.openScheduleModal()' },
+        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bmit'})" },
+        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
+      ];
+    } else if (this.navCtx === 'bitk') {
+      // Dynamic BITK 5-Slot Navigation (Replaces Main Nav cleanly)
+      slots = [
+        { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
+        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BITK">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
+        { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
+        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
+        { ico: '👤', lbl: 'Profile', active: false, fn: 'BTalkApp.openProfileModal()' }
+      ];
+    } else {
+      // Main 5-Slot Navigation: 1. B-MIT  2. BITK  3. Contacts  4. Notifications  5. Profile
+      slots = [
+        { ico: '<img src="/icon.svg" alt="B-MIT">', lbl: labels.bmit || 'B-MIT', active: this.currentRoute === 'bmit-home', fn: "BimiShell.openModule('bmit')" },
+        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BITK">', lbl: labels.bitk || 'BITK', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
+        { ico: '📱', lbl: labels.contacts || 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'main'})" },
+        { ico: '🔔', lbl: labels.notifications || 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'main'})" },
+        { ico: '👤', lbl: labels.profile || 'Profile', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" }
+      ];
+    }
+
+    bar.innerHTML = slots.map((s) => `
+      <button class="mdn-btn ${s.active ? 'active' : ''} ${s.cls || ''}" onclick="${s.fn}">
+        <span class="mdn-ico">${s.ico}</span>
+        <span class="mdn-lbl">${escapeHtml(s.lbl)}</span>
+        ${s.badge > 0 ? `<span class="mdn-badge">${s.badge > 99 ? '99+' : s.badge}</span>` : ''}
+      </button>
+    `).join('');
+  },
+
+  // ==================== FULL-SCREEN WHATSAPP-STYLE CONTACTS PAGE (A-Z + SYNC + PROFILE) ====================
+  async triggerPhoneContactSync() {
+    if (!BTalkApp.user) {
+      showToast('Please sign in to your B-MIT BITK account first to sync contacts.');
+      this.openModule('bitk');
+      return;
+    }
+
+    const consent = confirm(
+      'Contact Access Permission:\n\nAllow B-MIT BITK to check your selected mobile phone contacts to find who is already registered? Contacts are never accessed or uploaded silently.'
+    );
+    if (!consent) return;
+
+    // 1. Native Android / iOS Bridge if inside wrapped native app
+    if (window.BimiNativeBridge && typeof window.BimiNativeBridge.getPhoneContacts === 'function') {
+      try {
+        const list = await window.BimiNativeBridge.getPhoneContacts();
+        return this.syncAndMergePhoneList(list);
+      } catch (_) {}
+    }
+
+    // 2. Real PWA Contact Picker API (Android Chrome / Edge)
+    if ('contacts' in navigator && typeof navigator.contacts.select === 'function') {
+      try {
+        const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+        const entries = [];
+        for (const c of picked || []) {
+          const name = (Array.isArray(c.name) ? c.name[0] : c.name) || 'Phone Contact';
+          const tels = Array.isArray(c.tel) ? c.tel : (c.tel ? [c.tel] : []);
+          tels.forEach((phone) => { if (phone) entries.push({ name, phone }); });
+        }
+        if (entries.length) return this.syncAndMergePhoneList(entries);
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    // 3. Fallback modal for Desktop / iPhone Safari (vCard .vcf import or manual phone matching)
+    BTalkApp.openSyncContactsModal();
+  },
+
+  handleFullContactsVcf(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!BTalkApp.user) return showToast('Please sign in first.');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || '');
+      const entries = [];
+      for (const card of raw.split(/BEGIN:VCARD/i)) {
+        if (!card.trim()) continue;
+        const fn = card.match(/FN[^:]*:([^\r\n]+)/i);
+        const name = fn ? fn[1].trim() : 'Phone Contact';
+        for (const m of card.matchAll(/TEL[^:]*:([^\r\n]+)/gi)) {
+          if (m[1]?.trim()) entries.push({ name, phone: m[1].trim() });
+        }
+      }
+      if (!entries.length) return showToast('No phone numbers found in .vcf file.');
+      this.syncAndMergePhoneList(entries);
+    };
+    reader.readAsText(file);
+  },
+
+  async syncAndMergePhoneList(entries) {
+    const { ok, data } = await BTalkApp.api('/api/btalk/contacts/sync', {
+      method: 'POST',
+      body: { permissionGranted: true, contacts: entries }
+    });
+    if (!ok) return showToast(data.error || 'Contact sync failed');
+    const merged = [];
+    for (const m of data.onBimi || []) {
+      merged.push({
+        name: m.user.displayName,
+        phoneBookName: m.phoneBookName,
+        phone: m.user.phone ? `${m.user.countryCode || ''} ${m.user.phone}` : 'Private Number',
+        registered: true,
+        user: m.user
+      });
+    }
+    for (const n of data.notOnBimi || []) {
+      merged.push({
+        name: n.name,
+        phone: n.phone,
+        registered: false,
+        user: null
+      });
+    }
+    this.syncedPhoneContacts = merged;
+    showToast(`✅ Synced: ${(data.onBimi || []).length} on B-MIT BITK, ${(data.notOnBimi || []).length} to invite.`);
+    this.renderFullContactsPage();
+  },
+
+  async renderFullContactsPage() {
+    const box = document.getElementById('waContactsAlphaList');
+    const sub = document.getElementById('waContactsCountSub');
+    if (!box) return;
+
+    if (!BTalkApp.user) {
+      box.innerHTML = `<div class="center-text" style="padding:26px;">
+        <p class="small-muted">Sign in once with your unified <strong>B-MIT BITK</strong> account to view &amp; sync your contacts.</p>
+        <button class="btn btn-blue btn-sm" onclick="BimiShell.openModule('bitk')">Sign In to B-MIT BITK</button>
+      </div>`;
+      return;
+    }
+
+    await BTalkApp.loadContacts();
+
+    // Combine accepted contacts + suggested discoverable users + synced phonebook entries
+    const byKey = new Map();
+    for (const c of BTalkApp.contacts.accepted || []) {
+      byKey.set(`u:${c.user.id}`, {
+        name: c.user.displayName,
+        phone: c.user.phone ? `${c.user.countryCode || ''} ${c.user.phone}` : c.user.btalkId,
+        registered: true,
+        accepted: true,
+        user: c.user
+      });
+    }
+    for (const s of BTalkApp.suggestions || []) {
+      if (!byKey.has(`u:${s.id}`)) {
+        byKey.set(`u:${s.id}`, {
+          name: s.displayName,
+          phone: s.phone ? `${s.countryCode || ''} ${s.phone}` : s.btalkId,
+          registered: true,
+          accepted: false,
+          user: s
+        });
+      }
+    }
+    for (const p of this.syncedPhoneContacts) {
+      const k = p.user ? `u:${p.user.id}` : `p:${p.phone}`;
+      if (!byKey.has(k)) byKey.set(k, p);
+    }
+
+    const q = (document.getElementById('waContactSearchInput')?.value || '').trim().toLowerCase();
+    let all = Array.from(byKey.values()).filter((item) => {
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        String(item.phone || '').toLowerCase().includes(q) ||
+        String(item.user?.btalkId || '').toLowerCase().includes(q) ||
+        String(item.user?.username || '').toLowerCase().includes(q)
+      );
+    });
+
+    all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    if (sub) sub.textContent = `${all.length} contact(s) • Alphabetical A–Z`;
+
+    if (!all.length) {
+      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">No contacts matched. Tap <strong>Allow &amp; Sync Contacts</strong> above to find people on B-MIT BITK.</div>`;
+      return;
+    }
+
+    // Group alphabetically A-Z
+    const groups = new Map();
+    for (const item of all) {
+      const ch = (item.name[0] || '#').toUpperCase();
+      const letter = /[A-Z]/.test(ch) ? ch : '#';
+      if (!groups.has(letter)) groups.set(letter, []);
+      groups.get(letter).push(item);
+    }
+
+    this._renderedContactsIndex = all;
+    let html = '';
+    for (const [letter, list] of groups.entries()) {
+      html += `<div class="wa-alpha-head">${letter}</div>`;
+      html += list.map((item) => {
+        const idx = all.indexOf(item);
+        const online = item.user?.online;
+        return `
+          <div class="wa-contact-row" onclick="BimiShell.openContactProfile(${idx})">
+            <div class="wa-contact-left">
+              <div class="bt-avatar">
+                ${escapeHtml(getInitials(item.name))}
+                ${online ? '<span class="bt-online-dot"></span>' : ''}
+              </div>
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:0.89rem;">${escapeHtml(item.name)} ${item.user?.verified ? '✓' : ''}</div>
+                <div style="font-size:0.74rem;color:var(--muted);">
+                  ${escapeHtml(item.phone || '')}${online ? ' • 🟢 Online' : ''}
+                </div>
+              </div>
+            </div>
+            ${item.registered
+              ? `<span class="wa-status-chip registered">B-MIT BITK</span>`
+              : `<button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BTalkApp.inviteExternalPhone('${escapeHtml(item.phone)}','${escapeHtml(item.name)}')">📤 Invite</button>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+    box.innerHTML = html;
+  },
+
+  openContactProfile(idx) {
+    const item = (this._renderedContactsIndex || [])[idx];
+    if (!item) return;
+    this.selectedContact = item;
+    this.navigate('contact-profile');
+  },
+
+  renderContactProfilePage() {
+    const card = document.getElementById('contactProfileCard');
+    const c = this.selectedContact;
+    if (!card || !c) return;
+    const u = c.user;
+    card.innerHTML = `
+      <div class="big-avatar" style="margin:0 auto 12px;background:#0A1F44;">${escapeHtml(getInitials(c.name))}</div>
+      <h3 style="margin:0 0 4px;">${escapeHtml(c.name)} ${u?.verified ? '✓' : ''}</h3>
+      <div class="small-muted">${u ? `${escapeHtml(u.btalkId)} • @${escapeHtml(u.username)} • ${u.online ? '🟢 Online' : 'Offline'}` : escapeHtml(c.phone || '')}</div>
+      <div style="margin:8px 0;">
+        <span class="wa-status-chip ${c.registered ? 'registered' : 'invite'}">${c.registered ? '✓ Registered on B-MIT BITK' : 'Not yet on B-MIT BITK'}</span>
+      </div>
+      ${u ? `
+        <div class="contact-profile-actions">
+          <button class="btn btn-blue btn-sm" onclick="BimiShell.directContactAction('${u.id}','chat')">💬 Personal Chat</button>
+          <button class="btn btn-teal btn-sm" onclick="BimiShell.directContactAction('${u.id}','voice')">📞 Voice Call</button>
+          <button class="btn btn-primary btn-sm" onclick="BimiShell.directContactAction('${u.id}','video')">📹 Video Call</button>
+          <button class="btn btn-outline btn-sm" onclick="BimiShell.directContactAction('${u.id}','text-voice')">✍️ Text-Voice Call</button>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
+          <button class="btn btn-outline btn-xs" onclick="BTalkApp.blockUser('${u.id}')">🚫 Block</button>
+          <button class="btn btn-danger btn-xs" onclick="BimiShell.reportContactUser('${u.id}')">🛡️ Report</button>
+        </div>
+      ` : `
+        <button class="btn btn-teal full-w" style="margin-top:12px;" onclick="BTalkApp.inviteExternalPhone('${escapeHtml(c.phone)}','${escapeHtml(c.name)}')">📤 Send B-MIT BITK Invite</button>
+      `}
+    `;
+  },
+
+  async directContactAction(targetUserId, action) {
+    const { ok, data } = await BTalkApp.api('/api/btalk/contacts/connect-matched', {
+      method: 'POST',
+      body: { targetUserId }
+    });
+    if (!ok) return showToast(data.error || 'Could not connect');
+    await Promise.all([BTalkApp.loadContacts(), BTalkApp.loadConversations()]);
+    this.navigate('bitk-chats', { navCtx: 'bitk' });
+    await BTalkApp.openConversation(data.conversationId);
+    if (action !== 'chat') {
+      BTalkApp.startChatToMeet(action);
+    }
+  },
+
+  async reportContactUser(targetUserId) {
+    const reason = prompt('Describe why you are reporting this contact:');
+    if (!reason) return;
+    const { ok, data } = await BTalkApp.api('/api/btalk/reports', {
+      method: 'POST',
+      body: { category: 'contact-abuse', targetUserId, reason }
+    });
+    if (ok) showToast(`🛡️ Report submitted (Ref: ${data.report.id})`);
+  },
+
+  // ==================== NOTIFICATIONS PAGE ====================
+  async loadNotificationsPage() {
+    const box = document.getElementById('notificationsListBox');
+    if (!box) return;
+    if (!BTalkApp.user) {
+      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">Sign in to view your B-MIT BITK notifications.</div>`;
+      return;
+    }
+    const { ok, data } = await BTalkApp.api('/api/btalk/notifications');
+    this.notifications = ok ? (data.notifications || []) : [];
+
+    const incomingReqs = BTalkApp.contacts?.incoming || [];
+    let html = '';
+    if (incomingReqs.length) {
+      html += `<div class="bt-section-label">Pending Contact Requests (${incomingReqs.length})</div>`;
+      html += incomingReqs.map((r) => `
+        <div class="bt-contact-card">
+          <div>
+            <strong>${escapeHtml(r.user.displayName)}</strong> wants to connect
+            <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(r.user.btalkId)}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-teal btn-xs" onclick="BTalkApp.respondContact('${r.contactId}','accept').then(()=>BimiShell.loadNotificationsPage())">Accept</button>
+            <button class="btn btn-danger btn-xs" onclick="BTalkApp.respondContact('${r.contactId}','reject').then(()=>BimiShell.loadNotificationsPage())">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    html += `<div class="bt-section-label">System &amp; Module Notifications (${this.notifications.length})</div>`;
+    if (!this.notifications.length) {
+      html += `<div class="small-muted" style="padding:12px;">You are all caught up! No new notifications.</div>`;
+    } else {
+      html += this.notifications.map((n) => `
+        <div class="bt-contact-card" style="${n.read ? 'opacity:0.75;' : 'border-left:3px solid #F97316;'}">
+          <div>
+            <strong>${escapeHtml(n.title)}</strong>
+            <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">${escapeHtml(n.message)}</div>
+            <div style="font-size:0.7rem;color:var(--muted);margin-top:3px;">${new Date(n.createdAt).toLocaleString()}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+    box.innerHTML = html;
+    this.updateAlertsBadge();
+  },
+
+  async markAllNotificationsRead() {
+    if (!BTalkApp.user) return;
+    await BTalkApp.api('/api/btalk/notifications/read', { method: 'POST' });
+    this.notifications.forEach((n) => (n.read = true));
+    this.updateAlertsBadge();
+    this.loadNotificationsPage();
+    showToast('✓ All notifications marked as read');
+  },
+
+  updateAlertsBadge() {
+    const unread = (this.notifications || []).filter((n) => !n.read).length + (BTalkApp?.contacts?.incoming?.length || 0);
+    const el = document.getElementById('navAlertsUnread');
+    if (el) {
+      el.textContent = String(unread);
+      el.classList.toggle('hidden', unread <= 0);
+    }
+    this.renderMobileBottomNav();
+  },
+
+  // ==================== SETTINGS PAGE (TWO SIDE-BY-SIDE DROPDOWNS) ====================
+  syncSettingsDropdowns() {
+    const lang = localStorage.getItem('bmeet_ui_lang') || 'en';
+    const assist = AppState.assistMode || 'standard';
+    const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const defMod = localStorage.getItem('bmbk_default_mod') || 'bmit';
+
+    const elLang = document.getElementById('setSiteLangDd');
+    const elAssist = document.getElementById('setAssistModeDd');
+    const elTheme = document.getElementById('setThemeDd');
+    const elMod = document.getElementById('setDefaultModuleDd');
+    if (elLang) elLang.value = lang;
+    if (elAssist) elAssist.value = assist;
+    if (elTheme) elTheme.value = theme;
+    if (elMod) elMod.value = defMod;
+  },
+
+  setThemeExplicit(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('bmeet_theme', next);
+    if (typeof updateThemeIcons === 'function') updateThemeIcons(next);
+  },
+
+  // ==================== FULL-PAGE UNIFIED ADMIN CONTROL PANEL (/admin & /admin/login) ====================
+  renderAdminAppView(forceLoginView = false) {
+    const loginSec = document.getElementById('adminLoginSection');
+    const dashSec = document.getElementById('adminDashSection');
+    const isAdmin = BTalkApp.user && BTalkApp.user.role === 'admin';
+
+    if (forceLoginView || !isAdmin) {
+      loginSec?.classList.remove('hidden');
+      dashSec?.classList.add('hidden');
+      if (BTalkApp.user && BTalkApp.user.role !== 'admin') {
+        const err = document.getElementById('adminLoginErr');
+        if (err) {
+          err.textContent = 'Your current account does not have Administrator privileges. Sign in with an Admin account.';
+          err.classList.remove('hidden');
+        }
+      }
+      return;
+    }
+
+    loginSec?.classList.add('hidden');
+    dashSec?.classList.remove('hidden');
+    this.loadAdminPanelData();
+  },
+
+  async handleAdminLogin(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('adminLoginErr');
+    errEl?.classList.add('hidden');
+    const identifier = document.getElementById('adminLoginIdent')?.value.trim();
+    const pin = document.getElementById('adminLoginPin')?.value.trim();
+    const { ok, data } = await BTalkApp.api('/api/btalk/auth/login', {
+      method: 'POST',
+      body: { identifier, pin }
+    });
+    if (!ok) {
+      if (errEl) { errEl.textContent = data.error || 'Admin login failed'; errEl.classList.remove('hidden'); }
+      return;
+    }
+    if (data.user.role !== 'admin') {
+      if (errEl) { errEl.textContent = 'Access denied: Administrator role is required.'; errEl.classList.remove('hidden'); }
+      return;
+    }
+    await BTalkApp.onAuthSuccess(data.token, data.user);
+    this.applyView('admin', 'main', true);
+    showToast('✅ Signed into B-MIT BITK Admin Control Panel');
+  },
+
+  async loadAdminPanelData() {
+    const { ok, data } = await BTalkApp.api('/api/btalk/admin/overview');
+    if (!ok) {
+      this.renderAdminAppView(true);
+      return;
+    }
+    this.adminData = data;
+    this.renderAdminTabContent();
+  },
+
+  switchAdminTab(tab) {
+    this.adminTab = tab;
+    document.querySelectorAll('.admin-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.atab === tab));
+    this.renderAdminTabContent();
+  },
+
+  renderAdminTabContent() {
+    const box = document.getElementById('adminDynamicContent');
+    const d = this.adminData;
+    if (!box || !d) return;
+    const m = d.metrics;
+    const cfg = d.appConfig || this.appConfig;
+
+    if (this.adminTab === 'overview') {
+      box.innerHTML = `
+        <div class="bt-kpi-grid">
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.registeredUsers}</div><div class="bt-kpi-lbl">Users (${m.onlineUsers} online)</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.activeBMeetRooms}</div><div class="bt-kpi-lbl">Active B-MIT Rooms</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.totalCallSessions}</div><div class="bt-kpi-lbl">Total Calls &amp; Meets</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.totalContactsPairs}</div><div class="bt-kpi-lbl">Connected Contacts</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.totalConversations}</div><div class="bt-kpi-lbl">BITK Conversations</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.translationCharsTotal.toLocaleString()}</div><div class="bt-kpi-lbl">Translated Chars (~$${m.estimatedTranslationUsd})</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">${m.openReports}</div><div class="bt-kpi-lbl">Open Abuse Reports</div></div>
+          <div class="bt-kpi"><div class="bt-kpi-val">v${escapeHtml(cfg?.pwa?.version || '2.0.0')}</div><div class="bt-kpi-lbl">Live App Version</div></div>
+        </div>
+        <div class="admin-panel-card">
+          <strong>Privacy Guarantee:</strong> Private conversation text is never exposed in this Admin Control Panel. All controls operate on module configuration, users, roles, usage meters, and user-submitted reports.
+        </div>
+      `;
+    } else if (this.adminTab === 'bmit') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">📹 Active B-MIT Meeting Rooms (${(d.activeRoomsList || []).length})</h4>
+          ${!(d.activeRoomsList || []).length ? '<div class="small-muted">No live B-MIT rooms currently active.</div>' : (d.activeRoomsList || []).map((r) => `
+            <div class="bt-contact-card">
+              <div><strong>Room ${escapeHtml(r.id)}</strong> — ${r.participants} participant(s), ${r.waiting} waiting</div>
+              <span>${r.locked ? '🔒 Locked' : '🔓 Open'} • ${r.waitingRoomEnabled ? '🛡️ Lobby ON' : 'Direct'}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">📅 Scheduled B-MIT Meetings (${(d.scheduledMeetings || []).length})</h4>
+          ${!(d.scheduledMeetings || []).length ? '<div class="small-muted">No scheduled meetings.</div>' : (d.scheduledMeetings || []).map((s) => `
+            <div class="bt-contact-card">
+              <div><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.roomCode)})<br><small style="color:var(--muted);">Host: ${escapeHtml(s.hostName)} • ${new Date(s.scheduledFor).toLocaleString()}</small></div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (this.adminTab === 'bitk') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">💬 BITK &amp; Contact System Health</h4>
+          <p class="small-muted">Active Conversations: <strong>${m.totalConversations}</strong> • Accepted Contact Links: <strong>${m.totalContactsPairs}</strong> • Blocked Pairs: <strong>${m.totalBlocks}</strong> • Message Metadata Count: <strong>${m.totalMessagesMetadataOnly}</strong></p>
+          <p class="small-muted">Contact Discovery Policy: Users control phone discovery individually; default for new accounts can be toggled under Security &amp; Logs.</p>
+        </div>
+      `;
+    } else if (this.adminTab === 'modules') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">🧩 Module Activation &amp; Bottom Navigation Labels</h4>
+          <label class="bt-check"><input type="checkbox" id="admModBmit" ${cfg.modules.bmitEnabled ? 'checked' : ''}><span>Enable <strong>B-MIT</strong> Module (Video Meetings &amp; Voice AI)</span></label>
+          <label class="bt-check"><input type="checkbox" id="admModBitk" ${cfg.modules.bitkEnabled ? 'checked' : ''}><span>Enable <strong>BITK</strong> Module (Chats &amp; Calling)</span></label>
+          <label class="bt-check"><input type="checkbox" id="admModContacts" ${cfg.modules.contactsEnabled ? 'checked' : ''}><span>Enable <strong>WhatsApp-Style Contacts</strong> Module</span></label>
+          <label class="bt-check"><input type="checkbox" id="admModTr" ${cfg.modules.liveTranslationEnabled ? 'checked' : ''}><span>Enable <strong>Live Translation Engine</strong></span></label>
+          <div class="bt-grid-2" style="margin-top:10px;">
+            <div class="bt-form-row"><label>Bottom Nav Slot 1</label><input type="text" id="admNav1" value="${escapeHtml(cfg.bottomNavLabels.bmit)}"></div>
+            <div class="bt-form-row"><label>Bottom Nav Slot 2</label><input type="text" id="admNav2" value="${escapeHtml(cfg.bottomNavLabels.bitk)}"></div>
+            <div class="bt-form-row"><label>Bottom Nav Slot 3</label><input type="text" id="admNav3" value="${escapeHtml(cfg.bottomNavLabels.contacts)}"></div>
+            <div class="bt-form-row"><label>Bottom Nav Slot 4</label><input type="text" id="admNav4" value="${escapeHtml(cfg.bottomNavLabels.notifications)}"></div>
+          </div>
+          <button class="btn btn-blue btn-sm" onclick="BimiShell.saveAdminModules()">Save Modules &amp; Navigation</button>
+        </div>
+      `;
+    } else if (this.adminTab === 'branding') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">🎨 Official Branding, PWA Settings &amp; Version Update Manager</h4>
+          <div class="bt-grid-2">
+            <div class="bt-form-row"><label>Official Application Name</label><input type="text" id="admAppName" value="${escapeHtml(cfg.appName)}"></div>
+            <div class="bt-form-row"><label>PWA Short Name</label><input type="text" id="admShortName" value="${escapeHtml(cfg.shortName)}"></div>
+          </div>
+          <div class="bt-form-row"><label>App Tagline</label><input type="text" id="admTagline" value="${escapeHtml(cfg.tagline)}"></div>
+          <div class="bt-grid-2">
+            <div class="bt-form-row"><label>Live App / PWA Version (bump to trigger Update Now on clients)</label><input type="text" id="admPwaVer" value="${escapeHtml(cfg.pwa.version)}"></div>
+            <div class="bt-form-row" style="display:flex;align-items:flex-end;">
+              <label class="bt-check"><input type="checkbox" id="admAutoPrompt" ${cfg.pwa.autoUpdatePrompt ? 'checked' : ''}><span>Show Update Now prompt automatically</span></label>
+            </div>
+          </div>
+          <button class="btn btn-blue btn-sm" onclick="BimiShell.saveAdminBranding()">Save Branding &amp; Publish Version</button>
+        </div>
+      `;
+    } else if (this.adminTab === 'users') {
+      box.innerHTML = `
+        <div class="admin-panel-card" style="overflow-x:auto;">
+          <h4 style="margin-top:0;">👥 Users, Permissions &amp; Roles (${(d.users || []).length})</h4>
+          <table class="bt-table">
+            <thead><tr><th>User</th><th>ID</th><th>Role</th><th>Plan</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${(d.users || []).map((u) => `
+                <tr>
+                  <td><strong>${escapeHtml(u.displayName)}</strong> ${u.verified ? '✓' : ''}<br><small style="color:var(--muted);">@${escapeHtml(u.username)} • ${u.status} • ${u.assistMode}</small></td>
+                  <td>${escapeHtml(u.btalkId)}</td>
+                  <td>
+                    <select onchange="BimiShell.adminUpdateUser('${u.id}',{role:this.value})" style="padding:4px;font-size:0.75rem;">
+                      <option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>
+                      <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+                    </select>
+                  </td>
+                  <td>
+                    <select onchange="BimiShell.adminUpdateUser('${u.id}',{plan:this.value})" style="padding:4px;font-size:0.75rem;">
+                      <option value="free" ${u.plan === 'free' ? 'selected' : ''}>Free</option>
+                      <option value="plus" ${u.plan === 'plus' ? 'selected' : ''}>Plus</option>
+                      <option value="business" ${u.plan === 'business' ? 'selected' : ''}>Business</option>
+                    </select>
+                  </td>
+                  <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <button class="btn btn-outline btn-xxs" onclick="BimiShell.adminUpdateUser('${u.id}',{verified:${!u.verified}})">${u.verified ? 'Unverify' : 'Verify'}</button>
+                    <button class="btn btn-teal btn-xxs" onclick="BimiShell.adminUpdateUser('${u.id}',{addBonusChars:50000})">+50k Cr</button>
+                    <button class="btn btn-danger btn-xxs" onclick="BimiShell.adminUpdateUser('${u.id}',{status:'${u.status === 'suspended' ? 'active' : 'suspended'}'})">${u.status === 'suspended' ? 'Activate' : 'Suspend'}</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } else if (this.adminTab === 'notify') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">🔔 Broadcast System Notification to All Users</h4>
+          <div class="bt-form-row"><label>Title</label><input type="text" id="admNtfTitle" placeholder="e.g. New B-MIT BITK Update Live"></div>
+          <div class="bt-form-row"><label>Message</label><input type="text" id="admNtfMsg" placeholder="Describe the announcement or feature update..."></div>
+          <button class="btn btn-blue btn-sm" onclick="BimiShell.sendAdminBroadcast()">Send Notification</button>
+        </div>
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">Recent Broadcasts</h4>
+          ${!(d.notifications || []).length ? '<div class="small-muted">No broadcasts sent yet.</div>' : (d.notifications || []).map((n) => `
+            <div class="bt-contact-card"><div><strong>${escapeHtml(n.title)}</strong><div style="font-size:0.78rem;color:var(--muted);">${escapeHtml(n.message)}</div></div></div>
+          `).join('')}
+        </div>
+      `;
+    } else if (this.adminTab === 'security') {
+      box.innerHTML = `
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">🛡️ Security Settings &amp; Abuse Reports (${(d.reports || []).length})</h4>
+          <label class="bt-check"><input type="checkbox" id="admSecGuest" ${cfg.security.allowGuestMeetings ? 'checked' : ''}><span>Allow Guest Joining on B-MIT Links</span></label>
+          <label class="bt-check"><input type="checkbox" id="admSecDisc" ${cfg.security.allowContactDiscoveryByDefault ? 'checked' : ''}><span>Allow Contact Discovery by Default for New Users</span></label>
+          <button class="btn btn-blue btn-xs" style="margin-bottom:12px;" onclick="BimiShell.saveAdminSecurity()">Save Security Settings</button>
+          ${!(d.reports || []).length ? '<div class="small-muted">No open reports.</div>' : (d.reports || []).map((r) => `
+            <div class="bt-contact-card">
+              <div><strong>${escapeHtml(r.category)}</strong> (${escapeHtml(r.status)}) — ${escapeHtml(r.reporterName)}<div style="font-size:0.78rem;color:var(--muted);">${escapeHtml(r.reason)}</div></div>
+              ${r.status !== 'resolved' ? `<button class="btn btn-teal btn-xxs" onclick="BimiShell.resolveAdminReport('${r.id}')">Resolve</button>` : '<span>✓</span>'}
+            </div>
+          `).join('')}
+        </div>
+        <div class="admin-panel-card">
+          <h4 style="margin-top:0;">📜 Activity &amp; Audit Logs (${(d.auditLogs || []).length})</h4>
+          ${(d.auditLogs || []).slice(0, 15).map((l) => `
+            <div style="font-size:0.76rem;padding:4px 0;border-bottom:1px solid var(--bimi-line);">
+              <strong>${escapeHtml(l.action)}</strong> • ${new Date(l.createdAt).toLocaleString()}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+  },
+
+  async saveAdminModules() {
+    const { ok, data } = await BTalkApp.api('/api/btalk/admin/config-update', {
+      method: 'POST',
+      body: {
+        modules: {
+          bmitEnabled: Boolean(document.getElementById('admModBmit')?.checked),
+          bitkEnabled: Boolean(document.getElementById('admModBitk')?.checked),
+          contactsEnabled: Boolean(document.getElementById('admModContacts')?.checked),
+          liveTranslationEnabled: Boolean(document.getElementById('admModTr')?.checked)
+        },
+        bottomNavLabels: {
+          bmit: document.getElementById('admNav1')?.value.trim(),
+          bitk: document.getElementById('admNav2')?.value.trim(),
+          contacts: document.getElementById('admNav3')?.value.trim(),
+          notifications: document.getElementById('admNav4')?.value.trim()
+        }
+      }
+    });
+    if (ok) {
+      this.applyAppConfig(data.config);
+      showToast('✅ Modules & Navigation configuration saved!');
+      this.loadAdminPanelData();
+    }
+  },
+
+  async saveAdminBranding() {
+    const { ok, data } = await BTalkApp.api('/api/btalk/admin/config-update', {
+      method: 'POST',
+      body: {
+        appName: document.getElementById('admAppName')?.value.trim(),
+        shortName: document.getElementById('admShortName')?.value.trim(),
+        tagline: document.getElementById('admTagline')?.value.trim(),
+        pwa: {
+          version: document.getElementById('admPwaVer')?.value.trim(),
+          autoUpdatePrompt: Boolean(document.getElementById('admAutoPrompt')?.checked)
+        }
+      }
+    });
+    if (ok) {
+      this.applyAppConfig(data.config);
+      showToast('✅ Branding & PWA version updated!');
+      this.loadAdminPanelData();
+    }
+  },
+
+  async saveAdminSecurity() {
+    const { ok, data } = await BTalkApp.api('/api/btalk/admin/config-update', {
+      method: 'POST',
+      body: {
+        security: {
+          allowGuestMeetings: Boolean(document.getElementById('admSecGuest')?.checked),
+          allowContactDiscoveryByDefault: Boolean(document.getElementById('admSecDisc')?.checked)
+        }
+      }
+    });
+    if (ok) {
+      this.applyAppConfig(data.config);
+      showToast('✅ Security settings saved!');
+    }
+  },
+
+  async sendAdminBroadcast() {
+    const title = document.getElementById('admNtfTitle')?.value.trim();
+    const message = document.getElementById('admNtfMsg')?.value.trim();
+    const { ok, data } = await BTalkApp.api('/api/btalk/admin/notify-broadcast', {
+      method: 'POST',
+      body: { title, message }
+    });
+    if (!ok) return showToast(data.error || 'Could not send notification');
+    showToast('🔔 Notification broadcast sent!');
+    this.loadAdminPanelData();
+  },
+
+  async adminUpdateUser(targetUserId, patch) {
+    const { ok } = await BTalkApp.api('/api/btalk/admin/user-update', {
+      method: 'POST',
+      body: { targetUserId, ...patch }
+    });
+    if (ok) {
+      showToast('✅ User updated');
+      this.loadAdminPanelData();
+    }
+  },
+
+  async resolveAdminReport(reportId) {
+    const { ok } = await BTalkApp.api('/api/btalk/admin/report-update', {
+      method: 'POST',
+      body: { reportId, status: 'resolved' }
+    });
+    if (ok) {
+      showToast('✅ Report resolved');
+      this.loadAdminPanelData();
+    }
+  },
+
+  // ==================== PWA AUTOMATIC UPDATE DETECTION & UPDATE NOW ====================
+  setupPwaAutoUpdate() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (!reg) return;
+        if (reg.waiting) {
+          this.waitingSw = reg.waiting;
+          this.showUpdateBanner('🆕 A new version of B-MIT BITK is ready!');
+        }
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              this.waitingSw = nw;
+              this.showUpdateBanner('🆕 A new update for B-MIT BITK is ready!');
+            }
+          });
+        });
+      }).catch(() => {});
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (this._reloadingForUpdate) window.location.reload();
+      });
+    }
+
+    // Periodic version check every 5 minutes
+    setInterval(() => this.checkForAppUpdate(false), 5 * 60 * 1000);
+  },
+
+  async checkForAppUpdate(manual = false) {
+    try {
+      const r = await fetch('/api/btalk/version', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        if (this.knownVersion && d.version && d.version !== this.knownVersion) {
+          this.knownVersion = d.version;
+          this.showUpdateBanner(`🆕 ${d.appName || 'B-MIT BITK'} v${d.version} is available!`);
+          return;
+        }
+        if (d.version) this.knownVersion = d.version;
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update();
+      }
+      if (manual) showToast(`✅ You are on the latest B-MIT BITK version (v${this.knownVersion || '2.0.0'})`);
+    } catch (_) {
+      if (manual) showToast('Could not reach update server right now.');
+    }
+  },
+
+  showUpdateBanner(text) {
+    const el = document.getElementById('pwaUpdateBanner');
+    const txt = document.getElementById('pwaUpdateText');
+    if (txt && text) txt.textContent = text;
+    el?.classList.remove('hidden');
+  },
+
+  applyPwaUpdate() {
+    this._reloadingForUpdate = true;
+    if (this.waitingSw) {
+      this.waitingSw.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(() => window.location.reload(), 900);
+    } else {
+      window.location.reload();
+    }
+  }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+  BimiShell.init();
+});

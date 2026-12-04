@@ -1,0 +1,521 @@
+/**
+ * Automated End-to-End Verification Suite for Bimi Connect (BMeet + BTalk)
+ * Verifies zero regression on existing BMeet + full functionality of BTalk, Language Bridge,
+ * Chat-to-Meet, Smart Notes, DPDP Compliance, and Privacy-Preserving Admin Dashboard.
+ */
+
+const assert = require('assert');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const PORT = 3099;
+const BASE = `http://127.0.0.1:${PORT}`;
+const TMP_DB = path.join(os.tmpdir(), `bimi-test-${Date.now()}.json`);
+
+function req(method, urlPath, body = null, token = null) {
+  return new Promise((resolve, reject) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const headers = {};
+    if (payload) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const r = http.request(`${BASE}${urlPath}`, { method, headers }, (res) => {
+      let raw = '';
+      res.on('data', (c) => (raw += c));
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(raw); } catch (_) {}
+        resolve({ status: res.statusCode, headers: res.headers, raw, json });
+      });
+    });
+    r.on('error', reject);
+    if (payload) r.write(payload);
+    r.end();
+  });
+}
+
+async function waitForServer(timeoutMs = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const r = await req('GET', '/health');
+      if (r.status === 200) return;
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error('Server did not start in time');
+}
+
+async function run() {
+  const child = spawn(process.execPath, ['server.js', String(PORT)], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, PORT: String(PORT), BIMI_DATA_FILE: TMP_DB, NODE_ENV: 'test' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+
+  try {
+    await waitForServer();
+
+    // 1. Existing BMeet Regression Checks
+    const health = await req('GET', '/health');
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(health.json.ok, true);
+    assert.strictEqual(health.json.btalkEnabled, true);
+
+    const ice = await req('GET', '/api/ice-config');
+    assert.strictEqual(ice.status, 200);
+    assert.ok(Array.isArray(ice.json.iceServers) && ice.json.iceServers.length > 0);
+
+    const homeHtml = await req('GET', '/');
+    assert.strictEqual(homeHtml.status, 200);
+    assert.ok(homeHtml.raw.includes('navTabBMeet') && homeHtml.raw.includes('navTabBTalk') && homeHtml.raw.includes('topProfileBtn'));
+
+    const roomSpa = await req('GET', '/room/BCT-2026');
+    assert.strictEqual(roomSpa.status, 200);
+    assert.ok(roomSpa.raw.includes('BMeet'));
+
+    const logoRes = await req('GET', '/bimi-btalk-logo.jpg');
+    assert.strictEqual(logoRes.status, 200);
+    assert.ok((logoRes.headers['content-type'] || '').includes('image/jpeg'));
+
+    const trDict = await req('POST', '/api/translate', {
+      text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।',
+      source: 'bn',
+      target: 'en'
+    });
+    assert.strictEqual(trDict.status, 200);
+    assert.ok(trDict.json.translated.includes('Bright Career Technology'));
+
+    const csvRes = await req('GET', '/api/room/attendance?room=BCT-2026');
+    assert.strictEqual(csvRes.status, 200);
+    assert.ok(csvRes.raw.startsWith('Name,Role,'));
+
+    console.log('PASS [1/7] Existing BMeet routes, SPA, logo & Voice AI preserved');
+
+    // 2. Unified Auth & Phone Privacy
+    const reg1 = await req('POST', '/api/btalk/auth/register', {
+      displayName: 'Shyam Das',
+      countryCode: '+91',
+      phone: '9876543210',
+      username: 'shyam_bct',
+      pin: '1234',
+      speakLang: 'bn',
+      listenLang: 'en',
+      phoneVisible: false,
+      dpdpConsent: true
+    });
+    assert.strictEqual(reg1.status, 201);
+    assert.strictEqual(reg1.json.user.role, 'admin');
+    assert.ok(reg1.json.user.btalkId.startsWith('BT-'));
+    const tok1 = reg1.json.token;
+
+    const reg2 = await req('POST', '/api/btalk/auth/register', {
+      displayName: 'Ram Sen',
+      countryCode: '+91',
+      phone: '9123456789',
+      username: 'ram_client',
+      pin: '5678',
+      speakLang: 'en',
+      listenLang: 'bn',
+      phoneVisible: false,
+      dpdpConsent: true
+    });
+    assert.strictEqual(reg2.status, 201);
+    assert.strictEqual(reg2.json.user.role, 'user');
+    const tok2 = reg2.json.token;
+
+    // Login check via BTalk ID
+    const login2 = await req('POST', '/api/btalk/auth/login', {
+      identifier: reg2.json.user.btalkId,
+      pin: '5678'
+    });
+    assert.strictEqual(login2.status, 200);
+
+    // Search check (phoneVisible=false means phone is NOT leaked to others)
+    const searchRes = await req('GET', `/api/btalk/users/search?q=${encodeURIComponent('ram_client')}`, null, tok1);
+    assert.strictEqual(searchRes.status, 200);
+    assert.strictEqual(searchRes.json.results.length, 1);
+    assert.strictEqual(searchRes.json.results[0].phone, null);
+
+    console.log('PASS [2/7] Unified Registration, Login, BTalk ID & Phone Privacy');
+
+    // 3. Contacts, Invites & Group Conversations
+    const reqCnt = await req('POST', '/api/btalk/contacts/request', { targetUserId: reg2.json.user.id }, tok1);
+    assert.strictEqual(reqCnt.status, 200);
+    assert.strictEqual(reqCnt.json.status, 'pending');
+
+    const accCnt = await req('POST', '/api/btalk/contacts/respond', {
+      contactId: reqCnt.json.contactId,
+      action: 'accept'
+    }, tok2);
+    assert.strictEqual(accCnt.status, 200);
+    assert.strictEqual(accCnt.json.status, 'accepted');
+    const directConvId = accCnt.json.conversationId;
+    assert.ok(directConvId);
+
+    const grp = await req('POST', '/api/btalk/conversations/group', {
+      title: 'Kolkata Product Team',
+      memberIds: [reg2.json.user.id]
+    }, tok1);
+    assert.strictEqual(grp.status, 201);
+
+    const inv = await req('POST', '/api/btalk/invites/create', {
+      type: 'meeting',
+      expiresHours: 24,
+      maxUses: 5
+    }, tok1);
+    assert.strictEqual(inv.status, 201);
+    const invResolved = await req('GET', `/api/btalk/invites/resolve?token=${encodeURIComponent(inv.json.invite.token)}`);
+    assert.strictEqual(invResolved.status, 200);
+    assert.strictEqual(invResolved.json.invite.type, 'meeting');
+
+    console.log('PASS [3/7] Contact Requests, Groups & Expiring Invite Links');
+
+    // 4. Messaging (Send, Reply, Edit, Read, Delete)
+    const m1 = await req('POST', '/api/btalk/messages/send', {
+      conversationId: directConvId,
+      kind: 'text',
+      text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।',
+      lang: 'bn'
+    }, tok1);
+    assert.strictEqual(m1.status, 201);
+    const msgId = m1.json.message.id;
+
+    const mEdit = await req('POST', '/api/btalk/messages/edit', {
+      messageId: msgId,
+      text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।'
+    }, tok1);
+    assert.strictEqual(mEdit.status, 200);
+    assert.ok(mEdit.json.message.editedAt);
+
+    const mReply = await req('POST', '/api/btalk/messages/send', {
+      conversationId: directConvId,
+      kind: 'text',
+      text: 'PRIVATE_SECRET_TEST_BODY_DO_NOT_LEAK_TO_ADMIN',
+      lang: 'en',
+      replyToId: msgId
+    }, tok2);
+    assert.strictEqual(mReply.status, 201);
+    assert.strictEqual(mReply.json.message.replyPreview.id, msgId);
+
+    const readRes = await req('POST', '/api/btalk/messages/read', { conversationId: directConvId }, tok2);
+    assert.strictEqual(readRes.status, 200);
+
+    const delRes = await req('POST', '/api/btalk/messages/delete', { messageId: msgId }, tok1);
+    assert.strictEqual(delRes.status, 200);
+    assert.ok(delRes.json.message.deletedAt);
+
+    console.log('PASS [4/7] Real-time Messaging (Send, Edit, Reply, Read Receipts, Delete)');
+
+    // 5. Bimi Language Bridge (Consent Gate + Metering)
+    const trBlocked = await req('POST', '/api/btalk/translate', {
+      text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।',
+      source: 'bn',
+      target: 'en'
+    }, tok2);
+    assert.strictEqual(trBlocked.status, 403);
+    assert.strictEqual(trBlocked.json.consentRequired, true);
+
+    const trOk = await req('POST', '/api/btalk/translate', {
+      text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।',
+      source: 'bn',
+      target: 'en',
+      grantConsent: true
+    }, tok2);
+    assert.strictEqual(trOk.status, 200);
+    assert.ok(trOk.json.translated.includes('Bright Career Technology'));
+    assert.ok(trOk.json.usage.usedChars > 0);
+
+    console.log('PASS [5/7] Bimi Language Bridge Consent Gate & Usage Metering');
+
+    // 6. One-Tap Chat-to-Meet, Scheduled Meetings & Smart Notes
+    const callStart = await req('POST', '/api/btalk/calls/start', {
+      conversationId: directConvId,
+      mode: 'voice'
+    }, tok1);
+    assert.strictEqual(callStart.status, 201);
+    assert.ok(callStart.json.call.roomCode.startsWith('BCT-TALK-'));
+    assert.strictEqual(callStart.json.message.kind, 'meet-invite');
+
+    const callUpgrade = await req('POST', '/api/btalk/calls/respond', {
+      callId: callStart.json.call.id,
+      action: 'upgrade',
+      mode: 'group-meet'
+    }, tok2);
+    assert.strictEqual(callUpgrade.status, 200);
+    assert.strictEqual(callUpgrade.json.call.mode, 'group-meet');
+
+    const sched = await req('POST', '/api/btalk/meetings/schedule', {
+      title: 'Q4 Strategy Review',
+      scheduledFor: new Date(Date.now() + 7200 * 1000).toISOString(),
+      waitingRoom: true
+    }, tok1);
+    assert.strictEqual(sched.status, 201);
+
+    const snBlocked = await req('POST', '/api/btalk/smart-notes/generate', {
+      lines: [{ speaker: 'Shyam', text: 'Agreed to launch next week.' }],
+      targetLang: 'en',
+      consentConfirmed: false
+    }, tok1);
+    assert.strictEqual(snBlocked.status, 403);
+
+    const snOk = await req('POST', '/api/btalk/smart-notes/generate', {
+      roomCode: 'BCT-2026',
+      lines: [
+        { time: '10:01', speaker: 'Shyam', text: 'Agreed! Let us finalize the launch timeline and prepare the report.' }
+      ],
+      targetLang: 'en',
+      consentConfirmed: true
+    }, tok1);
+    assert.strictEqual(snOk.status, 200);
+    assert.ok(snOk.json.smartNotes.decisions.length >= 1);
+
+    console.log('PASS [6/7] Chat-to-Meet Escalation, Scheduled Meetings & Smart Notes');
+
+    // 7. Compliance, Privacy-Preserving Admin & DPDP Erasure
+    const rpt = await req('POST', '/api/btalk/reports', {
+      category: 'grievance',
+      reason: 'Testing grievance logging'
+    }, tok2);
+    assert.strictEqual(rpt.status, 201);
+
+    const nonAdminDenied = await req('GET', '/api/btalk/admin/overview', null, tok2);
+    assert.strictEqual(nonAdminDenied.status, 403);
+
+    const adminOverview = await req('GET', '/api/btalk/admin/overview', null, tok1);
+    assert.strictEqual(adminOverview.status, 200);
+    assert.strictEqual(adminOverview.json.metrics.registeredUsers, 2);
+    assert.strictEqual(adminOverview.raw.includes('PRIVATE_SECRET_TEST_BODY_DO_NOT_LEAK_TO_ADMIN'), false);
+
+    const expRes = await req('GET', `/api/btalk/me/export?token=${encodeURIComponent(tok2)}`);
+    assert.strictEqual(expRes.status, 200);
+    assert.strictEqual(expRes.json.profile.btalkId, reg2.json.user.btalkId);
+
+    const delAcct = await req('POST', '/api/btalk/me/delete', {}, tok2);
+    assert.strictEqual(delAcct.status, 200);
+
+    const afterDel = await req('GET', '/api/btalk/me', null, tok2);
+    assert.strictEqual(afterDel.status, 401);
+
+    console.log('PASS [7/8] DPDP Export/Deletion, Reporting & Privacy-Preserving Admin');
+
+    // 8. Assistive Calling E2E (2 Live SSE Peers: Blind Voice-First Peer <-> Non-Speaking Text-Captions Peer + Call Translation)
+    const profAssist = await req('POST', '/api/btalk/me/update', { assistMode: 'voice-assist' }, tok1);
+    assert.strictEqual(profAssist.status, 200);
+    assert.strictEqual(profAssist.json.user.assistMode, 'voice-assist');
+
+    const textVoiceCall = await req('POST', '/api/btalk/calls/start', {
+      conversationId: directConvId,
+      mode: 'text-voice'
+    }, tok1);
+    assert.strictEqual(textVoiceCall.status, 201);
+    assert.strictEqual(textVoiceCall.json.call.mode, 'text-voice');
+
+    const openSse = (qs) => new Promise((resolve, reject) => {
+      const events = [];
+      let buf = '';
+      const r = http.get(`${BASE}/api/room/stream?${qs}`, (res) => {
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          buf += chunk;
+          const parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (const block of parts) {
+            const evMatch = block.match(/^event:\s*(.+)$/m);
+            const dataMatch = block.match(/^data:\s*(.+)$/m);
+            if (evMatch && dataMatch) {
+              try {
+                events.push({ event: evMatch[1].trim(), data: JSON.parse(dataMatch[1].trim()) });
+              } catch (_) {}
+            }
+          }
+        });
+        resolve({ req: r, res, events });
+      });
+      r.on('error', reject);
+    });
+
+    const waitForEvent = async (events, eventName, timeoutMs = 4000) => {
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs) {
+        const hit = events.find((e) => e.event === eventName);
+        if (hit) return hit;
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      throw new Error(`Timed out waiting for SSE event: ${eventName}`);
+    };
+
+    const peerBlind = await openSse('room=BCT-ASSIST&peerId=p_blind&name=BlindUser&speakLang=bn&listenLang=bn&assistMode=voice-assist');
+    const peerNonSpeaking = await openSse('room=BCT-ASSIST&peerId=p_text&name=TextUser&speakLang=en&listenLang=en&assistMode=text-assist');
+
+    try {
+      const joinedText = await waitForEvent(peerNonSpeaking.events, 'room-joined');
+      assert.strictEqual(joinedText.data.self.assistMode, 'text-assist');
+      assert.ok(joinedText.data.participants.some((p) => p.id === 'p_blind' && p.assistMode === 'voice-assist'));
+
+      // Blind/Speaking user speaks by mouth -> Non-speaking user immediately gets live word-by-word writing!
+      await req('POST', '/api/room/event', {
+        room: 'BCT-ASSIST',
+        peerId: 'p_blind',
+        type: 'voice-interim',
+        lang: 'bn',
+        text: 'সবাইকে নমস্কার'
+      });
+      const interimEv = await waitForEvent(peerNonSpeaking.events, 'voice-interim');
+      assert.strictEqual(interimEv.data.text, 'সবাইকে নমস্কার');
+
+      // Final spoken sentence translates Bengali -> English live for Text/Captions peer
+      await req('POST', '/api/room/event', {
+        room: 'BCT-ASSIST',
+        peerId: 'p_blind',
+        type: 'voice-speech',
+        lang: 'bn',
+        inputMode: 'spoken',
+        text: 'সবাইকে নমস্কার! ব্রাইট ক্যারিয়ার টেকনোলজির বি-মিট লাইভ সেশনে স্বাগতম।'
+      });
+      const speechForText = await waitForEvent(peerNonSpeaking.events, 'voice-speech');
+      assert.strictEqual(speechForText.data.inputMode, 'spoken');
+      assert.ok(speechForText.data.translations.en.includes('Bright Career Technology'));
+
+      // Non-speaking user types reply in English -> Blind user receives translated Bengali voice payload!
+      peerBlind.events.length = 0;
+      await req('POST', '/api/room/event', {
+        room: 'BCT-ASSIST',
+        peerId: 'p_text',
+        type: 'voice-speech',
+        lang: 'en',
+        inputMode: 'typed',
+        text: "Yes! I can hear you crystal clear in English. Let's review our Q3 sales targets."
+      });
+      const typedForBlind = await waitForEvent(peerBlind.events, 'voice-speech');
+      assert.strictEqual(typedForBlind.data.inputMode, 'typed');
+      assert.ok(typedForBlind.data.translations.bn.includes('হ্যাঁ! আমি ইংরেজিতে'));
+    } finally {
+      peerBlind.req.destroy();
+      peerNonSpeaking.req.destroy();
+    }
+
+    console.log('PASS [8/9] Assistive Calling: Live Interim Captions + Type-to-Voice + Blind Voice-First Translation');
+
+    // 9. WhatsApp-Style Automatic Phone Contact Sync, Privacy Discovery, Single Login & Top Side-by-Side Nav
+    assert.ok(homeHtml.raw.includes('navTabContacts') && homeHtml.raw.includes('grSignedInBadge') && homeHtml.raw.includes('topInstallAppBtn') && homeHtml.raw.includes('syncContactsModal'));
+
+    const reg3 = await req('POST', '/api/btalk/auth/register', {
+      displayName: 'Anita Roy',
+      countryCode: '+91',
+      phone: '9988776655',
+      pin: '4321',
+      dpdpConsent: true
+    });
+    assert.strictEqual(reg3.status, 201);
+    const tok3 = reg3.json.token;
+
+    // Permission gate check
+    const syncNoPerm = await req('POST', '/api/btalk/contacts/sync', {
+      permissionGranted: false,
+      contacts: [{ name: 'Anita', phone: '+91 99887-76655' }]
+    }, tok1);
+    assert.strictEqual(syncNoPerm.status, 403);
+
+    // Automatic matching check (matches registered Anita + lists unregistered friend to Invite)
+    const syncOk = await req('POST', '/api/btalk/contacts/sync', {
+      permissionGranted: true,
+      contacts: [
+        { name: 'Anita Mobile', phone: '+91 99887-76655' },
+        { name: 'Unregistered Friend', phone: '7000011111' }
+      ]
+    }, tok1);
+    assert.strictEqual(syncOk.status, 200);
+    assert.strictEqual(syncOk.json.onBimi.length, 1);
+    assert.strictEqual(syncOk.json.onBimi[0].user.id, reg3.json.user.id);
+    assert.strictEqual(syncOk.json.notOnBimi.length, 1);
+
+    // 1-Tap Instant Connect from matched contact (no manual ID sharing!)
+    const instantConn = await req('POST', '/api/btalk/contacts/connect-matched', {
+      targetUserId: reg3.json.user.id
+    }, tok1);
+    assert.strictEqual(instantConn.status, 200);
+    assert.ok(instantConn.json.conversationId);
+
+    // Contact Discovery privacy opt-out check
+    const optOut = await req('POST', '/api/btalk/me/update', { contactDiscoveryEnabled: false }, tok3);
+    assert.strictEqual(optOut.status, 200);
+    const syncAfterOptOut = await req('POST', '/api/btalk/contacts/sync', {
+      permissionGranted: true,
+      contacts: [{ name: 'Anita Mobile', phone: '9988776655' }]
+    }, tok1);
+    assert.strictEqual(syncAfterOptOut.status, 200);
+    assert.strictEqual(syncAfterOptOut.json.onBimi.length, 0);
+
+    console.log('PASS [9/10] WhatsApp-Style Phone Contact Sync, 1-Tap Connect, Discovery Privacy & PWA Mobile App UI');
+
+    // 10. Official B-MIT BITK Branding, Dynamic 5-Slot Mobile Nav, Settings Side-by-Side Dropdowns, Full-Screen Contacts, Unified Admin (/admin & /admin/login) & PWA Auto-Update
+    const manifestRes = await req('GET', '/manifest.json');
+    assert.strictEqual(manifestRes.status, 200);
+    assert.strictEqual(manifestRes.json.name, 'B-MIT BITK');
+    assert.strictEqual(manifestRes.json.short_name, 'B-MIT BITK');
+
+    for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/bmit', '/bitk']) {
+      const r = await req('GET', p);
+      assert.strictEqual(r.status, 200, `Expected 200 for ${p}`);
+      assert.ok(r.raw.includes('B-MIT BITK'));
+    }
+
+    assert.ok(homeHtml.raw.includes('mobileDynNav'));
+    assert.ok(homeHtml.raw.includes('contactsFullView') && homeHtml.raw.includes('waContactsAlphaList'));
+    assert.ok(homeHtml.raw.includes('contactProfileView'));
+    assert.ok(homeHtml.raw.includes('settings-dual-dropdowns') && homeHtml.raw.includes('setSiteLangDd') && homeHtml.raw.includes('setAssistModeDd'));
+    assert.ok(homeHtml.raw.includes('adminAppView') && homeHtml.raw.includes('adminLoginSection') && homeHtml.raw.includes('adminDashSection'));
+    assert.ok(homeHtml.raw.includes('pwaUpdateBanner'));
+
+    const cfgRes = await req('GET', '/api/btalk/app-config');
+    assert.strictEqual(cfgRes.status, 200);
+    assert.strictEqual(cfgRes.json.config.appName, 'B-MIT BITK');
+
+    const verRes = await req('GET', '/api/btalk/version');
+    assert.strictEqual(verRes.status, 200);
+    assert.strictEqual(verRes.json.swCache, 'b-mit-bitk-v6');
+
+    // Non-admin cannot modify app config
+    const nonAdmCfg = await req('POST', '/api/btalk/admin/config-update', { pwa: { version: '9.9.9' } }, tok3);
+    assert.strictEqual(nonAdmCfg.status, 403);
+
+    // Admin updates app config & broadcasts notification
+    const admCfg = await req('POST', '/api/btalk/admin/config-update', {
+      modules: { bmitEnabled: true, bitkEnabled: true, contactsEnabled: true },
+      pwa: { version: '2.0.1', autoUpdatePrompt: true }
+    }, tok1);
+    assert.strictEqual(admCfg.status, 200);
+    assert.strictEqual(admCfg.json.config.pwa.version, '2.0.1');
+
+    const bcast = await req('POST', '/api/btalk/admin/notify-broadcast', {
+      title: 'B-MIT BITK v2.0.1 Released',
+      message: 'Tap Update Now to activate the latest version.'
+    }, tok1);
+    assert.strictEqual(bcast.status, 201);
+
+    const ntfList = await req('GET', '/api/btalk/notifications', null, tok3);
+    assert.strictEqual(ntfList.status, 200);
+    assert.ok(ntfList.json.notifications.some((n) => n.title === 'B-MIT BITK v2.0.1 Released'));
+
+    const ntfRead = await req('POST', '/api/btalk/notifications/read', {}, tok3);
+    assert.strictEqual(ntfRead.status, 200);
+
+    console.log('PASS [10/10] B-MIT BITK Branding, 5-Slot Dynamic Nav, Contacts, Settings Dropdowns, Unified Admin (/admin) & PWA Auto-Update');
+    console.log('\nALL 10 END-TO-END SUITES PASSED SUCCESSFULLY!');
+  } finally {
+    child.kill();
+    try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}
+  }
+}
+
+run().catch((err) => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});

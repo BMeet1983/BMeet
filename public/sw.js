@@ -1,26 +1,30 @@
-/* BMeet Production Service Worker (v2)
-   Network-First with Clean Cache Fallback & Old-Cache Cleanup — Never Intercepts Live SSE/API Streams */
+/* B-MIT BITK Production Service Worker (v6)
+   Network-First + Safe Cache Cleanup + Instant Update Now Activation (SKIP_WAITING) */
 
-const CACHE_NAME = 'bmeet-v2';
+const CACHE_NAME = 'b-mit-bitk-v6';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
+  '/css/btalk.css',
+  '/css/shell.css',
   '/manifest.json',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/bimi-btalk-logo.jpg',
   '/js/i18n.js',
   '/js/webrtc.js',
   '/js/voice-ai.js',
-  '/js/app.js'
+  '/js/app.js',
+  '/js/btalk.js',
+  '/js/shell.js'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => {})
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -29,6 +33,12 @@ self.addEventListener('activate', (event) => {
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {

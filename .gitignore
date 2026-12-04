@@ -9,7 +9,8 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
-# Local recordings & temporary exports
+# Local recordings, data store & temporary exports
+data/
 *.webm
 *.mp4
 *.log

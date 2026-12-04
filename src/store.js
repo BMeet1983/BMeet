@@ -1,0 +1,192 @@
+/**
+ * Bimi Connect Persistent Unified Data Store (Zero-Dependency JSON Store)
+ * Bright Career Technology Private Limited (BCT)
+ *
+ * Designed with clean table collections that map 1:1 to PostgreSQL tables
+ * when scaling beyond single-node deployment.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const DEFAULT_DATA_PATH = process.env.BIMI_DATA_FILE
+  ? path.resolve(process.env.BIMI_DATA_FILE)
+  : path.join(__dirname, '..', 'data', 'bimi-connect.json');
+
+const PLAN_QUOTAS = {
+  free: { label: 'Bimi Free', monthlyPriceInr: 0, monthlyTranslationChars: 25000 },
+  plus: { label: 'Bimi Plus', monthlyPriceInr: 99, monthlyTranslationChars: 250000 },
+  business: { label: 'Bimi Business', monthlyPriceInr: 299, monthlyTranslationChars: 1200000 }
+};
+
+function createDefaultAppConfig() {
+  return {
+    appName: 'B-MIT BITK',
+    shortName: 'B-MIT BITK',
+    tagline: 'One Unified App — HD Meetings, Chats, Contacts & Live Voice Translation',
+    bmitLogo: '/icon.svg',
+    bitkLogo: '/bimi-btalk-logo.jpg',
+    modules: {
+      bmitEnabled: true,
+      bitkEnabled: true,
+      contactsEnabled: true,
+      liveTranslationEnabled: true
+    },
+    bottomNavLabels: {
+      bmit: 'B-MIT',
+      bitk: 'BITK',
+      contacts: 'Contacts',
+      notifications: 'Alerts',
+      profile: 'Profile'
+    },
+    pwa: {
+      version: '2.0.0',
+      themeColor: '#0A1F44',
+      autoUpdatePrompt: true
+    },
+    security: {
+      requireDpdpConsent: true,
+      allowGuestMeetings: true,
+      allowContactDiscoveryByDefault: true
+    },
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function createEmptyDb() {
+  return {
+    version: 2,
+    appConfig: createDefaultAppConfig(),
+    users: [],
+    sessions: [],
+    contacts: [],
+    blocks: [],
+    invitations: [],
+    conversations: [],
+    messages: [],
+    callSessions: [],
+    scheduledMeetings: [],
+    translationUsage: [],
+    notifications: [],
+    reports: [],
+    auditLogs: []
+  };
+}
+
+class UnifiedStore {
+  constructor(filePath = DEFAULT_DATA_PATH) {
+    this.filePath = filePath;
+    this.db = createEmptyDb();
+    this._saveTimer = null;
+    this.load();
+  }
+
+  load() {
+    try {
+      if (fs.existsSync(this.filePath)) {
+        const raw = fs.readFileSync(this.filePath, 'utf8');
+        const parsed = JSON.parse(raw);
+        const def = createEmptyDb();
+        this.db = {
+          ...def,
+          ...parsed,
+          appConfig: {
+            ...def.appConfig,
+            ...(parsed.appConfig || {}),
+            modules: { ...def.appConfig.modules, ...(parsed.appConfig?.modules || {}) },
+            bottomNavLabels: { ...def.appConfig.bottomNavLabels, ...(parsed.appConfig?.bottomNavLabels || {}) },
+            pwa: { ...def.appConfig.pwa, ...(parsed.appConfig?.pwa || {}) },
+            security: { ...def.appConfig.security, ...(parsed.appConfig?.security || {}) }
+          }
+        };
+      }
+    } catch (err) {
+      console.error('[BimiStore] Failed to load store, starting clean:', err.message);
+      this.db = createEmptyDb();
+    }
+    this.pruneExpiredSessions();
+  }
+
+  saveNow() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    try {
+      const dir = path.dirname(this.filePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${this.filePath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.db, null, 2), 'utf8');
+      fs.renameSync(tmp, this.filePath);
+    } catch (err) {
+      console.error('[BimiStore] Save failed:', err.message);
+    }
+  }
+
+  scheduleSave() {
+    if (this._saveTimer) return;
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null;
+      this.saveNow();
+    }, 150);
+    if (this._saveTimer.unref) this._saveTimer.unref();
+  }
+
+  pruneExpiredSessions() {
+    const now = Date.now();
+    const before = this.db.sessions.length;
+    this.db.sessions = this.db.sessions.filter((s) => s.expiresAt > now);
+    if (this.db.sessions.length !== before) this.scheduleSave();
+  }
+
+  hashSecret(secret, salt = null) {
+    const useSalt = salt || crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(String(secret), useSalt, 32).toString('hex');
+    return { salt: useSalt, hash };
+  }
+
+  verifySecret(secret, salt, expectedHash) {
+    try {
+      const derived = crypto.scryptSync(String(secret), salt, 32);
+      const expected = Buffer.from(expectedHash, 'hex');
+      if (derived.length !== expected.length) return false;
+      return crypto.timingSafeEqual(derived, expected);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  generateId(prefix) {
+    return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  generateBTalkId() {
+    for (let i = 0; i < 20; i++) {
+      const num = crypto.randomInt(100000, 999999);
+      const candidate = `BT-${num}`;
+      if (!this.db.users.some((u) => u.btalkId === candidate)) return candidate;
+    }
+    return `BT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  }
+
+  logAudit(actorUserId, action, meta = {}) {
+    this.db.auditLogs.push({
+      id: this.generateId('aud'),
+      actorUserId: actorUserId || null,
+      action: String(action),
+      meta,
+      createdAt: new Date().toISOString()
+    });
+    if (this.db.auditLogs.length > 1000) {
+      this.db.auditLogs.splice(0, this.db.auditLogs.length - 1000);
+    }
+    this.scheduleSave();
+  }
+}
+
+module.exports = {
+  UnifiedStore,
+  PLAN_QUOTAS,
+  createDefaultAppConfig
+};
