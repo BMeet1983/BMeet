@@ -132,6 +132,7 @@ function updatePwaInstallButtons() {
 async function triggerPwaInstall() {
   if (isRunningAsInstalledApp()) {
     updatePwaInstallButtons();
+    showToast('✅ BMeet & BTalk is already running as an installed app!');
     return;
   }
   if (deferredPwaPrompt) {
@@ -142,18 +143,43 @@ async function triggerPwaInstall() {
         deferredPwaPrompt = null;
         document.getElementById('topInstallAppBtn')?.classList.add('hidden');
         document.getElementById('installPwaBtn')?.classList.add('hidden');
-        showToast('📲 Installing Bimi Connect App to your Home Screen...');
+        showToast('📲 Installing BMeet & BTalk App to your Home Screen...');
       }
       return;
     } catch (_) {}
   }
-  // Clean 2-step guide fallback for iOS Safari / browsers without native beforeinstallprompt
+  // Populate working HTTPS installation URL & local HTTP warning inside Install Guide modal
+  const isLocalHttp = location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+  const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const httpsUrl = (AppState.publicUrl || 'https://bmeet-bright-career-tech.onrender.com').replace(/\/$/, '') + '/';
+  const urlEl = document.getElementById('pwaInstallUrlInput');
+  if (urlEl) urlEl.value = (isLocalHttp || isLocalhost) ? httpsUrl : (window.location.origin + '/');
+  const warnEl = document.getElementById('pwaHttpsWarnBox');
+  if (warnEl) {
+    warnEl.classList.toggle('hidden', !isLocalHttp);
+  }
   document.getElementById('pwaInstallGuideModal')?.classList.remove('hidden');
+}
+
+// Global Password Show/Hide Eye Toggle (used across Unified Login, Register & Admin Login)
+function togglePasswordVisibility(inputId, btnEl) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const showing = inp.type === 'text';
+  inp.type = showing ? 'password' : 'text';
+  if (btnEl) {
+    btnEl.setAttribute('aria-pressed', showing ? 'false' : 'true');
+    btnEl.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    btnEl.title = showing ? 'Show password' : 'Hide password';
+    btnEl.innerHTML = showing
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  }
 }
 
 function registerPWA() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   }
   updatePwaInstallButtons();
 
@@ -171,7 +197,7 @@ function registerPWA() {
     deferredPwaPrompt = null;
     document.getElementById('topInstallAppBtn')?.classList.add('hidden');
     document.getElementById('installPwaBtn')?.classList.add('hidden');
-    showToast('✅ Bimi Connect App installed! Open it anytime from your Home Screen.');
+    showToast('✅ BMeet & BTalk App installed! Open it anytime from your Home Screen.');
   });
 
   try {
@@ -186,6 +212,7 @@ async function fetchHealthInfo() {
       const d = await r.json();
       AppState.lanIp = d.lanIp;
       AppState.port = d.port;
+      AppState.publicUrl = d.publicUrl || 'https://bmeet-bright-career-tech.onrender.com';
     }
   } catch (_) {}
 }
@@ -536,7 +563,11 @@ function closeGreenRoom() {
   AppState.pendingAutoDemo = false;
   BMeetRTC.stopLocalMedia();
   document.getElementById('greenRoomView').classList.add('hidden');
-  document.getElementById('homeView').classList.remove('hidden');
+  if (typeof BimiShell !== 'undefined' && BimiShell.currentRoute && BimiShell.currentRoute !== 'bmit-home') {
+    BimiShell.applyView(BimiShell.currentRoute, BimiShell.navCtx, false);
+  } else {
+    document.getElementById('homeView').classList.remove('hidden');
+  }
 }
 
 function togglePreJoinMic() {

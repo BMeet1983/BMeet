@@ -379,9 +379,15 @@ function serveStatic(req, res, pathname) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
+  const reqExt = path.extname(safePath).toLowerCase();
   fs.readFile(fullPath, (err, data) => {
     if (err) {
-      // SPA fallback to index.html for clean room URLs like /room/BCT-2026
+      // Missing static asset files should return 404 rather than HTML
+      if (reqExt && reqExt !== '.html') {
+        res.writeHead(404, getSecurityHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }));
+        return res.end('Not found');
+      }
+      // SPA fallback to index.html for clean routes like /room/BCT-2026, /b2b, /b2m, /admin
       fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (err2, html) => {
         if (err2) {
           res.writeHead(404);
@@ -396,13 +402,22 @@ function serveStatic(req, res, pathname) {
       return;
     }
     const ext = path.extname(fullPath).toLowerCase();
-    const cacheHeader = (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico')
-      ? 'public, max-age=86400'
-      : 'no-store';
-    res.writeHead(200, getSecurityHeaders({
-      'Content-Type': MIME[ext] || 'application/octet-stream',
+    const isManifest = safePath === '/manifest.json' || ext === '.webmanifest';
+    const isSw = safePath === '/sw.js';
+    const contentType = isManifest
+      ? 'application/manifest+json; charset=utf-8'
+      : (MIME[ext] || 'application/octet-stream');
+    const cacheHeader = isSw
+      ? 'no-cache, no-store, must-revalidate'
+      : (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico')
+        ? 'public, max-age=86400'
+        : 'no-cache';
+    const extraHeaders = {
+      'Content-Type': contentType,
       'Cache-Control': cacheHeader
-    }));
+    };
+    if (isSw) extraHeaders['Service-Worker-Allowed'] = '/';
+    res.writeHead(200, getSecurityHeaders(extraHeaders));
     res.end(data);
   });
 }
@@ -435,10 +450,11 @@ const server = http.createServer(async (req, res) => {
       env: IS_PROD ? 'production' : 'development',
       https: proto === 'https',
       uptimeSec: Math.round(process.uptime()),
-      product: 'BMeet by Bright Career Technology Pvt. Ltd.',
+      product: 'BMeet & BTalk by Bright Career Technology Pvt. Ltd.',
       activeRooms: rooms.size,
       lanIp: getLocalIPv4(),
       port: PORT,
+      publicUrl: process.env.PUBLIC_URL || 'https://bmeet-bright-career-tech.onrender.com',
       turnConfigured: ice.turnConfigured,
       voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant'),
       btalkEnabled: true

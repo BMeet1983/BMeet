@@ -27,22 +27,35 @@ const BTalkApp = {
   isRecordingVoice: false,
   incomingCall: null,
   pendingInviteToken: null,
+  readyPromise: null,
+  _resolveReady: null,
 
   // ==================== INIT ====================
-  async init() {
-    this.checkInviteOrModuleUrl();
-    if (this.token) {
-      const ok = await this.refreshMe();
-      if (ok) {
-        this.connectStream();
-        await Promise.all([
-          this.loadConversations(),
-          this.loadContacts(),
-          this.loadScheduledMeetings()
-        ]);
-      }
+  init() {
+    if (!this.readyPromise) {
+      this.readyPromise = new Promise((resolve) => { this._resolveReady = resolve; });
     }
-    this.renderTopProfile();
+    return this._runInit();
+  },
+
+  async _runInit() {
+    try {
+      this.checkInviteOrModuleUrl();
+      if (this.token) {
+        const ok = await this.refreshMe();
+        if (ok) {
+          this.connectStream();
+          await Promise.all([
+            this.loadConversations(),
+            this.loadContacts(),
+            this.loadScheduledMeetings()
+          ]);
+        }
+      }
+      this.renderTopProfile();
+    } finally {
+      if (this._resolveReady) this._resolveReady(true);
+    }
   },
 
   checkInviteOrModuleUrl() {
@@ -91,6 +104,9 @@ const BTalkApp = {
     this.renderTopProfile();
     this.renderAuthOrWorkspace();
     this.renderHomeScheduled();
+    if (typeof BimiShell !== 'undefined' && typeof BimiShell.onAuthStateChanged === 'function') {
+      BimiShell.onAuthStateChanged();
+    }
   },
 
   async refreshMe() {
@@ -188,11 +204,23 @@ const BTalkApp = {
     this.showAuthError('');
     const identifier = document.getElementById('btLoginIdent')?.value.trim();
     const pin = document.getElementById('btLoginPin')?.value.trim();
+    if (!identifier || !pin) {
+      const msg = 'Please enter both Login ID and Password.';
+      this.showAuthError(msg);
+      showToast('⚠️ ' + msg);
+      return;
+    }
     const { ok, data } = await this.api('/api/btalk/auth/login', {
       method: 'POST',
       body: { identifier, pin }
     });
-    if (!ok) return this.showAuthError(data.error || 'Sign in failed.');
+    if (!ok) {
+      const msg = data.error || 'Sign in failed. Please check Login ID and Password.';
+      this.showAuthError(msg);
+      showToast('❌ ' + msg);
+      return;
+    }
+    showToast(`✅ Welcome back, ${data.user.displayName}!`);
     await this.onAuthSuccess(data.token, data.user);
   },
 
@@ -202,8 +230,13 @@ const BTalkApp = {
       method: 'POST',
       body: { identifier, pin }
     });
-    if (!ok) return this.showAuthError(data.error || 'Demo login failed.');
-    showToast(`✅ Signed in as ${data.user.displayName} (${data.user.btalkId}) — 1 unified login active!`);
+    if (!ok) {
+      const msg = data.error || 'Demo login failed.';
+      this.showAuthError(msg);
+      showToast('❌ ' + msg);
+      return;
+    }
+    showToast(`✅ Signed in as ${data.user.displayName} (${data.user.btalkId})`);
     await this.onAuthSuccess(data.token, data.user);
   },
 
@@ -228,7 +261,7 @@ const BTalkApp = {
       body: payload
     });
     if (!ok) return this.showAuthError(data.error || 'Registration failed.');
-    showToast(`✅ Welcome to Bimi Connect! Your BTalk ID is ${data.user.btalkId}`);
+    showToast(`✅ Welcome to BMeet & BTalk! Your BTalk ID is ${data.user.btalkId}`);
     await this.onAuthSuccess(data.token, data.user);
   },
 
@@ -243,6 +276,9 @@ const BTalkApp = {
       this.loadContacts(),
       this.loadScheduledMeetings()
     ]);
+    if (typeof BimiShell !== 'undefined' && typeof BimiShell.onAuthStateChanged === 'function') {
+      BimiShell.onAuthStateChanged();
+    }
     if (this.pendingInviteToken) {
       await this.redeemInviteToken(this.pendingInviteToken);
     }
@@ -252,7 +288,7 @@ const BTalkApp = {
     await this.api('/api/btalk/auth/logout', { method: 'POST' });
     this.clearSession();
     this.closeModal('profileModal');
-    showToast('Signed out of Bimi Connect');
+    showToast('Signed out of BMeet & BTalk');
   },
 
   // ==================== REAL-TIME PERSONAL SSE STREAM ====================
@@ -1056,13 +1092,28 @@ const BTalkApp = {
   openSyncContactsModal() {
     if (!this.user) {
       switchBimiModule('btalk');
-      showToast('Please sign in first to sync your phone contacts.');
+      showToast('Please sign in first to select or import your contacts.');
       return;
     }
     const box = document.getElementById('btSyncResultsBox');
     if (box) box.innerHTML = '';
+    const nameInp = document.getElementById('btManualContactName');
+    if (nameInp) nameInp.value = '';
     const inp = document.getElementById('btManualPhonesInput');
     if (inp) inp.value = '';
+    const apiBadge = document.getElementById('btContactsApiBadge');
+    const pickBtn = document.getElementById('btPickPhoneBtn');
+    const supported = ('contacts' in navigator && typeof navigator.contacts.select === 'function') ||
+      (window.BimiNativeBridge && typeof window.BimiNativeBridge.getPhoneContacts === 'function');
+    if (apiBadge) {
+      apiBadge.innerHTML = supported
+        ? '<span class="wa-status-chip registered">✓ Device Contacts Picker supported on this browser</span>'
+        : '<span class="wa-status-chip invite">ℹ️ Direct Contacts Picker requires Android Chrome/Edge (HTTPS). Use Manual Entry or .vcf Import below on this device.</span>';
+    }
+    if (pickBtn) {
+      pickBtn.disabled = false;
+      pickBtn.textContent = supported ? '📱 Allow & Pick Mobile Contacts' : '📱 Pick Mobile Contacts (Android)';
+    }
     document.getElementById('syncContactsModal')?.classList.remove('hidden');
   },
 
@@ -1129,15 +1180,19 @@ const BTalkApp = {
 
   matchManualPhones() {
     const raw = document.getElementById('btManualPhonesInput')?.value || '';
+    const customName = document.getElementById('btManualContactName')?.value.trim() || '';
     const nums = raw.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
     if (!nums.length) return showToast('Enter at least one phone number to check.');
-    const list = nums.map((phone) => ({ name: phone, phone }));
+    const list = nums.map((phone, idx) => ({
+      name: (customName && idx === 0) ? customName : phone,
+      phone
+    }));
     this.runContactSyncMatch(list);
   },
 
   async runContactSyncMatch(contactsList) {
     const box = document.getElementById('btSyncResultsBox');
-    if (box) box.innerHTML = '<div class="small-muted">Matching contacts securely against Bimi Connect...</div>';
+    if (box) box.innerHTML = '<div class="small-muted">Matching selected contacts securely against BMeet & BTalk...</div>';
     const { ok, data } = await this.api('/api/btalk/contacts/sync', {
       method: 'POST',
       body: { permissionGranted: true, contacts: contactsList }
@@ -1149,35 +1204,51 @@ const BTalkApp = {
 
     const onBimi = data.onBimi || [];
     const notOnBimi = data.notOnBimi || [];
-    let html = `<div class="bt-section-label">On Bimi Connect (${onBimi.length}) — Tap to Chat Instantly</div>`;
+    let html = `<div class="bt-section-label">Registered on BMeet & BTalk (${onBimi.length}) — Tap to Message</div>`;
     if (!onBimi.length) {
-      html += `<div class="small-muted">None of these numbers are registered on Bimi Connect yet. Invite them below!</div>`;
+      html += `<div class="small-muted">None of these selected numbers are registered yet. Invite them below!</div>`;
     } else {
       html += onBimi.map((m) => `
         <div class="bt-contact-card">
           <div>
             <div style="font-weight:700;font-size:0.86rem;">${m.user.online ? '🟢 ' : ''}${escapeHtml(m.user.displayName)} ${m.user.verified ? '✓' : ''}</div>
-            <div style="font-size:0.72rem;color:var(--muted);">Phonebook: ${escapeHtml(m.phoneBookName)} • ${escapeHtml(m.user.btalkId)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">Contact: ${escapeHtml(m.phoneBookName)} • ${escapeHtml(m.user.btalkId)}${m.user.phone ? ' • ' + escapeHtml(m.user.phone) : ''}</div>
           </div>
-          <button class="btn btn-teal btn-xxs" onclick="BTalkApp.connectMatchedUser('${m.user.id}')">💬 Chat Now</button>
+          <button class="btn btn-teal btn-xxs" onclick="BTalkApp.connectMatchedUser('${m.user.id}')">💬 Message</button>
         </div>
       `).join('');
     }
 
     if (notOnBimi.length) {
-      html += `<div class="bt-section-label">Invite to Bimi Connect (${notOnBimi.length})</div>`;
+      html += `<div class="bt-section-label">Invite to BMeet & BTalk (${notOnBimi.length})</div>`;
       html += notOnBimi.slice(0, 25).map((n) => `
         <div class="bt-contact-card">
           <div>
             <div style="font-weight:700;font-size:0.84rem;">${escapeHtml(n.name)}</div>
             <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(n.phone)}</div>
           </div>
-          <button class="btn btn-outline btn-xxs" onclick="BTalkApp.inviteExternalPhone('${escapeHtml(n.phone)}','${escapeHtml(n.name)}')">📤 Invite</button>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.inviteExternalPhone('${escapeHtml(n.phone)}','${escapeHtml(n.name)}')">📤 Invite</button>
+            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.copyExternalInvite('${escapeHtml(n.phone)}','${escapeHtml(n.name)}')">📋 Copy</button>
+          </div>
         </div>
       `).join('');
     }
 
     if (box) box.innerHTML = html;
+  },
+
+  async copyExternalInvite(phone, name) {
+    const { ok, data } = await this.api('/api/btalk/invites/create', {
+      method: 'POST',
+      body: { type: 'contact', expiresHours: 168, maxUses: 5 }
+    });
+    const link = ok && data.invite
+      ? `${window.location.origin}/invite/${encodeURIComponent(data.invite.token)}`
+      : window.location.origin;
+    const msg = `Hi ${name}! Join me on BMeet & BTalk for HD video meetings, business chat & live voice translation: ${link}`;
+    if (typeof copyTextFallback === 'function') copyTextFallback(msg);
+    showToast(`📋 Invite copied for ${name}!`);
   },
 
   async connectMatchedUser(targetUserId) {
@@ -1201,11 +1272,11 @@ const BTalkApp = {
     const link = ok && data.invite
       ? `${window.location.origin}/invite/${encodeURIComponent(data.invite.token)}`
       : window.location.origin;
-    const msg = `Hi ${name}! Join me on Bimi Connect (BTalk & BMeet) for chat, calls & live language translation: ${link}`;
+    const msg = `Hi ${name}! Join me on BMeet & BTalk for business chat, BMeet video calls & live language translation: ${link}`;
     const digits = String(phone || '').replace(/[^0-9]/g, '');
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Join me on Bimi Connect', text: msg, url: link });
+        await navigator.share({ title: 'Join me on BMeet & BTalk', text: msg, url: link });
         return;
       } catch (_) {}
     }
@@ -1214,7 +1285,12 @@ const BTalkApp = {
 
   // ==================== CONTACTS, GROUPS, FORWARD & INVITES ====================
   openAddContactModal() {
-    document.getElementById('btSearchResults').innerHTML = '';
+    if (!this.user) {
+      showToast('🔒 Please sign in first to search BMeet & BTalk users.');
+      if (typeof BimiShell !== 'undefined') BimiShell.openModule('bitk');
+      return;
+    }
+    document.getElementById('btSearchResults').innerHTML = '<div class="small-muted">Enter a name, @username, BTalk ID (e.g. BIMI-1002), or phone number and click Search.</div>';
     document.getElementById('btSearchUserInput').value = '';
     document.getElementById('addContactModal')?.classList.remove('hidden');
     document.getElementById('btSearchUserInput')?.focus();
@@ -1222,15 +1298,36 @@ const BTalkApp = {
 
   async searchUsers() {
     const q = document.getElementById('btSearchUserInput')?.value.trim();
-    if (!q || q.length < 2) return showToast('Enter at least 2 characters to search.');
-    const { ok, data } = await this.api(`/api/btalk/users/search?q=${encodeURIComponent(q)}`);
     const box = document.getElementById('btSearchResults');
-    if (!ok || !box) return;
-    const list = data.results || [];
-    if (!list.length) {
-      box.innerHTML = `<div class="small-muted">No matching Bimi users found. Share an Invite Link instead!</div>`;
+    if (!q || q.length < 2) {
+      const msg = 'Please enter at least 2 characters (name, username, ID, or phone) to search.';
+      showToast('⚠️ ' + msg);
+      if (box) box.innerHTML = `<div class="bt-error-box">${escapeHtml(msg)}</div>`;
       return;
     }
+    if (!this.user) {
+      const msg = 'Please sign in first to search BMeet & BTalk users.';
+      showToast('🔒 ' + msg);
+      if (box) box.innerHTML = `<div class="bt-error-box">${escapeHtml(msg)}</div>`;
+      return;
+    }
+    if (box) box.innerHTML = `<div class="small-muted">🔍 Searching for "${escapeHtml(q)}"...</div>`;
+    const { ok, data } = await this.api(`/api/btalk/users/search?q=${encodeURIComponent(q)}`);
+    if (!box) return;
+    if (!ok) {
+      const errMsg = data?.error || 'Search failed. Please sign in and try again.';
+      box.innerHTML = `<div class="bt-error-box">❌ ${escapeHtml(errMsg)}</div>`;
+      showToast('❌ ' + errMsg);
+      return;
+    }
+    const list = data.results || [];
+    if (!list.length) {
+      const noMsg = `No user found matching "${q}". Check spelling or share an Invite Link.`;
+      box.innerHTML = `<div class="bt-error-box">⚠️ ${escapeHtml(noMsg)}</div>`;
+      showToast(`⚠️ User "${q}" not found`);
+      return;
+    }
+    showToast(`✅ Found ${list.length} user(s) matching "${q}"`);
     box.innerHTML = list.map((u) => `
       <div class="bt-contact-card">
         <div>

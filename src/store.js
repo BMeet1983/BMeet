@@ -22,9 +22,9 @@ const PLAN_QUOTAS = {
 
 function createDefaultAppConfig() {
   return {
-    appName: 'B-MIT BITK',
-    shortName: 'B-MIT BITK',
-    tagline: 'One Unified App — HD Meetings, Chats, Contacts & Live Voice Translation',
+    appName: 'BMeet & BTalk',
+    shortName: 'BMeet',
+    tagline: 'One Unified App — HD Video Meetings, Business Chat, Contacts & Live Voice Translation',
     bmitLogo: '/icon.svg',
     bitkLogo: '/bimi-btalk-logo.jpg',
     modules: {
@@ -34,14 +34,14 @@ function createDefaultAppConfig() {
       liveTranslationEnabled: true
     },
     bottomNavLabels: {
-      bmit: 'B-MIT',
-      bitk: 'BITK',
+      bmit: 'BMeet',
+      bitk: 'BTalk',
       contacts: 'Contacts',
       notifications: 'Alerts',
       profile: 'Profile'
     },
     pwa: {
-      version: '2.0.0',
+      version: '2.1.0',
       themeColor: '#0A1F44',
       autoUpdatePrompt: true
     },
@@ -100,6 +100,25 @@ class UnifiedStore {
             security: { ...def.appConfig.security, ...(parsed.appConfig?.security || {}) }
           }
         };
+        // Auto-migrate legacy B-MIT / BITK / B2B B2M labels cleanly to BMeet & BTalk
+        let migrated = false;
+        if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.appName)) {
+          this.db.appConfig.appName = 'BMeet & BTalk';
+          migrated = true;
+        }
+        if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.shortName)) {
+          this.db.appConfig.shortName = 'BMeet';
+          migrated = true;
+        }
+        if (['B-MIT', 'B2M'].includes(this.db.appConfig.bottomNavLabels?.bmit)) {
+          this.db.appConfig.bottomNavLabels.bmit = 'BMeet';
+          migrated = true;
+        }
+        if (['BITK', 'B2B'].includes(this.db.appConfig.bottomNavLabels?.bitk)) {
+          this.db.appConfig.bottomNavLabels.bitk = 'BTalk';
+          migrated = true;
+        }
+        if (migrated) this.scheduleSave();
       }
     } catch (err) {
       console.error('[BimiStore] Failed to load store, starting clean:', err.message);

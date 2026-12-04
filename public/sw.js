@@ -1,7 +1,7 @@
-/* B-MIT BITK Production Service Worker (v6)
-   Network-First + Safe Cache Cleanup + Instant Update Now Activation (SKIP_WAITING) */
+/* BMeet & BTalk Production Service Worker (v7)
+   Network-First + Safe Cache Cleanup + Instant Activation & Auto-Update (SKIP_WAITING) */
 
-const CACHE_NAME = 'b-mit-bitk-v6';
+const CACHE_NAME = 'bmeet-btalk-v7';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -25,6 +25,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => {})
   );
+  // Activate immediately on fresh install so PWA works on first visit
+  if (!self.registration.active) {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -47,6 +51,22 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
+  // Navigation requests: network-first with clean offline fallback to app shell
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('/index.html', clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -56,6 +76,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match('/index.html')))
+      .catch(() => caches.match(event.request))
   );
 });

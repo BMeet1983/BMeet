@@ -78,7 +78,7 @@ async function run() {
 
     const roomSpa = await req('GET', '/room/BCT-2026');
     assert.strictEqual(roomSpa.status, 200);
-    assert.ok(roomSpa.raw.includes('BMeet'));
+    assert.ok(roomSpa.raw.includes('BMeet &amp; BTalk'));
 
     const logoRes = await req('GET', '/bimi-btalk-logo.jpg');
     assert.strictEqual(logoRes.status, 200);
@@ -455,16 +455,23 @@ async function run() {
 
     console.log('PASS [9/10] WhatsApp-Style Phone Contact Sync, 1-Tap Connect, Discovery Privacy & PWA Mobile App UI');
 
-    // 10. Official B-MIT BITK Branding, Dynamic 5-Slot Mobile Nav, Settings Side-by-Side Dropdowns, Full-Screen Contacts, Unified Admin (/admin & /admin/login) & PWA Auto-Update
+    // 10. Official BMeet & BTalk Branding, PWA Manifest/SW, Password Eye Toggle, Clean Login ID, Back Buttons & Unified Admin (/admin & /admin/login)
     const manifestRes = await req('GET', '/manifest.json');
     assert.strictEqual(manifestRes.status, 200);
-    assert.strictEqual(manifestRes.json.name, 'B-MIT BITK');
-    assert.strictEqual(manifestRes.json.short_name, 'B-MIT BITK');
+    assert.ok((manifestRes.headers['content-type'] || '').includes('application/manifest+json'));
+    assert.strictEqual(manifestRes.json.name, 'BMeet & BTalk');
+    assert.strictEqual(manifestRes.json.short_name, 'BMeet');
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-192.png' && i.type === 'image/png'));
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-512.png' && i.type === 'image/png'));
 
-    for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/bmit', '/bitk']) {
+    const swRes = await req('GET', '/sw.js');
+    assert.strictEqual(swRes.status, 200);
+    assert.strictEqual(swRes.headers['service-worker-allowed'], '/');
+
+    for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/b2m', '/b2b', '/bmeet', '/btalk', '/bmit', '/bitk']) {
       const r = await req('GET', p);
       assert.strictEqual(r.status, 200, `Expected 200 for ${p}`);
-      assert.ok(r.raw.includes('B-MIT BITK'));
+      assert.ok(r.raw.includes('BMeet &amp; BTalk'));
     }
 
     assert.ok(homeHtml.raw.includes('mobileDynNav'));
@@ -473,14 +480,17 @@ async function run() {
     assert.ok(homeHtml.raw.includes('settings-dual-dropdowns') && homeHtml.raw.includes('setSiteLangDd') && homeHtml.raw.includes('setAssistModeDd'));
     assert.ok(homeHtml.raw.includes('adminAppView') && homeHtml.raw.includes('adminLoginSection') && homeHtml.raw.includes('adminDashSection'));
     assert.ok(homeHtml.raw.includes('pwaUpdateBanner'));
+    assert.ok(homeHtml.raw.includes('togglePasswordVisibility'));
+    assert.ok(homeHtml.raw.includes('placeholder="Enter Login ID"'));
+    assert.ok(homeHtml.raw.includes('btContactsApiBadge'));
 
     const cfgRes = await req('GET', '/api/btalk/app-config');
     assert.strictEqual(cfgRes.status, 200);
-    assert.strictEqual(cfgRes.json.config.appName, 'B-MIT BITK');
+    assert.strictEqual(cfgRes.json.config.appName, 'BMeet & BTalk');
 
     const verRes = await req('GET', '/api/btalk/version');
     assert.strictEqual(verRes.status, 200);
-    assert.strictEqual(verRes.json.swCache, 'b-mit-bitk-v6');
+    assert.strictEqual(verRes.json.swCache, 'bmeet-btalk-v7');
 
     // Non-admin cannot modify app config
     const nonAdmCfg = await req('POST', '/api/btalk/admin/config-update', { pwa: { version: '9.9.9' } }, tok3);
@@ -489,25 +499,25 @@ async function run() {
     // Admin updates app config & broadcasts notification
     const admCfg = await req('POST', '/api/btalk/admin/config-update', {
       modules: { bmitEnabled: true, bitkEnabled: true, contactsEnabled: true },
-      pwa: { version: '2.0.1', autoUpdatePrompt: true }
+      pwa: { version: '2.1.1', autoUpdatePrompt: true }
     }, tok1);
     assert.strictEqual(admCfg.status, 200);
-    assert.strictEqual(admCfg.json.config.pwa.version, '2.0.1');
+    assert.strictEqual(admCfg.json.config.pwa.version, '2.1.1');
 
     const bcast = await req('POST', '/api/btalk/admin/notify-broadcast', {
-      title: 'B-MIT BITK v2.0.1 Released',
+      title: 'BMeet & BTalk v2.1.1 Released',
       message: 'Tap Update Now to activate the latest version.'
     }, tok1);
     assert.strictEqual(bcast.status, 201);
 
     const ntfList = await req('GET', '/api/btalk/notifications', null, tok3);
     assert.strictEqual(ntfList.status, 200);
-    assert.ok(ntfList.json.notifications.some((n) => n.title === 'B-MIT BITK v2.0.1 Released'));
+    assert.ok(ntfList.json.notifications.some((n) => n.title === 'BMeet & BTalk v2.1.1 Released'));
 
     const ntfRead = await req('POST', '/api/btalk/notifications/read', {}, tok3);
     assert.strictEqual(ntfRead.status, 200);
 
-    console.log('PASS [10/10] B-MIT BITK Branding, 5-Slot Dynamic Nav, Contacts, Settings Dropdowns, Unified Admin (/admin) & PWA Auto-Update');
+    console.log('PASS [10/10] BMeet & BTalk Branding, PWA Manifest/SW, Password Eye, Clean Logins, Unified Admin (/admin) & Auto-Update');
     console.log('\nALL 10 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();

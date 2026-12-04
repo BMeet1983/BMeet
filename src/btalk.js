@@ -46,7 +46,20 @@ function createBTalkModule(deps) {
     if (process.env.NODE_ENV === 'test') return;
     const ensureOne = (cfg) => {
       const exists = store.db.users.find((u) => u.status !== 'deleted' && (u.btalkId === cfg.btalkId || u.phone === cfg.phone));
-      if (exists) return exists;
+      if (exists) {
+        // Ensure seeded demo accounts remain active, have expected role, and valid demo PIN
+        let changed = false;
+        if (exists.status !== 'active') { exists.status = 'active'; changed = true; }
+        if (cfg.role === 'admin' && exists.role !== 'admin') { exists.role = 'admin'; changed = true; }
+        if (!store.verifySecret(cfg.pin, exists.pinSalt, exists.pinHash)) {
+          const { salt, hash } = store.hashSecret(cfg.pin);
+          exists.pinSalt = salt;
+          exists.pinHash = hash;
+          changed = true;
+        }
+        if (changed) store.scheduleSave();
+        return exists;
+      }
       const { salt, hash } = store.hashSecret(cfg.pin);
       const nowIso = new Date().toISOString();
       const u = {
@@ -85,24 +98,24 @@ function createBTalkModule(deps) {
     const u1 = ensureOne({
       btalkId: 'BIMI-1001',
       username: 'demo1',
-      displayName: 'Bimi Demo 1 (Host)',
+      displayName: 'B2B/B2M Demo 1 (Admin)',
       phone: '9000000001',
       pin: '1234',
       speakLang: 'bn',
       listenLang: 'en',
       role: 'admin',
-      bio: 'Primary Bimi Test Account (Laptop / Admin)'
+      bio: 'Primary B2B & B2M Demo Account (Admin / Host)'
     });
     const u2 = ensureOne({
       btalkId: 'BIMI-1002',
       username: 'demo2',
-      displayName: 'Bimi Demo 2 (Mobile)',
+      displayName: 'B2B Chat Demo 2',
       phone: '9000000002',
       pin: '1234',
       speakLang: 'en',
       listenLang: 'bn',
       role: 'user',
-      bio: 'Secondary Bimi Test Account (Mobile / Tab)'
+      bio: 'Secondary B2B Chat Demo Account (Mobile / User)'
     });
 
     // Ensure both demo accounts are already connected so the user can test Chat & Calling immediately!
@@ -478,25 +491,36 @@ function createBTalkModule(deps) {
       try {
         const body = await readJsonBody(req);
         const identifier = String(body.identifier || '').trim();
-        const pin = String(body.pin || '').trim();
+        const pin = String(body.pin || body.password || '').trim();
         if (!identifier || !pin) {
-          return sendJson(res, 400, { error: 'Enter your phone number, @username, or BTalk ID along with your PIN.' });
+          return sendJson(res, 400, { error: 'Please enter your Login ID and Password.' });
         }
 
         const cleanUser = normalizeUsername(identifier);
         const cleanDigits = identifier.replace(/[^0-9]/g, '');
         const upperId = identifier.toUpperCase();
+        const lowerEmail = identifier.toLowerCase();
 
         const user = store.db.users.find((u) => {
           if (u.status === 'deleted') return false;
-          if (u.btalkId === upperId) return true;
-          if (u.username && u.username === cleanUser) return true;
-          if (cleanDigits && (u.phone === cleanDigits || `${u.countryCode.replace('+', '')}${u.phone}` === cleanDigits)) return true;
+          if (u.btalkId && u.btalkId.toUpperCase() === upperId) return true;
+          if (u.username && u.username.toLowerCase() === cleanUser) return true;
+          if (u.email && u.email.toLowerCase() === lowerEmail) return true;
+          if (cleanDigits.length >= 7 && (u.phone === cleanDigits || `${String(u.countryCode || '').replace('+', '')}${u.phone}` === cleanDigits)) return true;
           return false;
         });
 
-        if (!user || !store.verifySecret(pin, user.pinSalt, user.pinHash)) {
-          return sendJson(res, 401, { error: 'Invalid credentials. Please check your phone / BTalk ID and PIN.' });
+        if (!user) {
+          return sendJson(res, 401, {
+            code: 'USER_NOT_FOUND',
+            error: 'Wrong Login ID / Username not found. Please check your Login ID and try again.'
+          });
+        }
+        if (!store.verifySecret(pin, user.pinSalt, user.pinHash)) {
+          return sendJson(res, 401, {
+            code: 'WRONG_PASSWORD',
+            error: 'Wrong Password! Please check your password and try again.'
+          });
         }
         if (user.status === 'suspended') {
           return sendJson(res, 403, { error: 'This account is suspended. Contact Bright Career Technology support.' });
@@ -523,7 +547,7 @@ function createBTalkModule(deps) {
       }
     }
 
-    // Public App Config & PWA Version (drives official B-MIT BITK branding, module toggles & automatic update checks)
+    // Public App Config & PWA Version (drives official B2B B2M branding, module toggles & automatic update checks)
     if (pathname === '/api/btalk/app-config' && req.method === 'GET') {
       return sendJson(res, 200, { ok: true, config: store.db.appConfig });
     }
@@ -531,9 +555,9 @@ function createBTalkModule(deps) {
     if (pathname === '/api/btalk/version' && req.method === 'GET') {
       return sendJson(res, 200, {
         ok: true,
-        appName: store.db.appConfig?.appName || 'B-MIT BITK',
-        version: store.db.appConfig?.pwa?.version || '2.0.0',
-        swCache: 'b-mit-bitk-v6',
+        appName: store.db.appConfig?.appName || 'BMeet & BTalk',
+        version: store.db.appConfig?.pwa?.version || '2.1.0',
+        swCache: 'bmeet-btalk-v7',
         updatedAt: store.db.appConfig?.updatedAt || new Date().toISOString()
       });
     }
@@ -1758,7 +1782,7 @@ function createBTalkModule(deps) {
       if (pathname === '/api/btalk/admin/notify-broadcast' && req.method === 'POST') {
         try {
           const body = await readJsonBody(req);
-          const title = String(body.title || 'B-MIT BITK Update').trim().slice(0, 80);
+          const title = String(body.title || 'B2B B2M Update').trim().slice(0, 80);
           const message = String(body.message || '').trim().slice(0, 300);
           if (!message) return sendJson(res, 400, { error: 'Notification message is required.' });
           const note = {

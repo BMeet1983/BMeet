@@ -10,7 +10,7 @@ const BMEET_I18N = {
     heroBadge: '⚡ Bright Career Technology — Flagship Meeting Platform',
     heroTitle: 'Speak Any Language.<br><span>Meet Live in HD.</span>',
     heroDesc: 'Host crystal-clear 1080p video meetings with our built-in <strong>Many-to-Many Live Voice Translator</strong> — you speak Bengali, Ram hears English, Shyam hears Bengali, Jadu hears Hindi, and Madhu hears Telugu in real time!',
-    startInstant: '🎥 Start Instant Bimi Meeting',
+    startInstant: '🎥 Start Instant BMeet',
     joinBtn: 'Join →',
     tryDemoBtn: '🎙 Try 4-Language Live Demo',
     f1Title: 'Many-to-Many Live Voice',
@@ -20,13 +20,13 @@ const BMEET_I18N = {
     f3Title: 'Screen Share, Record & Notes',
     f3Desc: 'Share your screen in HD, record meetings directly as WebM video, run live Polls, and download multilingual AI Meeting Notes.',
     f4Title: 'Mobile-First & Zero-Install',
-    f4Desc: 'Works on Desktop, Android & iOS browsers with 1-tap WhatsApp room links and PWA Home Screen install.',
+    f4Desc: 'Works on Desktop, Android & iOS browsers with 1-tap WhatsApp room links and Home Screen App install.',
     grTitle: 'Ready to Join BMeet?',
     yourName: 'Your Display Name',
     iSpeakLabel: '🎙 I Speak (আমি বলব)',
     iListenLabel: '🔊 I Listen In (আমি শুনব)',
     joinNowBtn: 'Join BMeet Now →',
-    cancelBack: '✕ Back to Home'
+    cancelBack: '← Back'
   },
   bn: {
     companyName: 'ব্রাইট ক্যারিয়ার টেকনোলজি প্রা. লি.',
@@ -34,10 +34,10 @@ const BMEET_I18N = {
     navBTalkSub: 'চ্যাট ও কলিং',
     pausedTag: 'পজ করা আছে',
     newMeetingBtn: '+ নতুন মিটিং',
-    heroBadge: '⚡ ব্রাইট ক্যারিয়ার টেকনোলজি — স্মার্ট মিটিং প্ল্যাটফর্ম',
+    heroBadge: '⚡ ব্রাইট ক্যারিয়ার টেকনোলজি — BMeet ও BTalk স্মার্ট প্ল্যাটফর্ম',
     heroTitle: 'যেকোনো ভাষায় কথা বলুন।<br><span>HD লাইভ মিটিং করুন।</span>',
     heroDesc: 'ক্রিস্টাল-ক্লিয়ার 1080p ভিডিও মিটিং ও <strong>মেনি-টু-মেনি লাইভ ভয়েস কনভার্টার</strong> — আপনি বাংলায় বলবেন, রাম ইংরেজিতে, শ্যাম বাংলায়, যদু হিন্দিতে এবং মধু তেলুগুতে রিয়েল-টাইমে শুনবে!',
-    startInstant: '🎥 নতুন Bimi মিটিং শুরু করুন',
+    startInstant: '🎥 নতুন BMeet মিটিং শুরু করুন',
     joinBtn: 'জয়েন →',
     tryDemoBtn: '🎙 ৪-ভাষার লাইভ ডেমো দেখুন',
     f1Title: 'মেনি-টু-মেনি লাইভ ভয়েস',
@@ -46,14 +46,14 @@ const BMEET_I18N = {
     f2Desc: 'ওয়েটিং রুম অনুমতি, রুম লক, মিউট-অল, স্পটলাইট, ব্রেকআউট রুম এবং ১-ক্লিকে অ্যাটেনডেন্স CSV ডাউনলোড।',
     f3Title: 'স্ক্রিন শেয়ার, রেকর্ডিং ও নোটস',
     f3Desc: 'HD স্ক্রিন শেয়ার, সরাসরি WebM ভিডিও রেকর্ডিং, লাইভ পোল এবং বহুভাষিক AI মিটিং নোটস ডাউনলোড করুন।',
-    f4Title: 'মোবাইল-ফার্স্ট ও ইনস্টল ছাড়া',
-    f4Desc: 'কম্পিউটার, অ্যান্ড্রয়েড ও আইওএস ব্রাউজারে হোয়াটসঅ্যাপ লিংকেই সরাসরি ওপেন হয় এবং PWA অ্যাপ হিসেবে ইনস্টল করা যায়।',
+    f4Title: 'মোবাইল-ফার্স্ট ও অ্যাপ ইনস্টল',
+    f4Desc: 'কম্পিউটার, অ্যান্ড্রয়েড ও আইওএস ব্রাউজারে হোয়াটসঅ্যাপ লিংকেই সরাসরি ওপেন হয় এবং সরাসরি মোবাইল অ্যাপ হিসেবে ইনস্টল করা যায়।',
     grTitle: 'BMeet-এ জয়েন করতে প্রস্তুত?',
     yourName: 'আপনার নাম লিখুন',
     iSpeakLabel: '🎙 আমি যে ভাষায় বলব',
     iListenLabel: '🔊 আমি যে ভাষায় শুনব',
     joinNowBtn: 'এখনই BMeet-এ জয়েন করুন →',
-    cancelBack: '✕ হোমে ফিরে যান'
+    cancelBack: '← ফিরে যান'
   },
   hi: {
     companyName: 'ब्राइट करियर टेक्नोलॉजी प्रा. लि.',
@@ -61,10 +61,10 @@ const BMEET_I18N = {
     navBTalkSub: 'चैट और कॉलिंग',
     pausedTag: 'पॉज़ किया गया',
     newMeetingBtn: '+ नई मीटिंग',
-    heroBadge: '⚡ ब्राइट करियर टेक्नोलॉजी — स्मार्ट मीटिंग प्लेटफ़ॉर्म',
+    heroBadge: '⚡ ब्राइट करियर टेक्नोलॉजी — BMeet और BTalk स्मार्ट प्लेटफ़ॉर्म',
     heroTitle: 'किसी भी भाषा में बोलें।<br><span>HD में लाइव मीटिंग करें।</span>',
     heroDesc: 'क्रिस्टल-क्लियर 1080p वीडियो मीटिंग और <strong>मेनी-टू-मेनी लाइव वॉइस ट्रांसलेटर</strong> — आप बंगाली या हिंदी में बोलें, राम इंग्लिश में, श्याम बंगाली में, यदु हिंदी में और मधु तेलुगु में लाइव सुनेंगे!',
-    startInstant: '🎥 नई Bimi मीटिंग शुरू करें',
+    startInstant: '🎥 नई BMeet मीटिंग शुरू करें',
     joinBtn: 'जॉइन →',
     tryDemoBtn: '🎙 4-भाषा लाइव डेमो देखें',
     f1Title: 'मेनी-टू-मेनी लाइव वॉइस',
@@ -73,14 +73,14 @@ const BMEET_I18N = {
     f2Desc: 'वेटिंग रूम एडमिट, लॉक रूम, म्यूट-ऑल, स्पॉटलाइट, ब्रेकआउट रूम और 1-क्लिक अटेंडेंस CSV डाउनलोड।',
     f3Title: 'स्क्रीन शेयर, रिकॉर्डिंग और नोट्स',
     f3Desc: 'HD स्क्रीन शेयर, डायरेक्ट WebM वीडियो रिकॉर्डिंग, लाइव पोल और मल्टीलिंगुअल AI मीटिंग नोट्स डाउनलोड।',
-    f4Title: 'मोबाइल-फ़र्स्ट और ज़ीरो-इंस्टॉल',
+    f4Title: 'मोबाइल-फ़र्स्ट और ऐप इंस्टॉल',
     f4Desc: 'डेस्कटॉप, एंड्रॉइड और iOS ब्राउज़र में व्हाट्सएप लिंक से तुरंत खुलता है।',
     grTitle: 'BMeet में जुड़ने के लिए तैयार?',
     yourName: 'आपका नाम',
     iSpeakLabel: '🎙 मैं इस भाषा में बोलूँगा',
     iListenLabel: '🔊 मैं इस भाषा में सुनूँगा',
     joinNowBtn: 'अभी BMeet जॉइन करें →',
-    cancelBack: '✕ होम पर वापस जाएं'
+    cancelBack: '← वापस जाएं'
   }
 };
 
