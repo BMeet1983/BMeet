@@ -1276,6 +1276,24 @@
     </div>
     <div id="settingsVersionMeta" class="small-muted" style="margin-top:10px;">BMeet &amp; BTalk Version 2.1.0</div>
   </div>
+
+  <!-- Android App / Backend Server Connection Card -->
+  <div class="settings-card" id="androidServerCard">
+    <h4>📱 Android App &amp; Server Connection</h4>
+    <div id="androidRuntimeBadge" class="small-muted" style="margin-bottom:8px;font-weight:700;"></div>
+    <div class="bt-form-row" style="margin-bottom:8px;">
+      <label for="androidServerUrlInput">Backend Server URL (Live Render HTTPS or Local Wi-Fi / Emulator)</label>
+      <div class="copy-row">
+        <input type="text" id="androidServerUrlInput" placeholder="https://your-app.onrender.com or http://192.168.0.111:3001">
+        <button type="button" class="btn btn-blue btn-xs" onclick="BMeetAndroid.saveAndTestServerUrl()">Save &amp; Test</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+      <button type="button" class="btn btn-outline btn-xxs" onclick="BMeetAndroid.applyPresetUrl('http://10.0.2.2:3001')">Android Emulator (10.0.2.2)</button>
+      <button type="button" class="btn btn-outline btn-xxs" onclick="BMeetAndroid.applyPresetUrl('http://192.168.0.111:3001')">Local Wi-Fi (192.168.0.111)</button>
+    </div>
+    <div id="androidServerStatus" class="small-muted" style="margin:0;"></div>
+  </div>
 </main>
 
 <!-- ==================== VIEW 10: UNIFIED ADMIN CONTROL PANEL (/admin & /admin/login) ==================== -->
@@ -1352,6 +1370,7 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
+<script src="/js/android-app.js"></script>
 <script src="/js/i18n.js"></script>
 <script src="/js/webrtc.js"></script>
 <script src="/js/voice-ai.js"></script>

@@ -23,3 +23,13 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Android Studio / Gradle local build caches (source project android/ stays tracked)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+android/.idea/
+*.apk
+*.aab

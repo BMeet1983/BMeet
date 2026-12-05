@@ -1,0 +1,223 @@
+/* BMeet & BTalk — Native Android (Capacitor) Runtime Bridge
+   Bright Career Technology Private Limited (BCT)
+   Handles:
+   1. Transparent API & SSE Server URL routing when running inside Android APK
+   2. Native Android Hardware Back Button navigation
+   3. Status Bar theming & Splash Screen lifecycle
+   4. Live Server Connection settings & diagnostics inside Settings page */
+
+const BMeetAndroid = {
+  STORAGE_KEY: 'bmeet_android_server_url',
+  DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
+  DEFAULT_LAN_URL: 'http://192.168.0.111:3001',
+  _lastBackPressAt: 0,
+
+  isNative() {
+    return Boolean(
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === 'function' &&
+      window.Capacitor.isNativePlatform()
+    );
+  },
+
+  isLikelyEmulator() {
+    const ua = navigator.userAgent || '';
+    return /Android SDK built for|Emulator|sdk_gphone/i.test(ua);
+  },
+
+  getServerUrl() {
+    if (!this.isNative()) return '';
+    const saved = (localStorage.getItem(this.STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+    if (saved && /^https?:\/\//i.test(saved)) return saved;
+    return this.isLikelyEmulator() ? this.DEFAULT_EMULATOR_URL : this.DEFAULT_LAN_URL;
+  },
+
+  setServerUrl(url) {
+    const cleaned = String(url || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[^/\s]+/i.test(cleaned)) {
+      return { ok: false, error: 'Please enter a valid http:// or https:// server URL.' };
+    }
+    localStorage.setItem(this.STORAGE_KEY, cleaned);
+    return { ok: true, url: cleaned };
+  },
+
+  resolveUrl(rawUrl) {
+    if (!this.isNative()) return rawUrl;
+    if (typeof rawUrl !== 'string') return rawUrl;
+    if (rawUrl.startsWith('/api/') || rawUrl === '/health' || rawUrl.startsWith('/health?')) {
+      return `${this.getServerUrl()}${rawUrl}`;
+    }
+    return rawUrl;
+  },
+
+  installNetworkBridge() {
+    if (!this.isNative() || this._bridgeInstalled) return;
+    this._bridgeInstalled = true;
+
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (typeof input === 'string') {
+        return origFetch(this.resolveUrl(input), init);
+      }
+      if (input instanceof Request) {
+        try {
+          const u = new URL(input.url);
+          if (u.origin === window.location.origin && (u.pathname.startsWith('/api/') || u.pathname === '/health')) {
+            const target = `${this.getServerUrl()}${u.pathname}${u.search}`;
+            return origFetch(new Request(target, input), init);
+          }
+        } catch (_) {}
+      }
+      return origFetch(input, init);
+    };
+
+    const OrigEventSource = window.EventSource;
+    if (typeof OrigEventSource === 'function') {
+      const self = this;
+      window.EventSource = function PatchedEventSource(url, config) {
+        return new OrigEventSource(self.resolveUrl(String(url)), config);
+      };
+      window.EventSource.prototype = OrigEventSource.prototype;
+      window.EventSource.CONNECTING = OrigEventSource.CONNECTING;
+      window.EventSource.OPEN = OrigEventSource.OPEN;
+      window.EventSource.CLOSED = OrigEventSource.CLOSED;
+    }
+  },
+
+  async initNativeUi() {
+    if (!this.isNative()) return;
+    document.body.classList.add('bmeet-native-android');
+
+    // Hide browser PWA Install button inside the already-installed Android APK
+    document.getElementById('topInstallAppBtn')?.classList.add('hidden');
+
+    // Configure native Android Status Bar
+    try {
+      const StatusBar = window.Capacitor?.Plugins?.StatusBar;
+      if (StatusBar) {
+        await StatusBar.setBackgroundColor({ color: '#0A1F44' });
+        await StatusBar.setStyle({ style: 'DARK' });
+      }
+    } catch (_) {}
+
+    // Hide native Splash Screen smoothly once app is ready
+    try {
+      const SplashScreen = window.Capacitor?.Plugins?.SplashScreen;
+      if (SplashScreen) {
+        setTimeout(() => SplashScreen.hide().catch(() => {}), 350);
+      }
+    } catch (_) {}
+
+    // Wire native Android hardware / gesture Back button
+    try {
+      const CapApp = window.Capacitor?.Plugins?.App;
+      if (CapApp && typeof CapApp.addListener === 'function') {
+        CapApp.addListener('backButton', () => this.handleAndroidBack());
+      }
+    } catch (_) {}
+  },
+
+  handleAndroidBack() {
+    // 1. Close any visible modal first
+    const openModal = document.querySelector('.modal-backdrop:not(.hidden)');
+    if (openModal) {
+      openModal.classList.add('hidden');
+      return;
+    }
+
+    // 2. Live Meeting active -> leave cleanly
+    const meetView = document.getElementById('meetingView');
+    if (meetView && !meetView.classList.contains('hidden')) {
+      if (typeof leaveMeeting === 'function') leaveMeeting();
+      return;
+    }
+
+    // 3. Pre-join Green Room -> close back
+    const grView = document.getElementById('greenRoomView');
+    if (grView && !grView.classList.contains('hidden')) {
+      if (typeof closeGreenRoom === 'function') closeGreenRoom();
+      return;
+    }
+
+    // 4. Inside mobile BTalk conversation -> return to chat list
+    const ws = document.getElementById('btWorkspace');
+    if (ws && ws.classList.contains('mobile-chat-open') && typeof BTalkApp !== 'undefined') {
+      BTalkApp.closeMobileChat();
+      return;
+    }
+
+    // 5. Any secondary view -> use app back stack
+    if (typeof BimiShell !== 'undefined' && BimiShell.currentRoute !== 'bmit-home') {
+      BimiShell.goBack();
+      return;
+    }
+
+    // 6. On Home screen: double-tap Back to exit Android app
+    const now = Date.now();
+    if (now - this._lastBackPressAt < 2000) {
+      try { window.Capacitor?.Plugins?.App?.exitApp(); } catch (_) {}
+    } else {
+      this._lastBackPressAt = now;
+      if (typeof showToast === 'function') showToast('Press Back again to exit BMeet & BTalk');
+    }
+  },
+
+  syncSettingsUi() {
+    const inp = document.getElementById('androidServerUrlInput');
+    const card = document.getElementById('androidServerCard');
+    const badge = document.getElementById('androidRuntimeBadge');
+    if (inp) {
+      inp.value = this.isNative()
+        ? this.getServerUrl()
+        : (localStorage.getItem(this.STORAGE_KEY) || window.location.origin);
+    }
+    if (badge) {
+      badge.textContent = this.isNative()
+        ? '📱 Running as Native Android App (Capacitor)'
+        : '🌐 Running in Web / PWA Browser';
+    }
+    if (card) {
+      card.classList.remove('hidden');
+    }
+  },
+
+  applyPresetUrl(url) {
+    const inp = document.getElementById('androidServerUrlInput');
+    if (inp) inp.value = url;
+    this.saveAndTestServerUrl();
+  },
+
+  async saveAndTestServerUrl() {
+    const inp = document.getElementById('androidServerUrlInput');
+    const statusEl = document.getElementById('androidServerStatus');
+    const val = inp ? inp.value.trim() : '';
+    const saved = this.setServerUrl(val);
+    if (!saved.ok) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:#F87171;">❌ ${saved.error}</span>`;
+      return;
+    }
+    if (statusEl) statusEl.textContent = `Testing connection to ${saved.url}...`;
+    try {
+      const r = await fetch(`${saved.url}/health`, { cache: 'no-store' });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        if (statusEl) statusEl.innerHTML = `<span style="color:#4ADE80;">✅ Connected to BMeet &amp; BTalk Server (${saved.url})</span>`;
+        if (typeof showToast === 'function') showToast('✅ Server URL saved & verified!');
+      } else {
+        if (statusEl) statusEl.innerHTML = `<span style="color:#FBBF24;">⚠️ Server responded with status ${r.status}</span>`;
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.innerHTML = `<span style="color:#F87171;">❌ Cannot reach ${saved.url}. Make sure your BMeet server is running (or enter your live Render HTTPS URL).</span>`;
+      }
+    }
+  }
+};
+
+// Install fetch/EventSource routing immediately BEFORE app.js / btalk.js / shell.js initialize
+BMeetAndroid.installNetworkBridge();
+
+window.addEventListener('DOMContentLoaded', () => {
+  BMeetAndroid.initNativeUi();
+  BMeetAndroid.syncSettingsUi();
+});

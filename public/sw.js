@@ -14,6 +14,7 @@ const SHELL_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
   '/bimi-btalk-logo.jpg',
+  '/js/android-app.js',
   '/js/i18n.js',
   '/js/webrtc.js',
   '/js/voice-ai.js',
