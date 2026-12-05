@@ -1481,9 +1481,12 @@ const BTalkApp = {
       method: 'POST',
       body: { type: 'contact', expiresHours: 168, maxUses: 5 }
     });
-    const link = ok && data.invite
-      ? `${window.location.origin}/invite/${encodeURIComponent(data.invite.token)}`
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
       : window.location.origin;
+    const link = ok && data.invite
+      ? `${origin}/invite/${encodeURIComponent(data.invite.token)}`
+      : origin;
     const msg = `Hi ${name}! Join me on BMeet & BTalk for HD video meetings, business chat & live voice translation: ${link}`;
     if (typeof copyTextFallback === 'function') copyTextFallback(msg);
     showToast(`📋 Invite copied for ${name}!`);
@@ -1507,9 +1510,12 @@ const BTalkApp = {
       method: 'POST',
       body: { type: 'contact', expiresHours: 168, maxUses: 5 }
     });
-    const link = ok && data.invite
-      ? `${window.location.origin}/invite/${encodeURIComponent(data.invite.token)}`
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
       : window.location.origin;
+    const link = ok && data.invite
+      ? `${origin}/invite/${encodeURIComponent(data.invite.token)}`
+      : origin;
     const msg = `Hi ${name}! Join me on BMeet & BTalk for business chat, BMeet video calls & live language translation: ${link}`;
     const digits = String(phone || '').replace(/[^0-9]/g, '');
     if (navigator.share) {
@@ -1716,7 +1722,10 @@ const BTalkApp = {
       body: { type, expiresHours, maxUses: 20 }
     });
     if (!ok) return showToast(data.error || 'Could not create invite');
-    const url = `${window.location.origin}/invite/${encodeURIComponent(data.invite.token)}`;
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const url = `${origin}/invite/${encodeURIComponent(data.invite.token)}`;
     document.getElementById('btGeneratedInviteUrl').value = url;
     document.getElementById('btInviteQrCaption').textContent = `${this.user.displayName} • ${this.user.btalkId} (${type.toUpperCase()})`;
     document.getElementById('btInviteResultBox')?.classList.remove('hidden');
@@ -1860,7 +1869,7 @@ const BTalkApp = {
         </div>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-teal btn-xs" onclick="openGreenRoom('${escapeHtml(m.roomCode)}')">Join</button>
-          <button class="btn btn-outline btn-xs" onclick="copyTextFallback(window.location.origin + '/room/${escapeHtml(m.roomCode)}');showToast('🔗 Link copied!')">Copy Link</button>
+          <button class="btn btn-outline btn-xs" onclick="copyTextFallback((typeof BMeetAndroid!=='undefined'?BMeetAndroid.getPublicOrigin():window.location.origin) + '/room/${escapeHtml(m.roomCode)}');showToast('🔗 Link copied!')">Copy Link</button>
         </div>
       </div>
     `).join('');
@@ -2038,7 +2047,11 @@ const BTalkApp = {
   },
 
   exportMyData() {
-    window.open(`/api/btalk/me/export?token=${encodeURIComponent(this.token)}`, '_blank');
+    const rel = `/api/btalk/me/export?token=${encodeURIComponent(this.token)}`;
+    const target = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.resolveUrl === 'function')
+      ? BMeetAndroid.resolveUrl(rel)
+      : rel;
+    window.open(target, '_blank');
   },
 
   async deleteMyAccount() {

@@ -50,6 +50,20 @@ const BMeetAndroid = {
     return rawUrl;
   },
 
+  /**
+   * Returns the real shareable origin for meeting & invite links.
+   * Never returns 'https://localhost' when running inside the native Android APK.
+   */
+  getPublicOrigin() {
+    if (typeof AppState !== 'undefined' && AppState.publicUrl && AppState.publicUrl.startsWith('https://')) {
+      return AppState.publicUrl.replace(/\/+$/, '');
+    }
+    if (this.isNative()) {
+      return this.getServerUrl();
+    }
+    return window.location.origin;
+  },
+
   installNetworkBridge() {
     if (!this.isNative() || this._bridgeInstalled) return;
     this._bridgeInstalled = true;
@@ -115,6 +129,27 @@ const BMeetAndroid = {
         CapApp.addListener('backButton', () => this.handleAndroidBack());
       }
     } catch (_) {}
+
+    // Non-blocking startup connectivity check so user knows immediately if backend server URL needs updating
+    this.checkStartupConnectivity();
+  },
+
+  async checkStartupConnectivity() {
+    if (!this.isNative()) return;
+    const base = this.getServerUrl();
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+      const r = await fetch(`${base}/health`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!r.ok && typeof showToast === 'function') {
+        showToast(`⚠️ Server responded (${r.status}). Check Settings → Server Connection.`);
+      }
+    } catch (_) {
+      if (typeof showToast === 'function') {
+        showToast(`⚠️ Cannot reach ${base}. Open Settings → Server Connection to set your Wi-Fi or HTTPS URL.`);
+      }
+    }
   },
 
   handleAndroidBack() {

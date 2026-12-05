@@ -2,7 +2,6 @@
   "appId": "com.brightcareertech.bmeet",
   "appName": "BMeet & BTalk",
   "webDir": "public",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https",
     "cleartext": true

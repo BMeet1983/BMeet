@@ -230,6 +230,13 @@ function togglePasswordVisibility(inputId, btnEl) {
 }
 
 function registerPWA() {
+  // Inside native Android Capacitor APK, bundled assets are served locally; skip browser Service Worker
+  if (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative()) {
+    pwaSwRegistered = false;
+    pwaSwError = '';
+    updatePwaInstallButtons();
+    return;
+  }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((reg) => {
@@ -357,7 +364,10 @@ function legacyCopy(text) {
 }
 
 function getShareableRoomUrl() {
-  return `${window.location.origin}/room/${encodeURIComponent(AppState.roomCode)}`;
+  const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+    ? BMeetAndroid.getPublicOrigin()
+    : window.location.origin;
+  return `${origin}/room/${encodeURIComponent(AppState.roomCode)}`;
 }
 
 function copyMeetingLinkQuick() {
@@ -1598,7 +1608,11 @@ function denyPendingGuest() {
 }
 
 function downloadAttendanceCsv() {
-  window.open(`/api/room/attendance?room=${encodeURIComponent(AppState.roomCode)}`, '_blank');
+  const rel = `/api/room/attendance?room=${encodeURIComponent(AppState.roomCode)}`;
+  const target = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.resolveUrl === 'function')
+    ? BMeetAndroid.resolveUrl(rel)
+    : rel;
+  window.open(target, '_blank');
 }
 
 function renderParticipantsList() {
