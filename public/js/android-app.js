@@ -10,7 +10,8 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '1.4',
+  APP_VERSION: '1.5',
+  PUBLIC_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-BTalk-v1.5.apk',
   _lastBackPressAt: 0,
 
   isNative() {
@@ -131,8 +132,37 @@ const BMeetAndroid = {
       }
     } catch (_) {}
 
+    // Aggressively clear any legacy Service Worker or Cache Storage from earlier APK builds
+    this.clearLegacyNativeCache();
+
     // Non-blocking startup connectivity check so user knows immediately if backend server URL needs updating
     this.checkStartupConnectivity();
+  },
+
+  async clearLegacyNativeCache() {
+    if (!this.isNative()) return;
+    let hadLegacySw = false;
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) {
+          hadLegacySw = true;
+          await reg.unregister().catch(() => {});
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+      }
+    } catch (_) {}
+    const verKey = 'bmeet_native_loaded_ver';
+    const prev = localStorage.getItem(verKey);
+    if (prev !== this.APP_VERSION) {
+      localStorage.setItem(verKey, this.APP_VERSION);
+      if (hadLegacySw) {
+        window.location.reload();
+      }
+    }
   },
 
   async checkStartupConnectivity() {
@@ -225,7 +255,7 @@ const BMeetAndroid = {
 
   downloadLatestApk() {
     const base = this.isNative() ? this.getServerUrl() : window.location.origin;
-    const url = `${base}/download/bmeet-latest.apk`;
+    const url = /^https:\/\//i.test(base) ? `${base}/download/bmeet-latest.apk` : this.PUBLIC_APK_URL;
     if (typeof showToast === 'function') showToast('⬇️ Downloading latest BMeet & BTalk APK...');
     window.open(url, '_blank');
   },

@@ -475,7 +475,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/download/bmeet-latest.apk' && (req.method === 'GET' || req.method === 'HEAD')) {
     const apkCandidates = [
       path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
-      path.join(__dirname, 'releases', 'BMeet-BTalk-v1.4.apk'),
+      path.join(__dirname, 'releases', 'BMeet-BTalk-v1.5.apk'),
       path.join(__dirname, 'tmp', 'handover', 'BMeet-BTalk-debug.apk')
     ];
     const apkFile = apkCandidates.find((p) => fs.existsSync(p));
@@ -485,7 +485,7 @@ const server = http.createServer(async (req, res) => {
     const stat = fs.statSync(apkFile);
     res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'application/vnd.android.package-archive',
-      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.4.apk"',
+      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.5.apk"',
       'Content-Length': stat.size,
       'Cache-Control': 'no-cache, no-store, must-revalidate'
     }));

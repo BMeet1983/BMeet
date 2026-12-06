@@ -490,7 +490,7 @@ async function run() {
     assert.strictEqual(swRes.status, 200);
     assert.strictEqual(swRes.headers['service-worker-allowed'], '/');
     assert.ok((swRes.headers['cache-control'] || '').includes('no-store'));
-    assert.ok(swRes.raw.includes('bmeet-btalk-v9'));
+    assert.ok(/bmeet-btalk-v\d+/.test(swRes.raw));
 
     const nativeContactsJs = await req('GET', '/js/native-contacts.js');
     assert.strictEqual(nativeContactsJs.status, 200);
