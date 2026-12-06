@@ -10,7 +10,7 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '1.1',
+  APP_VERSION: '1.3',
   _lastBackPressAt: 0,
 
   isNative() {
@@ -209,8 +209,8 @@ const BMeetAndroid = {
     }
     if (badge) {
       badge.textContent = this.isNative()
-        ? '📱 Running as Native Android App (Capacitor)'
-        : '🌐 Running in Web / PWA Browser';
+        ? `📱 Native Android App v${this.APP_VERSION} (Capacitor)`
+        : `🌐 Web / PWA Browser (v${this.APP_VERSION})`;
     }
     if (card) {
       card.classList.remove('hidden');

@@ -303,7 +303,7 @@ const BMeetContacts = {
           };
         }
         const res = await Contacts.getContacts({
-          projection: { name: true, phones: true, emails: true, image: true }
+          projection: { name: true, phones: true, emails: true, image: false }
         });
         const rawEntries = [];
         for (const c of res?.contacts || []) {

@@ -7,7 +7,12 @@ const BimiShell = {
   navCtx: 'main', // 'main' | 'bmit' | 'bitk'
   currentRoute: 'bmit-home',
   historyStack: [],
-  syncedPhoneContacts: [], // { name, phone, registered, user }
+  syncedPhoneContacts: (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('bmeet_saved_phone_contacts_v1') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch (_) { return []; }
+  })(), // { name, phone, registered, user, saved }
   selectedContact: null,
   notifications: [],
   adminTab: 'overview',
@@ -418,6 +423,13 @@ const BimiShell = {
     BTalkApp.openSyncContactsModal();
   },
 
+  persistPhoneContacts() {
+    try {
+      // Persist locally on device only (never silently uploaded to server)
+      localStorage.setItem('bmeet_saved_phone_contacts_v1', JSON.stringify(this.syncedPhoneContacts.slice(0, 1500)));
+    } catch (_) {}
+  },
+
   mergeLocalUnmatchedContacts(entries) {
     const byKey = new Map(this.syncedPhoneContacts.map((p) => [p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`, p]));
     for (const c of entries || []) {
@@ -431,11 +443,30 @@ const BimiShell = {
           e164: c.e164 || '',
           matchKey: c.matchKey || '',
           registered: false,
+          saved: false,
           user: null
         });
       }
     }
     this.syncedPhoneContacts = Array.from(byKey.values());
+    this.persistPhoneContacts();
+    this.filterFullContactsLocal();
+  },
+
+  toggleSavePhoneContact(idx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = (this._renderedContactsIndex || [])[idx];
+    if (!item) return;
+    const key = item.user ? `u:${item.user.id}` : `p:${item.matchKey || item.phone}`;
+    const existing = this.syncedPhoneContacts.find((p) => (p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`) === key);
+    if (existing) {
+      existing.saved = !existing.saved;
+      showToast(existing.saved ? `✅ Added "${existing.name}" to your Saved Contacts!` : `Removed "${existing.name}" from Saved.`);
+    } else {
+      this.syncedPhoneContacts.push({ ...item, saved: true });
+      showToast(`✅ Added "${item.name}" to your Saved Contacts!`);
+    }
+    this.persistPhoneContacts();
     this.filterFullContactsLocal();
   },
 
@@ -490,11 +521,13 @@ const BimiShell = {
       });
     }
     this.syncedPhoneContacts = Array.from(byKey.values());
+    this.persistPhoneContacts();
     this.filterFullContactsLocal();
   },
 
   clearSyncedPhoneContacts() {
     this.syncedPhoneContacts = [];
+    try { localStorage.removeItem('bmeet_saved_phone_contacts_v1'); } catch (_) {}
     if (typeof BTalkApp !== 'undefined') {
       BTalkApp.importedContacts = [];
       BTalkApp.selectedContactIds.clear();
@@ -661,10 +694,13 @@ const BimiShell = {
                 </div>
               </div>
             </div>
-            ${item.registered
-              ? `<span class="wa-status-chip registered">Message</span>`
-              : `<button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BTalkApp.inviteExternalPhone('${escapeHtml(item.e164 || item.phone)}','${escapeHtml(item.name)}')">📤 Invite</button>`
-            }
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              ${item.registered
+                ? `<span class="wa-status-chip registered">Message</span>`
+                : `<button class="btn ${item.saved ? 'btn-teal' : 'btn-outline'} btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">${item.saved ? '✓ Added' : '+ Add'}</button>
+                   <button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BimiShell.openContactProfile(${idx})">📤 Send</button>`
+              }
+            </div>
           </div>
         `;
       }).join('');

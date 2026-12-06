@@ -484,7 +484,7 @@ const server = http.createServer(async (req, res) => {
     const stat = fs.statSync(apkFile);
     res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'application/vnd.android.package-archive',
-      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.1.apk"',
+      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.3.apk"',
       'Content-Length': stat.size,
       'Cache-Control': 'no-cache, no-store, must-revalidate'
     }));
