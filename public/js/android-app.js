@@ -9,7 +9,8 @@
 const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
-  DEFAULT_LAN_URL: 'http://192.168.0.111:3001',
+  DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
+  APP_VERSION: '1.1',
   _lastBackPressAt: 0,
 
   isNative() {
@@ -220,6 +221,13 @@ const BMeetAndroid = {
     const inp = document.getElementById('androidServerUrlInput');
     if (inp) inp.value = url;
     this.saveAndTestServerUrl();
+  },
+
+  downloadLatestApk() {
+    const base = this.isNative() ? this.getServerUrl() : window.location.origin;
+    const url = `${base}/download/bmeet-latest.apk`;
+    if (typeof showToast === 'function') showToast('⬇️ Downloading latest BMeet & BTalk APK...');
+    window.open(url, '_blank');
   },
 
   async saveAndTestServerUrl() {

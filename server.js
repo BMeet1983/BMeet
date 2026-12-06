@@ -471,6 +471,27 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, getIceServers());
   }
 
+  // 1c. Direct Latest Android APK Download (for 1-tap phone update from Settings or browser)
+  if (pathname === '/download/bmeet-latest.apk' && req.method === 'GET') {
+    const apkCandidates = [
+      path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+      path.join(__dirname, 'tmp', 'handover', 'BMeet-BTalk-debug.apk')
+    ];
+    const apkFile = apkCandidates.find((p) => fs.existsSync(p));
+    if (!apkFile) {
+      return sendJson(res, 404, { error: 'Android APK not built on this server yet.' });
+    }
+    const stat = fs.statSync(apkFile);
+    res.writeHead(200, getSecurityHeaders({
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.1.apk"',
+      'Content-Length': stat.size,
+      'Cache-Control': 'no-cache, no-store, must-revalidate'
+    }));
+    fs.createReadStream(apkFile).pipe(res);
+    return;
+  }
+
   // 2. Real-Time Room SSE Stream (WebRTC signaling + room events)
   if (pathname === '/api/room/stream' && req.method === 'GET') {
     const roomCode = sanitizeRoomCode(parsed.searchParams.get('room'));

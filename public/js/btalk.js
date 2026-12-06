@@ -81,13 +81,24 @@ const BTalkApp = {
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(options.body);
     }
-    const res = await fetch(path, { ...options, headers });
-    let data = {};
-    try { data = await res.json(); } catch (_) {}
-    if (res.status === 401 && this.token && !path.includes('/auth/')) {
-      this.clearSession();
+    try {
+      const res = await fetch(path, { ...options, headers });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (res.status === 401 && this.token && !path.includes('/auth/')) {
+        this.clearSession();
+      }
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      const srv = (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative())
+        ? BMeetAndroid.getServerUrl()
+        : window.location.origin;
+      return {
+        ok: false,
+        status: 0,
+        data: { error: `Cannot connect to server (${srv}). Open Settings → Server Connection and tap Save & Test.` }
+      };
     }
-    return { ok: res.ok, status: res.status, data };
   },
 
   clearSession() {
@@ -200,6 +211,7 @@ const BTalkApp = {
     } else {
       el.textContent = msg;
       el.classList.remove('hidden');
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
     }
   },
 
@@ -264,8 +276,13 @@ const BTalkApp = {
       method: 'POST',
       body: payload
     });
-    if (!ok) return this.showAuthError(data.error || 'Registration failed.');
-    showToast(`✅ Welcome to BMeet & BTalk! Your BTalk ID is ${data.user.btalkId}`);
+    if (!ok) {
+      const msg = data.error || 'Registration failed. Please check all fields.';
+      this.showAuthError(msg);
+      showToast('❌ ' + msg);
+      return;
+    }
+    showToast(`✅ Account created! Your BMeet & BTalk ID is ${data.user.btalkId}`);
     await this.onAuthSuccess(data.token, data.user);
   },
 
