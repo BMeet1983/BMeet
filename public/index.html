@@ -812,7 +812,7 @@
           <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
         </div>
         <div class="bt-side-actions">
-          <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BTalkApp.openSyncContactsModal()" title="Select or Import Mobile Contacts like WhatsApp">📱 Contacts</button>
+          <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="Open Mobile Phone Contacts like WhatsApp">📱 Contacts</button>
           <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openAddContactModal()">+ Find User</button>
           <button class="btn btn-outline btn-xs" onclick="BTalkApp.openNewGroupModal()" title="Create Group">+ Group</button>
         </div>
@@ -874,6 +874,7 @@
           <div class="bt-composer">
             <input type="file" id="btFileInput" class="hidden" accept="image/*,.pdf,.txt,.doc,.docx,.csv,.md" onchange="BTalkApp.handleFileSelected(event)">
             <button class="bt-icon-btn" onclick="document.getElementById('btFileInput').click()" title="Attach Image or Document (max 1 MB)">📎</button>
+            <button class="bt-icon-btn" id="btShareContactBtn" onclick="BTalkApp.openShareContactInChatModal()" title="Send Contact Name, Number &amp; ID in Chat">👤</button>
             <button class="bt-icon-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Note">🎙️</button>
             <button class="bt-icon-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" title="Voice-to-Text Dictation">📝</button>
             <input type="text" id="btMsgInput" placeholder="Write a message..." oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
@@ -971,6 +972,20 @@
     <h3>↪ Forward Message</h3>
     <p class="small-muted" id="btForwardPreview"></p>
     <div id="btForwardTargetList" style="max-height:260px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<!-- Send Contact Card in Chat Modal (WhatsApp-Style Contact Picker) -->
+<div id="shareContactChatModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('shareContactChatModal')">
+  <div class="modal-box">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('shareContactChatModal')">✕</button>
+    <h3>👤 Send Contact in Chat</h3>
+    <p class="small-muted">Tap any contact below to send their Name, Mobile Number &amp; ID directly into this chat so the other person can copy or join.</p>
+    <div class="contact-search-field" style="margin-bottom:8px;">
+      <span class="contact-search-ico" aria-hidden="true">🔍</span>
+      <input type="search" id="btShareContactSearch" placeholder="Search contact by name or number..." autocomplete="off" oninput="BTalkApp.renderShareContactChatList()">
+    </div>
+    <div id="btShareContactChatList" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 </div>
 

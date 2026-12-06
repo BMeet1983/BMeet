@@ -1258,9 +1258,9 @@ body.assist-text-mode #manualVoiceInput {
     gap: 5px;
   }
   .bt-icon-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 0.88rem;
+    width: 32px;
+    height: 32px;
+    font-size: 0.85rem;
   }
   .bt-composer .btn {
     padding: 8px 10px;

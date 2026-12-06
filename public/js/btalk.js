@@ -742,6 +742,7 @@ const BTalkApp = {
           <button class="bt-msg-act-btn" onclick="BTalkApp.setReplyTo('${m.id}')">Reply</button>
           ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.speakMessageAloud('${m.id}')">🔊 Listen</button>` : ''}
           ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.translateMessage('${m.id}')">🌐 Translate</button>` : ''}
+          ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.copyMessageText('${m.id}')">📋 Copy</button>` : ''}
           <button class="bt-msg-act-btn" onclick="BTalkApp.openForwardModal('${m.id}')">Forward</button>
           ${mine && m.kind === 'text' ? `<button class="bt-msg-act-btn" onclick="BTalkApp.startEditMessage('${m.id}')">Edit</button>` : ''}
           ${mine ? `<button class="bt-msg-act-btn" onclick="BTalkApp.deleteMessage('${m.id}')">Delete</button>` : ''}
@@ -1694,6 +1695,102 @@ const BTalkApp = {
     await this.loadConversations();
     this.openConversation(data.conversation.id);
     showToast(`👥 Group "${title}" created!`);
+  },
+
+  async openShareContactInChatModal() {
+    if (!this.activeConvId) return showToast('Open a chat conversation first.');
+    const caps = typeof BMeetContacts !== 'undefined' ? BMeetContacts.detectCapabilities() : { hasNativeFullAccess: false };
+    if (caps.hasNativeFullAccess && this.importedContacts.length === 0) {
+      const res = await BMeetContacts.loadNativeAndroidContacts();
+      if (res.ok && res.contacts.length) {
+        this.addImportedContacts(res.contacts, false);
+        if (typeof BimiShell !== 'undefined') BimiShell.mergeLocalUnmatchedContacts(res.contacts);
+      }
+    }
+    const inp = document.getElementById('btShareContactSearch');
+    if (inp) inp.value = '';
+    this.renderShareContactChatList();
+    document.getElementById('shareContactChatModal')?.classList.remove('hidden');
+  },
+
+  renderShareContactChatList() {
+    const listEl = document.getElementById('btShareContactChatList');
+    if (!listEl) return;
+    const q = (document.getElementById('btShareContactSearch')?.value || '').trim();
+    const byKey = new Map();
+    for (const c of this.contacts.accepted || []) {
+      const phone = c.user.phone ? `${c.user.countryCode || ''} ${c.user.phone}` : '';
+      byKey.set(`u:${c.user.id}`, { name: c.user.displayName, phone, displayPhone: phone, btalkId: c.user.btalkId });
+    }
+    for (const p of this.importedContacts || []) {
+      const k = `p:${p.matchKey || p.phone}`;
+      if (!byKey.has(k)) byKey.set(k, { name: p.name, phone: p.e164 || p.phone, displayPhone: p.displayPhone || p.phone, digits: p.digits, e164: p.e164, matchKey: p.matchKey, btalkId: '' });
+    }
+    const combined = Array.from(byKey.values());
+    const filtered = typeof BMeetContacts !== 'undefined' ? BMeetContacts.filterContacts(combined, q) : combined;
+    this._shareChatContactsIndex = filtered;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="small-muted center-text" style="padding:14px;">No contacts loaded yet. Tap <strong>Contacts</strong> tab to load your mobile contacts, or send your own ID below.<br><button type="button" class="btn btn-teal btn-xs" style="margin-top:8px;" onclick="BTalkApp.sendMyOwnContactInChat()">🆔 Send My Own ID &amp; Phone</button></div>`;
+      return;
+    }
+
+    listEl.innerHTML = `
+      <div class="bt-contact-card" style="border-color:var(--bimi-blue);">
+        <div>
+          <div style="font-weight:700;font-size:0.84rem;">🆔 Share My Own ID (${escapeHtml(this.user?.btalkId || '')})</div>
+          <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(this.user?.displayName || '')}</div>
+        </div>
+        <button type="button" class="btn btn-teal btn-xxs" onclick="BTalkApp.sendMyOwnContactInChat()">Send →</button>
+      </div>
+      ${filtered.slice(0, 60).map((c, idx) => `
+        <div class="bt-contact-card">
+          <div>
+            <div style="font-weight:700;font-size:0.84rem;">${escapeHtml(c.name)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(c.displayPhone || c.phone || c.btalkId || '')}${c.btalkId ? ' • ' + escapeHtml(c.btalkId) : ''}</div>
+          </div>
+          <button type="button" class="btn btn-blue btn-xxs" onclick="BTalkApp.sendContactCardInChat(${idx})">Send →</button>
+        </div>
+      `).join('')}
+    `;
+  },
+
+  async sendMyOwnContactInChat() {
+    if (!this.activeConvId || !this.user) return;
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const phone = this.user.phone ? `${this.user.countryCode || ''} ${this.user.phone}` : '';
+    const text = `👤 Contact Shared\nName: ${this.user.displayName}\nID: ${this.user.btalkId}${phone ? `\nPhone: ${phone}` : ''}\nJoin Link: ${origin}`;
+    await this.api('/api/btalk/messages/send', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, kind: 'text', text, lang: this.user.speakLang || 'en' }
+    });
+    this.closeModal('shareContactChatModal');
+    showToast('👤 Your Name & ID sent in chat!');
+  },
+
+  async sendContactCardInChat(idx) {
+    const c = (this._shareChatContactsIndex || [])[idx];
+    if (!c || !this.activeConvId) return;
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const phone = c.displayPhone || c.phone || '';
+    const text = `👤 Contact Shared\nName: ${c.name}${phone ? `\nPhone: ${phone}` : ''}${c.btalkId ? `\nID: ${c.btalkId}` : ''}\nJoin Link: ${origin}`;
+    await this.api('/api/btalk/messages/send', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, kind: 'text', text, lang: this.user?.speakLang || 'en' }
+    });
+    this.closeModal('shareContactChatModal');
+    showToast(`👤 Sent ${c.name} in chat!`);
+  },
+
+  copyMessageText(msgId) {
+    const m = this.messages.find((x) => x.id === msgId);
+    if (!m || !m.text) return;
+    if (typeof copyTextFallback === 'function') copyTextFallback(m.text);
+    showToast('📋 Message / Contact copied!');
   },
 
   openForwardModal(msgId) {

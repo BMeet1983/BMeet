@@ -532,10 +532,13 @@ const BimiShell = {
 
     // Update honest capability status banner on Contacts page
     const statusText = document.getElementById('waContactsStatusText');
-    if (statusText && typeof BMeetContacts !== 'undefined') {
-      const caps = BMeetContacts.detectCapabilities();
+    const caps = typeof BMeetContacts !== 'undefined'
+      ? BMeetContacts.detectCapabilities()
+      : { hasNativeFullAccess: false, hasWebContactPicker: false, isSecure: false };
+
+    if (statusText) {
       if (caps.hasNativeFullAccess) {
-        statusText.innerHTML = '✅ <strong>Android Mobile Contacts Ready:</strong> Tap <strong>Load Phone Contacts</strong> to load &amp; search all contacts from your phone here (requires <code>READ_CONTACTS</code> permission).';
+        statusText.innerHTML = '✅ <strong>Android Mobile Contacts Ready:</strong> Tap any contact name below to send your ID, Phone, WhatsApp Invite, or BMeet Join Link!';
       } else if (caps.hasWebContactPicker) {
         statusText.innerHTML = '✅ <strong>Android Contact Picker Ready:</strong> Tap <strong>Load Phone Contacts</strong> to pick contacts from your phone, search locally, and message or invite them.';
       } else if (!caps.isSecure) {
@@ -543,6 +546,20 @@ const BimiShell = {
       } else {
         statusText.innerHTML = '📱 Tap <strong>Load Phone Contacts</strong> on Android APK/HTTPS, or use <strong>.vcf / Select &amp; Match</strong> on this browser.';
       }
+    }
+
+    // On Native Android APK: automatically open Android's READ_CONTACTS permission & load phone contacts on first visit to Contacts tab!
+    if (caps.hasNativeFullAccess && this.syncedPhoneContacts.length === 0 && !this._autoContactsPrompted && !skipNetworkFetch) {
+      this._autoContactsPrompted = true;
+      try {
+        const res = await BMeetContacts.loadNativeAndroidContacts();
+        if (res.ok && res.contacts.length) {
+          BTalkApp.addImportedContacts(res.contacts, false);
+          this.mergeLocalUnmatchedContacts(res.contacts);
+          showToast(`📱 Loaded ${res.contacts.length} contacts from your phone! Tap any contact to message, copy, or invite.`);
+          return;
+        }
+      } catch (_) {}
     }
 
     this.filterFullContactsLocal();
@@ -667,28 +684,159 @@ const BimiShell = {
     const c = this.selectedContact;
     if (!card || !c) return;
     const u = c.user;
+    const me = BTalkApp.user;
+    const displayPhone = c.displayPhone || c.phone || (u?.phone ? `${u.countryCode || ''} ${u.phone}` : '');
+    const contactIdLabel = u ? u.btalkId : displayPhone;
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const defaultMsg = [
+      `Hi ${c.name},`,
+      `Join me on BMeet & BTalk!`,
+      me ? `My Name: ${me.displayName}` : '',
+      me ? `My ID: ${me.btalkId}` : '',
+      displayPhone ? `Contact Phone: ${displayPhone}` : '',
+      `Join Link: ${origin}`
+    ].filter(Boolean).join('\n');
+
     card.innerHTML = `
-      <div class="big-avatar" style="margin:0 auto 12px;background:#0A1F44;">${escapeHtml(getInitials(c.name))}</div>
+      <div class="big-avatar" style="margin:0 auto 10px;background:#0A1F44;">${escapeHtml(getInitials(c.name))}</div>
       <h3 style="margin:0 0 4px;">${escapeHtml(c.name)} ${u?.verified ? '✓' : ''}</h3>
-      <div class="small-muted">${u ? `${escapeHtml(u.btalkId)} • @${escapeHtml(u.username)} • ${u.online ? '🟢 Online' : 'Offline'}` : escapeHtml(c.phone || '')}</div>
-      <div style="margin:8px 0;">
-        <span class="wa-status-chip ${c.registered ? 'registered' : 'invite'}">${c.registered ? '✓ Registered on BMeet & BTalk' : 'Not yet on BMeet & BTalk'}</span>
+      <div class="small-muted" style="margin-bottom:6px;">
+        ${displayPhone ? `📞 <strong>${escapeHtml(displayPhone)}</strong>` : ''}
+        ${u ? `${displayPhone ? ' • ' : ''}ID: <strong>${escapeHtml(u.btalkId)}</strong> • ${u.online ? '🟢 Online' : 'Offline'}` : ''}
       </div>
+      <div style="margin:6px 0 10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+        <span class="wa-status-chip ${c.registered ? 'registered' : 'invite'}">${c.registered ? '✓ Registered on BMeet & BTalk' : '📱 Mobile Phone Contact'}</span>
+        <button type="button" class="btn btn-outline btn-xxs" onclick="BimiShell.copySelectedContactCard()">📋 Copy Name &amp; Number</button>
+        ${me ? `<button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.copyMyId()">🆔 Copy My ID (${escapeHtml(me.btalkId)})</button>` : ''}
+      </div>
+
       ${u ? `
         <div class="contact-profile-actions">
           <button class="btn btn-blue btn-sm" onclick="BimiShell.directContactAction('${u.id}','chat')">💬 BTalk Chat</button>
           <button class="btn btn-teal btn-sm" onclick="BimiShell.directContactAction('${u.id}','voice')">📞 Voice Call</button>
           <button class="btn btn-primary btn-sm" onclick="BimiShell.directContactAction('${u.id}','video')">📹 BMeet Video</button>
-          <button class="btn btn-outline btn-sm" onclick="BimiShell.directContactAction('${u.id}','text-voice')">✍️ Text-Voice Call</button>
+          <button class="btn btn-outline btn-sm" onclick="BimiShell.directContactAction('${u.id}','text-voice')">✍️ Text-Voice</button>
         </div>
-        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
+      ` : ''}
+
+      <!-- WhatsApp-Style Send Name, ID, Phone & Join Link Box -->
+      <div class="bt-legal-box" style="text-align:left;margin-top:14px;">
+        <div style="font-weight:800;font-size:0.84rem;color:var(--text);margin-bottom:6px;">📤 Send Name, ID &amp; Join Link (WhatsApp-Style)</div>
+        <textarea id="contactShareMsgBox" rows="5" style="width:100%;background:var(--bimi-card);color:var(--text);border:1px solid var(--bimi-line);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:0.82rem;resize:vertical;">${escapeHtml(defaultMsg)}</textarea>
+        <div class="contact-profile-actions" style="margin-top:8px;">
+          <button type="button" class="btn btn-teal btn-sm" onclick="BimiShell.sendSelectedViaWhatsApp()">📲 Send WhatsApp</button>
+          <button type="button" class="btn btn-blue btn-sm" onclick="BimiShell.sendSelectedViaSmsOrShare()">💬 SMS / Share</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="BimiShell.copySelectedShareMsg()">📋 Copy Message</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="BimiShell.createAndSendBMeetToSelected()">🎥 Send BMeet Link</button>
+        </div>
+        <button type="button" class="btn btn-orange-soft btn-xs full-w" style="margin-top:8px;" onclick="BimiShell.forwardSelectedContactToBTalkChat()">👤 Send This Contact to a BTalk Chat</button>
+      </div>
+
+      ${u ? `
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
           <button class="btn btn-outline btn-xs" onclick="BTalkApp.blockUser('${u.id}')">🚫 Block</button>
           <button class="btn btn-danger btn-xs" onclick="BimiShell.reportContactUser('${u.id}')">🛡️ Report</button>
         </div>
-      ` : `
-        <button class="btn btn-teal full-w" style="margin-top:12px;" onclick="BTalkApp.inviteExternalPhone('${escapeHtml(c.phone)}','${escapeHtml(c.name)}')">📤 Send BMeet & BTalk Invite</button>
-      `}
+      ` : ''}
     `;
+  },
+
+  copySelectedContactCard() {
+    const c = this.selectedContact;
+    if (!c) return;
+    const phone = c.displayPhone || c.phone || '';
+    const idPart = c.user?.btalkId ? ` | ID: ${c.user.btalkId}` : '';
+    const txt = `Name: ${c.name}${phone ? ` | Phone: ${phone}` : ''}${idPart}`;
+    if (typeof copyTextFallback === 'function') copyTextFallback(txt);
+    showToast(`📋 Copied: ${c.name}`);
+  },
+
+  copySelectedShareMsg() {
+    const box = document.getElementById('contactShareMsgBox');
+    const txt = box ? box.value.trim() : '';
+    if (!txt) return;
+    if (typeof copyTextFallback === 'function') copyTextFallback(txt);
+    showToast('📋 Message, ID & Join Link copied!');
+  },
+
+  sendSelectedViaWhatsApp() {
+    const c = this.selectedContact;
+    const box = document.getElementById('contactShareMsgBox');
+    const txt = box ? box.value.trim() : '';
+    if (!c || !txt) return;
+    const digits = String(c.e164 || c.phone || '').replace(/[^0-9]/g, '');
+    const waUrl = digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(txt)}`
+      : `https://wa.me/?text=${encodeURIComponent(txt)}`;
+    window.open(waUrl, '_blank');
+  },
+
+  async sendSelectedViaSmsOrShare() {
+    const c = this.selectedContact;
+    const box = document.getElementById('contactShareMsgBox');
+    const txt = box ? box.value.trim() : '';
+    if (!c || !txt) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `BMeet & BTalk — ${c.name}`, text: txt });
+        return;
+      } catch (_) {}
+    }
+    const digits = String(c.e164 || c.phone || '').replace(/[^0-9+]/g, '');
+    window.open(`sms:${digits}?body=${encodeURIComponent(txt)}`, '_blank');
+  },
+
+  createAndSendBMeetToSelected() {
+    const c = this.selectedContact;
+    if (!c) return;
+    const roomCode = typeof generateRoomCode === 'function' ? generateRoomCode() : ('BCT-' + Math.floor(1000 + Math.random() * 9000));
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const joinUrl = `${origin}/room/${encodeURIComponent(roomCode)}`;
+    const me = BTalkApp.user;
+    const msg = [
+      `Hi ${c.name},`,
+      `Please join my live BMeet Video Meeting!`,
+      me ? `Host: ${me.displayName} (ID: ${me.btalkId})` : '',
+      `Room Code: ${roomCode}`,
+      `Join Link: ${joinUrl}`
+    ].filter(Boolean).join('\n');
+
+    const box = document.getElementById('contactShareMsgBox');
+    if (box) box.value = msg;
+    if (typeof copyTextFallback === 'function') copyTextFallback(msg);
+    showToast(`🎥 BMeet Link created & copied! Tap Send WhatsApp or Join Room (${roomCode}).`);
+  },
+
+  forwardSelectedContactToBTalkChat() {
+    const c = this.selectedContact;
+    if (!c) return;
+    const phone = c.displayPhone || c.phone || '';
+    const idPart = c.user?.btalkId ? `\nID: ${c.user.btalkId}` : '';
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : window.location.origin;
+    const text = `👤 Contact Shared\nName: ${c.name}${phone ? `\nPhone: ${phone}` : ''}${idPart}\nJoin BMeet & BTalk: ${origin}`;
+    BTalkApp.forwardMsg = { kind: 'text', text, lang: 'en', senderName: BTalkApp.user?.displayName || 'Contact' };
+    const prev = document.getElementById('btForwardPreview');
+    if (prev) prev.textContent = `Send "${c.name}" (${phone || c.user?.btalkId || ''}) to a BTalk chat:`;
+    const list = document.getElementById('btForwardTargetList');
+    if (list) {
+      if (!BTalkApp.conversations.length) {
+        list.innerHTML = '<div class="small-muted">No BTalk chats yet. Start a chat first or use Send WhatsApp / Copy Message!</div>';
+      } else {
+        list.innerHTML = BTalkApp.conversations.map((conv) => `
+          <div class="bt-contact-card">
+            <strong>${escapeHtml(conv.title)}</strong>
+            <button class="btn btn-blue btn-xxs" onclick="BTalkApp.confirmForward('${conv.id}')">Send →</button>
+          </div>
+        `).join('');
+      }
+    }
+    document.getElementById('forwardModal')?.classList.remove('hidden');
   },
 
   async directContactAction(targetUserId, action) {
