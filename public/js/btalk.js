@@ -163,6 +163,7 @@ const BTalkApp = {
       av.textContent = '👤';
       nm.textContent = 'Sign In';
     }
+    document.getElementById('homeCustomerLoginBtn')?.classList.toggle('hidden', Boolean(this.user));
   },
 
   renderAuthOrWorkspace() {
@@ -1229,6 +1230,9 @@ const BTalkApp = {
 
     // Load locally (do NOT auto-upload; user searches & selects explicitly!)
     this.addImportedContacts(res.contacts, false);
+    if (typeof BimiShell !== 'undefined' && typeof BimiShell.mergeLocalUnmatchedContacts === 'function') {
+      BimiShell.mergeLocalUnmatchedContacts(res.contacts);
+    }
     showToast(`📒 Loaded ${res.contacts.length} Android phone contacts locally. Search & select contacts to check.`);
   },
 

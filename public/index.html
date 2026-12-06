@@ -107,6 +107,7 @@
           </div>
         </div>
         <div class="quick-demo-row">
+          <button class="btn btn-teal" id="homeCustomerLoginBtn" onclick="switchBimiModule('btalk')">👤 Customer / Host Login</button>
           <button class="btn btn-teal-soft" onclick="startFourLanguageDemo()" data-i18n="tryDemoBtn">🎙 Try 4-Language Live Demo</button>
           <button class="btn btn-outline" onclick="BTalkApp.openScheduleModal()">📅 Schedule B2M</button>
           <button class="btn btn-blue" onclick="switchBimiModule('btalk')">💬 Open BTalk Chat</button>
@@ -674,8 +675,9 @@
     </div>
 
     <div class="bt-auth-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;">
         <button type="button" class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
+        <strong style="font-size:0.95rem;">👤 Customer &amp; Host Login</strong>
       </div>
       <div class="bt-auth-tabs">
         <button class="bt-auth-tab active" id="authTabLogin" onclick="BTalkApp.switchAuthTab('login')">Sign In</button>
@@ -1150,7 +1152,7 @@
       </div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Contacts</button>
+      <button class="btn btn-teal btn-xs" id="waLoadPhoneContactsBtn" onclick="BimiShell.triggerPhoneContactSync()">📱 Load Phone Contacts</button>
       <button class="btn btn-outline btn-xs" onclick="BTalkApp.openAddContactModal()">+ Find</button>
     </div>
   </div>
@@ -1170,8 +1172,8 @@
     <div id="waContactsPermissionStrip" class="bt-legal-box" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
       <span id="waContactsStatusText">📱 Tap <strong>Contacts</strong> to pick phone contacts on Android Chrome/Edge (HTTPS) and check who is on <strong>BMeet &amp; BTalk</strong>.</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Contacts</button>
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openSyncContactsModal()">Manage / Import</button>
+        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Load Phone Contacts</button>
+        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openSyncContactsModal()">🔍 Select &amp; Match</button>
         <button class="btn btn-outline btn-xs hidden" id="waClearSyncedBtn" onclick="BimiShell.clearSyncedPhoneContacts()">🗑️ Clear Imported</button>
       </div>
     </div>

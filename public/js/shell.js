@@ -365,7 +365,7 @@ const BimiShell = {
   // ==================== FULL-SCREEN WHATSAPP-STYLE CONTACTS PAGE (A-Z + SYNC + PROFILE) ====================
   async triggerPhoneContactSync() {
     if (!BTalkApp.user) {
-      showToast('Please sign in to your BMeet & BTalk account first to select contacts.');
+      showToast('Please sign in with your Customer / Host account first to load contacts.');
       this.openModule('bitk');
       return;
     }
@@ -374,11 +374,33 @@ const BimiShell = {
       ? BMeetContacts.detectCapabilities()
       : { hasWebContactPicker: false, hasNativeFullAccess: false };
 
-    // 1. Direct User-Click Web Contact Picker API (NO confirm() before select() so Android gesture stays active!)
+    // 1. Native Android APK (Capacitor @capacitor-community/contacts with READ_CONTACTS runtime permission)
+    if (caps.hasNativeFullAccess) {
+      const explain = confirm(
+        'Android Phone Contacts Permission:\n\nAllow BMeet & BTalk to load your mobile phone contacts locally so you can search them right here and choose which contacts to message or invite? Nothing is uploaded until you explicitly select & check.'
+      );
+      if (!explain) return;
+
+      const res = await BMeetContacts.loadNativeAndroidContacts();
+      if (!res.ok) {
+        showToast(res.message);
+        BTalkApp.openSyncContactsModal();
+        return;
+      }
+
+      // Stage all native Android contacts locally in BOTH the full Contacts page & Select/Match modal!
+      BTalkApp.addImportedContacts(res.contacts, false);
+      this.mergeLocalUnmatchedContacts(res.contacts);
+      showToast(`📱 Loaded ${res.contacts.length} mobile contacts! Search above or tap "Select & Match" to check BMeet & BTalk users.`);
+      return;
+    }
+
+    // 2. Direct User-Click Web Contact Picker API (Android Chrome/Edge HTTPS — NO confirm() before select())
     if (caps.hasWebContactPicker) {
       const res = await BMeetContacts.pickWithWebApi();
       if (res.ok && res.contacts.length) {
         BTalkApp.addImportedContacts(res.contacts, true);
+        this.mergeLocalUnmatchedContacts(res.contacts);
         BTalkApp.openSyncContactsModal();
         showToast(`✅ Selected ${res.contacts.length} contact(s). Review or tap Check Selected.`);
         return;
@@ -392,8 +414,29 @@ const BimiShell = {
       return;
     }
 
-    // 2. Native Android App (Capacitor READ_CONTACTS) or fallback modal (Desktop / iOS / HTTP)
+    // 3. Fallback modal (Desktop / iOS / local HTTP)
     BTalkApp.openSyncContactsModal();
+  },
+
+  mergeLocalUnmatchedContacts(entries) {
+    const byKey = new Map(this.syncedPhoneContacts.map((p) => [p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`, p]));
+    for (const c of entries || []) {
+      const key = `p:${c.matchKey || c.phone}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          name: c.name,
+          phone: c.e164 || c.phone,
+          displayPhone: c.displayPhone || c.phone,
+          digits: c.digits || '',
+          e164: c.e164 || '',
+          matchKey: c.matchKey || '',
+          registered: false,
+          user: null
+        });
+      }
+    }
+    this.syncedPhoneContacts = Array.from(byKey.values());
+    this.filterFullContactsLocal();
   },
 
   handleFullContactsVcf(e) {
@@ -476,8 +519,8 @@ const BimiShell = {
 
     if (!BTalkApp.user) {
       box.innerHTML = `<div class="center-text" style="padding:26px;">
-        <p class="small-muted">Sign in once with your unified <strong>BMeet &amp; BTalk</strong> account to view &amp; select your contacts.</p>
-        <button class="btn btn-blue btn-sm" onclick="BimiShell.openModule('bitk')">Sign In to BMeet &amp; BTalk</button>
+        <p class="small-muted">Sign in once with your <strong>Customer / Host</strong> account to load &amp; search your mobile phone contacts.</p>
+        <button class="btn btn-teal btn-sm" onclick="BimiShell.openModule('bitk')">👤 Customer / Host Sign In</button>
       </div>`;
       return;
     }
@@ -491,14 +534,14 @@ const BimiShell = {
     const statusText = document.getElementById('waContactsStatusText');
     if (statusText && typeof BMeetContacts !== 'undefined') {
       const caps = BMeetContacts.detectCapabilities();
-      if (caps.hasWebContactPicker) {
-        statusText.innerHTML = '✅ <strong>Android Contact Picker ready:</strong> Tap <strong>Contacts</strong> to pick people from your phone, search locally, and message or invite them.';
-      } else if (caps.hasNativeFullAccess) {
-        statusText.innerHTML = '✅ <strong>Android App Contacts ready:</strong> Tap <strong>Manage / Import</strong> to load &amp; search your Android contacts with permission.';
+      if (caps.hasNativeFullAccess) {
+        statusText.innerHTML = '✅ <strong>Android Mobile Contacts Ready:</strong> Tap <strong>Load Phone Contacts</strong> to load &amp; search all contacts from your phone here (requires <code>READ_CONTACTS</code> permission).';
+      } else if (caps.hasWebContactPicker) {
+        statusText.innerHTML = '✅ <strong>Android Contact Picker Ready:</strong> Tap <strong>Load Phone Contacts</strong> to pick contacts from your phone, search locally, and message or invite them.';
       } else if (!caps.isSecure) {
-        statusText.innerHTML = 'ℹ️ <strong>Local HTTP detected:</strong> Open the live <strong>HTTPS</strong> URL on Android Chrome/Edge for direct Contact Picker, or use <strong>.vcf</strong> / <strong>Manage</strong>.';
+        statusText.innerHTML = 'ℹ️ <strong>Local HTTP detected:</strong> Use the installed Android APK or live <strong>HTTPS</strong> URL for direct phone contacts, or tap <strong>.vcf / Select &amp; Match</strong>.';
       } else {
-        statusText.innerHTML = '📱 Pick phone contacts on Android Chrome/Edge (HTTPS), or use <strong>.vcf</strong> / <strong>Manage</strong> on this browser.';
+        statusText.innerHTML = '📱 Tap <strong>Load Phone Contacts</strong> on Android APK/HTTPS, or use <strong>.vcf / Select &amp; Match</strong> on this browser.';
       }
     }
 
