@@ -472,9 +472,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 1c. Direct Latest Android APK Download (for 1-tap phone update from Settings or browser)
-  if (pathname === '/download/bmeet-latest.apk' && req.method === 'GET') {
+  if (pathname === '/download/bmeet-latest.apk' && (req.method === 'GET' || req.method === 'HEAD')) {
     const apkCandidates = [
       path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+      path.join(__dirname, 'releases', 'BMeet-BTalk-v1.4.apk'),
       path.join(__dirname, 'tmp', 'handover', 'BMeet-BTalk-debug.apk')
     ];
     const apkFile = apkCandidates.find((p) => fs.existsSync(p));
@@ -488,6 +489,10 @@ const server = http.createServer(async (req, res) => {
       'Content-Length': stat.size,
       'Cache-Control': 'no-cache, no-store, must-revalidate'
     }));
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(apkFile).pipe(res);
     return;
   }
