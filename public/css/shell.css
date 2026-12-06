@@ -940,3 +940,476 @@
     padding: 9px 6px;
   }
 }
+
+/* ==================== NATIVE ANDROID APP THEME (GOOGLE MEET FOR BMeet + WHATSAPP/TELEGRAM FOR BTalk) ==================== */
+.mobile-top-switcher,
+.mobile-bmeet-app,
+.wa-fab-btn {
+  display: none;
+}
+
+.wa-chat-search-pill {
+  margin: 0 0 8px !important;
+}
+
+.wa-send-btn {
+  border-radius: 50% !important;
+  width: 38px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  flex-shrink: 0;
+  font-size: 1rem !important;
+}
+
+@media (max-width: 768px) {
+  /* Native Android App Surface (Clean flat Material-3 canvas instead of web glow) */
+  body {
+    background-image: none !important;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Sticky App Header with Prominent BMeet | BTalk Top Mode Switcher */
+  .bimi-unified-topbar {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 8px 10px 8px !important;
+    background: #0A1F44 !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+    backdrop-filter: none !important;
+  }
+  [data-theme="light"] .bimi-unified-topbar {
+    background: #FFFFFF !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.1) !important;
+  }
+  [data-theme="dark"] .bimi-unified-topbar .brand-name {
+    color: #FFFFFF;
+  }
+
+  .mobile-top-switcher {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  [data-theme="light"] .mobile-top-switcher {
+    background: #F1F5F9;
+    border-color: rgba(15, 23, 42, 0.1);
+  }
+  .mts-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: none;
+    border-radius: 11px;
+    padding: 8px 6px;
+    background: transparent;
+    color: #94A3B8;
+    font-family: inherit;
+    cursor: pointer;
+    min-width: 0;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  }
+  .mts-tab:active {
+    transform: scale(0.98);
+  }
+  .mts-ico {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  .mts-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .mts-sub {
+    font-size: 0.66rem;
+    font-weight: 600;
+    opacity: 0.8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #mtsBMeetBtn.active {
+    background: linear-gradient(135deg, #0D9488, #14B8A6);
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(20, 184, 166, 0.32);
+  }
+  #mtsBTalkBtn.active {
+    background: linear-gradient(135deg, #1D4ED8, #2563EB);
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.34);
+  }
+  [data-theme="light"] .mts-tab:not(.active) {
+    color: #475569;
+  }
+
+  /* ==================== GOOGLE MEET / ZOOM NATIVE ANDROID BMeet HOME ==================== */
+  .home-view {
+    padding: 12px 12px 24px !important;
+  }
+  /* Hide Desktop SaaS Marketing Website Hero & Feature Grid on Android / Mobile */
+  .home-view .hero-grid,
+  .home-view .features-strip {
+    display: none !important;
+  }
+  .mobile-bmeet-app {
+    display: flex !important;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .mbm-primary-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mbm-new-meet-btn {
+    width: 100%;
+    height: 50px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0D9488, #14B8A6);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(20, 184, 166, 0.32);
+  }
+  .mbm-new-meet-btn:active {
+    transform: scale(0.985);
+  }
+  .mbm-join-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bimi-card);
+    border: 1px solid var(--bimi-line);
+    border-radius: 999px;
+    padding: 5px 6px 5px 14px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .mbm-join-ico {
+    font-size: 0.95rem;
+    opacity: 0.78;
+    flex-shrink: 0;
+  }
+  .mbm-join-pill input {
+    flex: 1 1 0;
+    min-width: 0;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 7px 4px !important;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .mbm-join-go {
+    border: none;
+    border-radius: 999px;
+    padding: 9px 18px;
+    background: var(--bimi-blue);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* 4-Squircle Native Android Launcher Row (Zoom / Meet Style) */
+  .mbm-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 6px 2px;
+  }
+  .mbm-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    padding: 4px 2px;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .mbm-tile:active .mbm-squircle {
+    transform: scale(0.94);
+  }
+  .mbm-squircle {
+    width: 54px;
+    height: 54px;
+    border-radius: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    color: #FFFFFF;
+    transition: transform 0.14s ease;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  }
+  .sq-teal { background: linear-gradient(135deg, #0F766E, #14B8A6); }
+  .sq-blue { background: linear-gradient(135deg, #1D4ED8, #3B82F6); }
+  .sq-orange { background: linear-gradient(135deg, #EA580C, #F59E0B); }
+  .sq-green { background: linear-gradient(135deg, #059669, #10B981); }
+  .mbm-tile-lbl {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* Material-3 App Cards */
+  .mbm-app-card {
+    background: var(--bimi-card);
+    border: 1px solid var(--bimi-line);
+    border-radius: 18px;
+    padding: 14px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .mbm-voice-card {
+    cursor: pointer;
+    background: linear-gradient(135deg, rgba(15, 118, 110, 0.22), rgba(37, 99, 235, 0.14));
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+  .mbm-card-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .mbm-card-ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: rgba(37, 99, 235, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+  }
+  .mbm-card-ico.voice-ico {
+    background: rgba(20, 184, 166, 0.22);
+  }
+  .mbm-card-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mbm-card-copy strong {
+    font-size: 0.92rem;
+    color: var(--text);
+  }
+  .mbm-card-copy span {
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.38;
+  }
+  .mbm-live-chip {
+    background: rgba(20, 184, 166, 0.22);
+    color: #2DD4BF !important;
+    font-size: 0.66rem !important;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  [data-theme="light"] .mbm-live-chip {
+    color: #0F766E !important;
+  }
+  .mbm-chevron {
+    font-size: 1.5rem;
+    color: var(--muted);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .mbm-mini-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mbm-mini-chip {
+    border: 1px solid var(--bimi-line);
+    background: var(--bimi-card);
+    color: var(--text);
+    border-radius: 14px;
+    padding: 11px 10px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+  }
+  #homeScheduledSection {
+    margin: 0 14px 16px !important;
+    border-radius: 18px !important;
+  }
+
+  /* ==================== WHATSAPP / TELEGRAM NATIVE ANDROID BTalk UI ==================== */
+  .bt-view {
+    padding: 0 !important;
+  }
+  .bt-auth-shell {
+    padding: 12px !important;
+    margin: 0 auto !important;
+  }
+  /* Hide desktop marketing sidebar on mobile Login so it looks 100% like native app Sign In */
+  .bt-auth-brand {
+    display: none !important;
+  }
+  .bt-auth-card {
+    border-radius: 18px !important;
+    padding: 18px 16px !important;
+  }
+
+  /* Full-bleed edge-to-edge WhatsApp/Telegram container */
+  .bt-app-shell {
+    height: calc(100dvh - 168px - env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 390px;
+    border-radius: 0 !important;
+    border: none !important;
+    position: relative;
+  }
+  .bt-sidebar {
+    position: relative;
+    border-right: none !important;
+    background: var(--bg) !important;
+  }
+  .bt-side-head {
+    padding: 10px 12px 8px !important;
+    background: var(--bimi-card);
+    border-bottom: 1px solid var(--bimi-line);
+  }
+  .bt-desktop-back {
+    display: none !important;
+  }
+  .bt-side-actions {
+    display: none !important; /* Replaced by clean WhatsApp Search + Filter Chips + FAB! */
+  }
+  .wa-chat-search-pill input {
+    border-radius: 999px !important;
+    padding: 8px 14px 8px 34px !important;
+    font-size: 0.86rem !important;
+  }
+  .bt-side-tabs {
+    background: transparent !important;
+    padding: 0 !important;
+    gap: 6px !important;
+  }
+  .bt-side-tab {
+    border-radius: 999px !important;
+    border: 1px solid var(--bimi-line) !important;
+    background: var(--bimi-card-2) !important;
+    padding: 6px 10px !important;
+    font-size: 0.78rem !important;
+  }
+  .bt-side-tab.active {
+    background: rgba(37, 99, 235, 0.2) !important;
+    color: #60A5FA !important;
+    border-color: rgba(37, 99, 235, 0.5) !important;
+  }
+  [data-theme="light"] .bt-side-tab.active {
+    background: #DBEAFE !important;
+    color: #1D4ED8 !important;
+  }
+  .bt-side-list {
+    padding: 4px 0 74px !important;
+  }
+  .bt-conv-item {
+    border-radius: 0 !important;
+    margin-bottom: 0 !important;
+    padding: 12px 14px !important;
+    border: none !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+  }
+  .bt-conv-item .bt-avatar {
+    width: 46px !important;
+    height: 46px !important;
+    font-size: 0.92rem !important;
+  }
+  .bt-conv-name {
+    font-size: 0.94rem !important;
+  }
+  .bt-conv-preview {
+    font-size: 0.8rem !important;
+  }
+
+  /* WhatsApp Floating Action Button (FAB) */
+  .wa-fab-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    width: 54px;
+    height: 54px;
+    border-radius: 17px;
+    border: none;
+    background: linear-gradient(135deg, #0D9488, #10B981);
+    color: #FFFFFF;
+    font-size: 1.4rem;
+    box-shadow: 0 10px 24px rgba(16, 185, 129, 0.42);
+    cursor: pointer;
+    z-index: 20;
+  }
+  .wa-fab-btn:active {
+    transform: scale(0.94);
+  }
+
+  /* WhatsApp / Telegram Active Chat Bubbles & Floating Pill Composer */
+  .bt-messages {
+    padding: 12px 10px !important;
+    background: radial-gradient(circle at 20% 20%, rgba(20, 184, 166, 0.05), transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(37, 99, 235, 0.06), transparent 50%),
+                var(--bg);
+  }
+  .bt-msg-bubble {
+    border-radius: 16px 16px 16px 4px !important;
+    padding: 9px 12px !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
+  .bt-msg-row.mine .bt-msg-bubble {
+    border-radius: 16px 16px 4px 16px !important;
+    background: linear-gradient(135deg, #0F766E, #1D4ED8) !important;
+  }
+  .bt-composer-wrap {
+    padding: 8px 8px !important;
+    background: var(--bimi-card);
+  }
+  .bt-composer input[type="text"] {
+    border-radius: 999px !important;
+    padding: 9px 14px !important;
+  }
+  .bt-icon-btn {
+    border-radius: 50% !important;
+  }
+}

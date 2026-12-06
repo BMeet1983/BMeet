@@ -175,6 +175,7 @@ const BTalkApp = {
       nm.textContent = 'Sign In';
     }
     document.getElementById('homeCustomerLoginBtn')?.classList.toggle('hidden', Boolean(this.user));
+    document.getElementById('mobileHomeLoginCard')?.classList.toggle('hidden', Boolean(this.user));
   },
 
   renderAuthOrWorkspace() {
@@ -467,16 +468,34 @@ const BTalkApp = {
     if (typeof BimiShell !== 'undefined') BimiShell.renderMobileBottomNav();
   },
 
+  filterConversationsLocal() {
+    this.renderConversationsList();
+  },
+
   renderConversationsList() {
     const el = document.getElementById('btSideChats');
     if (!el) return;
-    if (!this.conversations.length) {
-      el.innerHTML = `<div class="empty-state" style="padding:18px;font-size:0.82rem;color:var(--muted);text-align:center;">
-        No conversations yet.<br>Click <strong>+ Add Contact</strong> or share your <strong>BTalk ID</strong> to start chatting.
+    const totalUnread = this.conversations.reduce((s, c) => s + (c.unreadCount || 0), 0);
+    const mtsBadge = document.getElementById('mtsBTalkUnread');
+    if (mtsBadge) {
+      mtsBadge.textContent = String(totalUnread);
+      mtsBadge.classList.toggle('hidden', totalUnread === 0);
+    }
+    const q = (document.getElementById('btChatListSearch')?.value || '').trim().toLowerCase();
+    const list = q
+      ? this.conversations.filter((c) =>
+          String(c.title || '').toLowerCase().includes(q) ||
+          String(c.lastMessage?.text || '').toLowerCase().includes(q)
+        )
+      : this.conversations;
+
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:22px 14px;font-size:0.84rem;color:var(--muted);text-align:center;">
+        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'No chats yet.<br>Tap the <strong>💬</strong> button below or <strong>Contacts</strong> to start chatting!'}
       </div>`;
       return;
     }
-    el.innerHTML = this.conversations.map((c) => {
+    el.innerHTML = list.map((c) => {
       const isActive = c.id === this.activeConvId;
       const isOnline = c.type === 'direct' && c.otherUser?.online;
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';

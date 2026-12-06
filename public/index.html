@@ -86,10 +86,92 @@
       </button>
     </div>
   </div>
+
+  <!-- Native Android Top Mode Switcher: BMeet (Google Meet) | BTalk (WhatsApp/Telegram) -->
+  <div class="mobile-top-switcher" id="mobileTopSwitcher" role="tablist" aria-label="BMeet and BTalk Switcher">
+    <button type="button" class="mts-tab active" id="mtsBMeetBtn" onclick="BimiShell.openModule('bmit')">
+      <img src="/icon.svg" alt="" class="mts-ico">
+      <span class="mts-title">BMeet</span>
+      <span class="mts-sub">Meetings</span>
+    </button>
+    <button type="button" class="mts-tab" id="mtsBTalkBtn" onclick="BimiShell.openModule('bitk')">
+      <img src="/bimi-btalk-logo.jpg" alt="" class="mts-ico">
+      <span class="mts-title">BTalk</span>
+      <span class="mts-sub">Chats &amp; Calls</span>
+      <span class="nav-unread-pill hidden" id="mtsBTalkUnread">0</span>
+    </button>
+  </div>
 </header>
 
 <!-- ==================== VIEW 1: LANDING / HOME ==================== -->
 <main id="homeView" class="home-view">
+  <!-- NATIVE ANDROID BMeet APP HOME (Google Meet / Zoom Style — Shown on Mobile & Android APK) -->
+  <section class="mobile-bmeet-app" id="mobileBMeetApp">
+    <div class="mbm-primary-pills">
+      <button type="button" class="mbm-new-meet-btn" onclick="openGreenRoom(generateRoomCode())">
+        <span>🎥</span>
+        <span>New Meeting</span>
+      </button>
+      <div class="mbm-join-pill">
+        <span class="mbm-join-ico" aria-hidden="true">⌨️</span>
+        <input type="text" id="mobileRoomCodeInput" placeholder="Enter meeting code..." value="BCT-2026" onkeydown="if(event.key==='Enter') BimiShell.joinFromMobileCode()">
+        <button type="button" class="mbm-join-go" onclick="BimiShell.joinFromMobileCode()">Join</button>
+      </div>
+    </div>
+
+    <!-- Zoom / Google Meet 4-Squircle Native Quick Launcher -->
+    <div class="mbm-quick-grid">
+      <button type="button" class="mbm-tile" onclick="openGreenRoom(generateRoomCode())">
+        <span class="mbm-squircle sq-teal">🎥</span>
+        <span class="mbm-tile-lbl">New BMeet</span>
+      </button>
+      <button type="button" class="mbm-tile" onclick="BTalkApp.openScheduleModal()">
+        <span class="mbm-squircle sq-blue">📅</span>
+        <span class="mbm-tile-lbl">Schedule</span>
+      </button>
+      <button type="button" class="mbm-tile" onclick="startFourLanguageDemo()">
+        <span class="mbm-squircle sq-orange">🎙️</span>
+        <span class="mbm-tile-lbl">Voice AI</span>
+      </button>
+      <button type="button" class="mbm-tile" onclick="BimiShell.openModule('bitk')">
+        <span class="mbm-squircle sq-green">💬</span>
+        <span class="mbm-tile-lbl">BTalk Chat</span>
+      </button>
+    </div>
+
+    <!-- Single Unified Sign-In Card (Hidden automatically when logged in) -->
+    <div class="mbm-app-card mbm-login-prompt" id="mobileHomeLoginCard">
+      <div class="mbm-card-row">
+        <div class="mbm-card-ico">👤</div>
+        <div class="mbm-card-copy">
+          <strong>Sign In once for BMeet &amp; BTalk</strong>
+          <span>Use 1 unified account for HD meetings, WhatsApp-style chat &amp; phone contacts</span>
+        </div>
+      </div>
+      <button type="button" class="btn btn-teal btn-sm full-w" style="margin-top:10px;border-radius:999px;" onclick="BimiShell.openModule('bitk')">Sign In / Create Account →</button>
+    </div>
+
+    <!-- Compact Material-3 Voice AI Banner Card -->
+    <div class="mbm-app-card mbm-voice-card" onclick="startFourLanguageDemo()">
+      <div class="mbm-card-row">
+        <div class="mbm-card-ico voice-ico">🌐</div>
+        <div class="mbm-card-copy">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong>Live Voice Translator</strong>
+            <span class="mbm-live-chip">6 Languages</span>
+          </div>
+          <span>Speak বাংলা, hear English, हिन्दी, తెలుగు, தமிழ் or मराठी live in 0.9s</span>
+        </div>
+        <span class="mbm-chevron">›</span>
+      </div>
+    </div>
+
+    <!-- Compact Quick Access Card (Contacts & Assistive Modes) -->
+    <div class="mbm-mini-strip">
+      <button type="button" class="mbm-mini-chip" onclick="BimiShell.navigate('contacts')">📱 Phone Contacts</button>
+      <button type="button" class="mbm-mini-chip" onclick="BimiShell.navigate('settings')">♿ Assist &amp; Language</button>
+    </div>
+  </section>
   <section class="hero-grid">
     <div class="hero-left">
       <div class="hero-eyebrow" data-i18n="heroBadge">⚡ Bright Career Technology — Flagship Meeting Platform</div>
@@ -113,15 +195,6 @@
           <button class="btn btn-blue" onclick="switchBimiModule('btalk')">💬 Open BTalk Chat</button>
           <button class="btn btn-ghost hidden" id="installPwaBtn">📲 Install App</button>
         </div>
-      </div>
-
-      <!-- Upcoming Scheduled BMeets (Loaded dynamically when signed in) -->
-      <div id="homeScheduledSection" class="bt-sched-card hidden">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong>📅 Upcoming Scheduled BMeet Sessions</strong>
-          <button class="btn btn-outline btn-xs" onclick="BTalkApp.openScheduleModal()">+ Schedule</button>
-        </div>
-        <div id="homeScheduledList" class="bt-sched-list"></div>
       </div>
 
       <div class="trust-pills">
@@ -180,6 +253,15 @@
       </div>
     </div>
   </section>
+
+  <!-- Upcoming Scheduled BMeets (Visible on BOTH Mobile App Home & Desktop Home when signed in) -->
+  <div id="homeScheduledSection" class="bt-sched-card hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <strong>📅 Upcoming Scheduled BMeet Sessions</strong>
+      <button class="btn btn-outline btn-xs" onclick="BTalkApp.openScheduleModal()">+ Schedule</button>
+    </div>
+    <div id="homeScheduledList" class="bt-sched-list"></div>
+  </div>
 
   <section class="features-strip">
     <div class="feat-box">
@@ -806,18 +888,25 @@
       <div class="bt-side-head">
         <div class="bt-side-title-row">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-            <button class="app-back-btn" style="padding:5px 9px;font-size:0.76rem;" onclick="BimiShell.goBack()" title="Go Back">←</button>
-            <h2 style="margin:0;">BTalk Chat <span class="bt-id-pill" id="btMyIdBadge" onclick="BTalkApp.copyMyId()" title="Click to copy your BTalk ID">BIMI-1001</span></h2>
+            <button class="app-back-btn bt-desktop-back" style="padding:5px 9px;font-size:0.76rem;" onclick="BimiShell.goBack()" title="Go Back">←</button>
+            <h2 style="margin:0;">BTalk <span class="bt-id-pill" id="btMyIdBadge" onclick="BTalkApp.copyMyId()" title="Click to copy your BTalk ID">BIMI-1001</span></h2>
           </div>
-          <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openNewGroupModal()" title="New Group">+ Group</button>
+            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openInviteModal()">🔗 Invite</button>
+          </div>
+        </div>
+        <!-- WhatsApp-Style Chat Search Bar -->
+        <div class="contact-search-field wa-chat-search-pill">
+          <span class="contact-search-ico" aria-hidden="true">🔍</span>
+          <input type="search" id="btChatListSearch" placeholder="Search chats or contacts..." autocomplete="off" oninput="BTalkApp.filterConversationsLocal()">
         </div>
         <div class="bt-side-actions">
           <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="Open Mobile Phone Contacts like WhatsApp">📱 Contacts</button>
           <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openAddContactModal()">+ Find User</button>
-          <button class="btn btn-outline btn-xs" onclick="BTalkApp.openNewGroupModal()" title="Create Group">+ Group</button>
         </div>
         <div class="bt-side-tabs">
-          <button class="bt-side-tab active" data-tab="chats" onclick="BTalkApp.switchSideTab('chats')">Chats</button>
+          <button class="bt-side-tab active" data-tab="chats" onclick="BTalkApp.switchSideTab('chats')">All Chats</button>
           <button class="bt-side-tab" data-tab="contacts" onclick="BTalkApp.switchSideTab('contacts')">Contacts <span id="btReqCountBadge" class="nav-unread-pill hidden">0</span></button>
           <button class="bt-side-tab" data-tab="calls" onclick="BTalkApp.switchSideTab('calls')">Calls</button>
         </div>
@@ -826,6 +915,9 @@
       <div id="btSideChats" class="bt-side-list"></div>
       <div id="btSideContacts" class="bt-side-list hidden"></div>
       <div id="btSideCalls" class="bt-side-list hidden"></div>
+
+      <!-- WhatsApp-Style Floating Action Button (New Chat / Contacts) -->
+      <button type="button" class="wa-fab-btn" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="New Chat from Contacts" aria-label="New Chat from Contacts">💬</button>
     </aside>
 
     <!-- Right Chat Panel -->
@@ -877,8 +969,8 @@
             <button class="bt-icon-btn" id="btShareContactBtn" onclick="BTalkApp.openShareContactInChatModal()" title="Send Contact Name, Number &amp; ID in Chat">👤</button>
             <button class="bt-icon-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Note">🎙️</button>
             <button class="bt-icon-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" title="Voice-to-Text Dictation">📝</button>
-            <input type="text" id="btMsgInput" placeholder="Write a message..." oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
-            <button class="btn btn-blue btn-sm" onclick="BTalkApp.sendMessage()">Send</button>
+            <input type="text" id="btMsgInput" placeholder="Message..." oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
+            <button class="btn btn-blue btn-sm wa-send-btn" onclick="BTalkApp.sendMessage()" aria-label="Send">➤</button>
           </div>
         </div>
       </div>

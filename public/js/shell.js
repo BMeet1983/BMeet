@@ -155,6 +155,15 @@ const BimiShell = {
     }
   },
 
+  joinFromMobileCode() {
+    const mobileInp = document.getElementById('mobileRoomCodeInput');
+    const desktopInp = document.getElementById('homeRoomInput');
+    const code = (mobileInp?.value || desktopInp?.value || 'BCT-2026').trim();
+    if (desktopInp) desktopInp.value = code;
+    if (typeof joinFromHome === 'function') joinFromHome();
+    else if (typeof openGreenRoom === 'function') openGreenRoom(code || 'BCT-2026');
+  },
+
   returnToMainNav() {
     this.navCtx = 'main';
     this.renderMobileBottomNav();
@@ -249,12 +258,16 @@ const BimiShell = {
     ];
     viewIds.forEach((id) => document.getElementById(id)?.classList.add('hidden'));
 
-    // Update Desktop Top Tabs active state
+    // Update Desktop Top Tabs & Native Mobile Top BMeet/BTalk Switcher active state
     document.getElementById('navTabBMeet')?.classList.toggle('active', route === 'bmit-home');
     document.getElementById('navTabBTalk')?.classList.toggle('active', route === 'bitk-chats' || route === 'bitk-calls');
     document.getElementById('navTabContacts')?.classList.toggle('active', route === 'contacts' || route === 'contact-profile');
     document.getElementById('navTabAlerts')?.classList.toggle('active', route === 'notifications');
     document.getElementById('navTabSettings')?.classList.toggle('active', route === 'settings');
+
+    const isBTalkCtx = (route === 'bitk-chats' || route === 'bitk-calls' || route === 'contacts' || route === 'contact-profile');
+    document.getElementById('mtsBMeetBtn')?.classList.toggle('active', !isBTalkCtx);
+    document.getElementById('mtsBTalkBtn')?.classList.toggle('active', isBTalkCtx);
 
     const pill = document.getElementById('brandModulePill');
     if (pill) {
