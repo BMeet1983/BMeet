@@ -2004,7 +2004,6 @@ const BTalkApp = {
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.openLegalModal()">🛡️ DPDP &amp; Legal</button>
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.exportMyData()">📥 Export My Data</button>
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.submitGrievance()">📨 Grievance / Report</button>
-        ${u.role === 'admin' ? `<button class="btn btn-orange-soft btn-xs" onclick="BTalkApp.openAdminModal()">⚙️ Admin Dashboard</button>` : ''}
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.logout()">🚪 Sign Out</button>
         <button class="btn btn-danger btn-xs" onclick="BTalkApp.deleteMyAccount()">🗑️ Delete Account</button>
       </div>

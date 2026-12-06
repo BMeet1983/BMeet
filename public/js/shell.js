@@ -282,8 +282,15 @@ const BimiShell = {
       document.getElementById('settingsView')?.classList.remove('hidden');
       this.syncSettingsDropdowns();
     } else if (route === 'admin' || route === 'admin-login') {
-      document.getElementById('adminAppView')?.classList.remove('hidden');
-      this.renderAdminAppView(route === 'admin-login');
+      // Company Admin Panel is strictly web-URL only (/admin/login) — never exposed inside the customer Android APK
+      if (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative()) {
+        this.currentRoute = 'bmit-home';
+        document.getElementById('homeView')?.classList.remove('hidden');
+        showToast('Company Admin is only available on the dedicated company web URL.');
+      } else {
+        document.getElementById('adminAppView')?.classList.remove('hidden');
+        this.renderAdminAppView(route === 'admin-login');
+      }
     }
 
     document.getElementById('mobileDynNav')?.classList.remove('hidden');

@@ -110,7 +110,6 @@
           <button class="btn btn-teal-soft" onclick="startFourLanguageDemo()" data-i18n="tryDemoBtn">🎙 Try 4-Language Live Demo</button>
           <button class="btn btn-outline" onclick="BTalkApp.openScheduleModal()">📅 Schedule B2M</button>
           <button class="btn btn-blue" onclick="switchBimiModule('btalk')">💬 Open BTalk Chat</button>
-          <button class="btn btn-orange-soft" onclick="BimiShell.navigate('admin')">⚙️ Admin Panel</button>
           <button class="btn btn-ghost hidden" id="installPwaBtn">📲 Install App</button>
         </div>
       </div>
@@ -677,7 +676,6 @@
     <div class="bt-auth-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <button type="button" class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
-        <button type="button" class="btn btn-outline btn-xs" onclick="BimiShell.navigate('admin-login')">⚙️ Admin Login</button>
       </div>
       <div class="bt-auth-tabs">
         <button class="bt-auth-tab active" id="authTabLogin" onclick="BTalkApp.switchAuthTab('login')">Sign In</button>
@@ -704,21 +702,18 @@
         <button type="submit" class="btn btn-blue btn-lg full-w">Sign In to BMeet &amp; BTalk</button>
 
         <div class="bt-legal-box login-info-card" style="margin-top:14px;">
-          <div style="font-weight:800;margin-bottom:8px;color:var(--text);">🔑 Login Information &amp; Working Demo Accounts</div>
+          <div style="font-weight:800;margin-bottom:8px;color:var(--text);">🔑 Host &amp; Customer Sign-In Info</div>
           <div class="login-info-grid">
             <div class="login-info-row">
-              <div><strong>A. Admin Login</strong> (<code>/admin/login</code>)<br><small>Login ID: <code>BIMI-1001</code> · Password: <code>1234</code></small></div>
-              <button type="button" class="btn btn-orange-soft btn-xxs" onclick="BimiShell.navigate('admin-login')">Admin Login →</button>
+              <div><strong>🎙️ Meeting Host Account</strong><br><small>Login ID: <code>BIMI-1001</code> · Password: <code>1234</code></small></div>
+              <button type="button" class="btn btn-teal btn-xxs" onclick="BTalkApp.quickDemoLogin('BIMI-1001','1234')">1-Tap Host</button>
             </div>
             <div class="login-info-row">
-              <div><strong>B. BMeet / BTalk Demo Login</strong> (<code>/btalk</code>)<br><small>Login ID: <code>BIMI-1001</code> · Password: <code>1234</code></small></div>
-              <button type="button" class="btn btn-teal btn-xxs" onclick="BTalkApp.quickDemoLogin('BIMI-1001','1234')">1-Tap Demo 1</button>
-            </div>
-            <div class="login-info-row">
-              <div><strong>C. Chat Demo Login</strong> (<code>/btalk</code>)<br><small>Login ID: <code>BIMI-1002</code> · Password: <code>1234</code></small></div>
-              <button type="button" class="btn btn-blue btn-xxs" onclick="BTalkApp.quickDemoLogin('BIMI-1002','1234')">1-Tap Demo 2</button>
+              <div><strong>👤 Customer / Chat Account</strong><br><small>Login ID: <code>BIMI-1002</code> · Password: <code>1234</code></small></div>
+              <button type="button" class="btn btn-blue btn-xxs" onclick="BTalkApp.quickDemoLogin('BIMI-1002','1234')">1-Tap Customer</button>
             </div>
           </div>
+          <div class="small-muted" style="margin:8px 0 0;font-size:0.74rem;">New customers or hosts can register anytime using the <strong>Create Account</strong> tab above.</div>
         </div>
       </form>
 
@@ -1272,7 +1267,6 @@
       <button class="btn btn-teal btn-sm" onclick="BimiShell.checkForAppUpdate(true)">🔄 Check for App Update</button>
       <button class="btn btn-outline btn-sm" onclick="triggerPwaInstall()">📲 Install App</button>
       <button class="btn btn-outline btn-sm" onclick="BTalkApp.openLegalModal()">🛡️ DPDP &amp; Legal</button>
-      <button class="btn btn-orange-soft btn-sm" onclick="BimiShell.navigate('admin')">⚙️ Admin Panel</button>
     </div>
     <div id="settingsVersionMeta" class="small-muted" style="margin-top:10px;">BMeet &amp; BTalk Version 2.1.0</div>
   </div>
@@ -1333,14 +1327,9 @@
           </button>
         </div>
       </div>
-      <button type="submit" class="btn btn-blue btn-lg full-w">Sign In to Admin Panel</button>
-
-      <div class="bt-legal-box login-info-card" style="margin-top:14px;">
-        <div style="font-weight:800;margin-bottom:6px;color:var(--text);">🔑 Admin Login Information (Demo)</div>
-        <div class="login-info-row">
-          <div>URL: <code>/admin/login</code><br>Login ID: <code>BIMI-1001</code> · Password: <code>1234</code></div>
-          <button type="button" class="btn btn-teal btn-xxs" onclick="BimiShell.quickAdminDemoLogin()">1-Tap Admin Sign In</button>
-        </div>
+      <button type="submit" class="btn btn-blue btn-lg full-w">Sign In to Company Admin Panel</button>
+      <div class="small-muted center-text" style="margin-top:12px;">
+        🔒 Authorized Bright Career Technology administrators only.
       </div>
     </form>
   </section>
