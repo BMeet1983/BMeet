@@ -31,6 +31,11 @@ const BTalkApp = {
   replyToMsg: null,
   editingMsg: null,
   forwardMsg: null,
+  selectedMsgIds: new Set(),
+  copiedMessages: [],
+  forwardMsgIds: [],
+  forwardSelectedKeys: new Set(),
+  _forwardCandidates: [],
   typingUsers: new Map(), // convId -> Map<userId, { name, timer }>
   typingSentAt: 0,
   voiceRecorder: null,
@@ -1294,6 +1299,7 @@ const BTalkApp = {
     this.aiOpen = false;
     this.activeConvId = convId;
     this.clearComposerMode();
+    this.clearMessageSelection(true);
     const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(convId)}/messages`);
     if (!ok) return showToast(data.error || 'Could not load conversation');
     this.activeConv = data.conversation;
@@ -1307,6 +1313,7 @@ const BTalkApp = {
     this.updateActiveChatHeader();
     this.syncChatLangBar();
     this.updateComposerSendState();
+    this.renderPasteCopiedBar();
     this.renderMessages();
     this.renderConversationsList();
     this.markConversationRead(convId);
@@ -1570,6 +1577,7 @@ const BTalkApp = {
 
   closeMobileChat() {
     this.aiOpen = false;
+    this.clearMessageSelection(true);
     document.getElementById('btWorkspace')?.classList.remove('mobile-chat-open');
     this.renderConversationsList();
   },
@@ -1863,9 +1871,11 @@ const BTalkApp = {
         }
       }
 
+      const isSelected = !isDeleted && this.selectedMsgIds.has(m.id);
       return `
-        <div class="bt-msg-row ${mine ? 'mine' : ''}">
-          <div class="bt-msg-bubble">
+        <div class="bt-msg-row ${mine ? 'mine' : ''} ${isSelected ? 'selected' : ''}" data-msgid="${m.id}">
+          <div class="bt-msg-bubble ${isSelected ? 'selected' : ''}" ${!isDeleted ? `onclick="BTalkApp.onMessageBubbleClick('${m.id}', event)"` : ''}>
+            ${isSelected ? '<span class="bt-msg-sel-badge" aria-label="Selected">✓</span>' : ''}
             ${!mine && this.activeConv?.type === 'group' ? `<div class="bt-msg-sender">${escapeHtml(m.senderName)}</div>` : ''}
             ${bodyHtml}
             <div class="bt-msg-meta">
@@ -1879,6 +1889,7 @@ const BTalkApp = {
       `;
     }).join('');
     feed.scrollTop = feed.scrollHeight;
+    this.updateSelectionBar();
 
     if (this.autoTranslateThread) {
       const target = this.user?.listenLang || 'en';
@@ -1890,24 +1901,83 @@ const BTalkApp = {
     }
   },
 
+  onMessageBubbleClick(msgId, ev) {
+    if (ev && ev.target && ev.target.closest('button, a, audio, video, input, select')) return;
+    this.toggleMessageSelection(msgId);
+  },
+
+  toggleMessageSelection(msgId) {
+    const m = this.messages.find((x) => x.id === msgId && !x.deletedAt);
+    if (!m) return;
+    if (this.selectedMsgIds.has(msgId)) this.selectedMsgIds.delete(msgId);
+    else this.selectedMsgIds.add(msgId);
+
+    const row = document.querySelector(`.bt-msg-row[data-msgid="${CSS.escape(msgId)}"]`);
+    if (row) {
+      const sel = this.selectedMsgIds.has(msgId);
+      row.classList.toggle('selected', sel);
+      const bubble = row.querySelector('.bt-msg-bubble');
+      if (bubble) {
+        bubble.classList.toggle('selected', sel);
+        let badge = bubble.querySelector('.bt-msg-sel-badge');
+        if (sel && !badge) {
+          badge = document.createElement('span');
+          badge.className = 'bt-msg-sel-badge';
+          badge.setAttribute('aria-label', 'Selected');
+          badge.textContent = '✓';
+          bubble.prepend(badge);
+        } else if (!sel && badge) {
+          badge.remove();
+        }
+      }
+    }
+    this.updateSelectionBar();
+  },
+
+  clearMessageSelection(silent = false) {
+    this.selectedMsgIds.clear();
+    if (!silent) {
+      document.querySelectorAll('.bt-msg-row.selected').forEach((r) => {
+        r.classList.remove('selected');
+        r.querySelector('.bt-msg-bubble')?.classList.remove('selected');
+        r.querySelector('.bt-msg-sel-badge')?.remove();
+      });
+    }
+    this.updateSelectionBar();
+  },
+
+  updateSelectionBar() {
+    const count = this.selectedMsgIds.size;
+    const selBar = document.getElementById('btChatSelectBar');
+    const normHead = document.getElementById('btChatNormalHeader');
+    const countEl = document.getElementById('btSelectCountText');
+    const feed = document.getElementById('btMessagesFeed');
+    if (selBar) selBar.classList.toggle('hidden', count === 0);
+    if (normHead) normHead.classList.toggle('hidden', count > 0);
+    if (countEl) countEl.textContent = `${count} selected`;
+    if (feed) feed.classList.toggle('has-selection-mode', count > 0);
+  },
+
   openMsgOptionsMenu(msgId, ev) {
     if (ev) ev.stopPropagation();
     const m = this.messages.find((x) => x.id === msgId);
     if (!m || m.deletedAt) return;
     const mine = m.senderId === this.user?.id;
+    const isSel = this.selectedMsgIds.has(m.id);
     const prev = document.getElementById('btMsgOptionsPreview');
     if (prev) prev.textContent = m.text || `[${m.kind}]`;
     const list = document.getElementById('btMsgOptionsList');
     if (!list) return;
     const rows = [
+      { ico: '☑️', lbl: isSel ? 'Unselect Message' : 'Select Multiple (একসাথে অনেকগুলো)', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.toggleMessageSelection('${m.id}')` },
+      { ico: '↪️', lbl: 'Share / Forward (শেয়ার)', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openForwardModal('${m.id}')` },
+      { ico: '📋', lbl: 'Copy (কপি)', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.copyMessageText('${m.id}')` },
       { ico: '↩️', lbl: 'Reply', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.setReplyTo('${m.id}')` },
       m.text ? { ico: '🔊', lbl: 'Listen', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.speakMessageAloud('${m.id}')` } : null,
       m.text ? { ico: '🌐', lbl: 'Translate', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.translateMessage('${m.id}')` } : null,
-      m.text ? { ico: '📋', lbl: 'Copy', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.copyMessageText('${m.id}')` } : null,
       { ico: '📌', lbl: 'Pin Message', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.pinMessage('${m.id}')` },
-      { ico: '↪️', lbl: 'Forward', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openForwardModal('${m.id}')` },
       (mine && m.kind === 'text') ? { ico: '✏️', lbl: 'Edit', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.startEditMessage('${m.id}')` } : null,
-      { ico: '🗑️', lbl: 'Delete', danger: true, fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openDeleteOptionsModal('${m.id}')` }
+      { ico: '🗑️', lbl: 'Delete (৩টি অপশন)', danger: true, fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openDeleteOptionsModal('${m.id}')` }
     ].filter(Boolean);
     list.innerHTML = rows.map((r) =>
       `<button type="button" class="${r.danger ? 'danger' : ''}" onclick="${r.fn}"><span>${r.ico}</span><span>${r.lbl}</span></button>`
@@ -2027,24 +2097,36 @@ const BTalkApp = {
   openDeleteOptionsModal(msgId = null) {
     if (!this.activeConvId) return;
     const myId = this.user?.id;
-    let targetMsg = msgId ? this.messages.find((m) => m.id === msgId) : null;
-    if (!targetMsg) {
-      // Top Delete button targets the latest non-deleted message (preferring user's own last sent message)
-      targetMsg = [...this.messages].reverse().find((m) => !m.deletedAt && m.senderId === myId)
+    let targetMsgs = [];
+    if (msgId) {
+      const m = this.messages.find((x) => x.id === msgId && !x.deletedAt);
+      if (m) targetMsgs = [m];
+    } else if (this.selectedMsgIds.size > 0) {
+      targetMsgs = this.messages.filter((m) => !m.deletedAt && this.selectedMsgIds.has(m.id));
+    } else {
+      const latest = [...this.messages].reverse().find((m) => !m.deletedAt && m.senderId === myId)
         || [...this.messages].reverse().find((m) => !m.deletedAt)
         || null;
+      if (latest) targetMsgs = [latest];
     }
-    this._deleteTargetMsgId = targetMsg ? targetMsg.id : null;
+    this._deleteTargetMsgIds = targetMsgs.map((m) => m.id);
+    this._deleteTargetMsgId = this._deleteTargetMsgIds[0] || null;
+
     const sub = document.getElementById('btDeleteTargetSub');
     if (sub) {
-      sub.textContent = targetMsg
-        ? `Selected: "${(targetMsg.text || `[${targetMsg.kind}]`).slice(0, 60)}"`
-        : 'No individual message selected — you can clear all messages in this chat.';
+      if (targetMsgs.length > 1) {
+        sub.textContent = `${targetMsgs.length} messages selected — choose how to delete:`;
+      } else if (targetMsgs.length === 1) {
+        sub.textContent = `Selected: "${(targetMsgs[0].text || `[${targetMsgs[0].kind}]`).slice(0, 60)}"`;
+      } else {
+        sub.textContent = 'No individual message selected — you can clear all messages in this chat.';
+      }
     }
+    const hasAnyMine = targetMsgs.some((m) => m.senderId === myId);
     const delEveryBtn = document.getElementById('btDelEveryoneBtn');
     const delMeBtn = document.getElementById('btDelForMeBtn');
-    if (delEveryBtn) delEveryBtn.classList.toggle('hidden', !targetMsg || targetMsg.senderId !== myId);
-    if (delMeBtn) delMeBtn.classList.toggle('hidden', !targetMsg);
+    if (delEveryBtn) delEveryBtn.classList.toggle('hidden', !hasAnyMine);
+    if (delMeBtn) delMeBtn.classList.toggle('hidden', targetMsgs.length === 0);
     document.getElementById('btDeleteOptionsModal')?.classList.remove('hidden');
   },
 
@@ -2058,29 +2140,47 @@ const BTalkApp = {
       });
       if (!ok) return showToast(data?.error || 'Could not clear chat');
       this.messages = [];
+      this.clearMessageSelection(true);
       this.renderMessages();
       this.loadConversations();
       showToast('🧹 All messages deleted from this chat!');
       return;
     }
-    if (!this._deleteTargetMsgId) return showToast('No message to delete.');
-    await this.deleteMessage(this._deleteTargetMsgId, mode === 'me' ? 'me' : 'everyone');
+    const ids = Array.isArray(this._deleteTargetMsgIds) && this._deleteTargetMsgIds.length
+      ? this._deleteTargetMsgIds
+      : (this._deleteTargetMsgId ? [this._deleteTargetMsgId] : []);
+    if (!ids.length) return showToast('No message to delete.');
+    await this.deleteMessagesBatch(ids, mode === 'me' ? 'me' : 'everyone');
+  },
+
+  async deleteMessagesBatch(msgIds, scope = 'everyone') {
+    const ids = Array.isArray(msgIds) ? msgIds.filter(Boolean) : [msgIds].filter(Boolean);
+    if (!ids.length) return;
+    const { ok, data } = await this.api('/api/btalk/messages/delete', {
+      method: 'POST',
+      body: ids.length === 1 ? { messageId: ids[0], scope } : { messageIds: ids, scope }
+    });
+    if (!ok) return showToast(data?.error || 'Could not delete message');
+    this.clearMessageSelection(true);
+    if (scope === 'me') {
+      const idSet = new Set(ids);
+      this.messages = this.messages.filter((m) => !idSet.has(m.id));
+      this.renderMessages();
+      this.loadConversations();
+      showToast(ids.length > 1 ? `👤 Deleted ${ids.length} messages for you` : '👤 Deleted for you');
+    } else {
+      const hiddenSet = new Set(data?.hiddenForMeIds || []);
+      if (hiddenSet.size) {
+        this.messages = this.messages.filter((m) => !hiddenSet.has(m.id));
+      }
+      this.renderMessages();
+      this.loadConversations();
+      showToast(ids.length > 1 ? `🗑️ Deleted ${ids.length} messages` : '🗑️ Deleted for everyone');
+    }
   },
 
   async deleteMessage(msgId, scope = 'everyone') {
-    const { ok, data } = await this.api('/api/btalk/messages/delete', {
-      method: 'POST',
-      body: { messageId: msgId, scope }
-    });
-    if (!ok) return showToast(data.error || 'Could not delete message');
-    if (scope === 'me') {
-      this.messages = this.messages.filter((m) => m.id !== msgId);
-      this.renderMessages();
-      this.loadConversations();
-      showToast('👤 Deleted for you');
-    } else {
-      showToast('🗑️ Deleted for everyone');
-    }
+    return this.deleteMessagesBatch([msgId], scope);
   },
 
   async handleFileSelected(e, explicitKind = 'auto') {
@@ -3304,44 +3404,269 @@ const BTalkApp = {
     showToast(`👤 Sent ${c.name} in chat!`);
   },
 
-  copyMessageText(msgId) {
-    const m = this.messages.find((x) => x.id === msgId);
-    if (!m || !m.text) return;
-    if (typeof copyTextFallback === 'function') copyTextFallback(m.text);
-    showToast('📋 Message / Contact copied!');
+  describeMessageBrief(m) {
+    if (!m) return '';
+    if (m.kind === 'image') return `🖼️ Photo${m.attachment?.name ? `: ${m.attachment.name}` : ''}`;
+    if (m.kind === 'video') return `🎬 Video${m.attachment?.name ? `: ${m.attachment.name}` : ''}`;
+    if (m.kind === 'audio' || m.kind === 'voice') return `🎵 Audio${m.attachment?.name ? `: ${m.attachment.name}` : ''}`;
+    if (m.kind === 'file') return `📄 Document${m.attachment?.name ? `: ${m.attachment.name}` : ''}`;
+    return m.text || `[${m.kind}]`;
   },
 
-  openForwardModal(msgId) {
+  copyMessagesList(msgs) {
+    const valid = (msgs || []).filter((m) => m && !m.deletedAt);
+    if (!valid.length) return;
+    this.copiedMessages = valid.map((m) => ({
+      id: m.id,
+      kind: m.kind,
+      text: m.text || '',
+      lang: m.lang || 'bn',
+      attachment: m.attachment ? { ...m.attachment } : null,
+      senderName: m.senderName || ''
+    }));
+    const textLines = valid.map((m) => m.text || this.describeMessageBrief(m)).filter(Boolean).join('\n');
+    if (textLines && typeof copyTextFallback === 'function') {
+      copyTextFallback(textLines);
+    }
+    this.renderPasteCopiedBar();
+    showToast(
+      valid.length === 1
+        ? '📋 Copied! Open any chat to Paste & Send or tap Share.'
+        : `📋 Copied ${valid.length} items! Open any chat to Paste & Send or tap Share.`
+    );
+  },
+
+  copyMessageText(msgId) {
     const m = this.messages.find((x) => x.id === msgId);
-    if (!m) return;
-    this.forwardMsg = m;
-    document.getElementById('btForwardPreview').textContent = `"${(m.text || m.kind).slice(0, 80)}"`;
-    const list = document.getElementById('btForwardTargetList');
-    list.innerHTML = this.conversations.map((c) => `
-      <div class="bt-contact-card">
-        <strong>${escapeHtml(c.title)}</strong>
-        <button class="btn btn-blue btn-xxs" onclick="BTalkApp.confirmForward('${c.id}')">Send →</button>
-      </div>
-    `).join('');
+    if (!m || m.deletedAt) return;
+    this.copyMessagesList([m]);
+  },
+
+  copySelectedMessages() {
+    const selected = this.messages.filter((m) => !m.deletedAt && this.selectedMsgIds.has(m.id));
+    if (!selected.length) return showToast('Select at least one message first.');
+    this.copyMessagesList(selected);
+    this.clearMessageSelection();
+  },
+
+  renderPasteCopiedBar() {
+    const bar = document.getElementById('btPasteCopiedBar');
+    const txt = document.getElementById('btPasteCopiedText');
+    if (!bar) return;
+    const items = this.copiedMessages || [];
+    if (!items.length || !this.activeConvId) {
+      bar.classList.add('hidden');
+      return;
+    }
+    if (txt) {
+      txt.textContent = items.length === 1
+        ? `📋 Copied: ${this.describeMessageBrief(items[0]).slice(0, 44)}`
+        : `📋 ${items.length} copied items ready to send`;
+    }
+    bar.classList.remove('hidden');
+  },
+
+  clearCopiedMessages() {
+    this.copiedMessages = [];
+    this.renderPasteCopiedBar();
+  },
+
+  async pasteCopiedMessagesHere() {
+    if (!this.activeConvId || !this.copiedMessages?.length) return;
+    const items = [...this.copiedMessages];
+    let sent = 0;
+    for (const m of items) {
+      const { ok } = await this.api('/api/btalk/messages/send', {
+        method: 'POST',
+        body: {
+          conversationId: this.activeConvId,
+          kind: m.kind || 'text',
+          text: m.text || '',
+          lang: m.lang || this.user?.speakLang || 'bn',
+          attachment: m.attachment || null,
+          forwardedFrom: m.senderName || null
+        }
+      });
+      if (ok) sent += 1;
+    }
+    this.clearCopiedMessages();
+    if (sent > 0) showToast(`✅ Sent ${sent} copied item${sent > 1 ? 's' : ''}!`);
+  },
+
+  getForwardCandidates() {
+    const list = [];
+    const seenConvIds = new Set();
+    const seenUserIds = new Set();
+    const seenSavedIds = new Set();
+
+    for (const c of this.conversations || []) {
+      seenConvIds.add(c.id);
+      if (c.type === 'direct' && c.otherUser?.id) seenUserIds.add(c.otherUser.id);
+      if (c.savedContactId) seenSavedIds.add(c.savedContactId);
+      list.push({
+        key: `conv:${c.id}`,
+        name: c.title || 'Chat',
+        sub: c.type === 'group' ? 'Group Chat' : (c.otherUser?.btalkId || c.savedPhone || 'Chat'),
+        avatarDataUrl: c.type === 'direct' ? (c.otherUser?.avatarDataUrl || '') : '',
+        isGroup: c.type === 'group',
+        target: { conversationId: c.id }
+      });
+    }
+
+    for (const sc of this.savedContacts || []) {
+      if (seenSavedIds.has(sc.id)) continue;
+      if (sc.user?.id && seenUserIds.has(sc.user.id)) continue;
+      seenSavedIds.add(sc.id);
+      if (sc.user?.id) seenUserIds.add(sc.user.id);
+      list.push({
+        key: `saved:${sc.id}`,
+        name: sc.name || 'Saved Contact',
+        sub: sc.phone || sc.user?.btalkId || 'Saved Contact',
+        avatarDataUrl: sc.user?.avatarDataUrl || '',
+        isGroup: false,
+        target: { savedContactId: sc.id, targetUserId: sc.user?.id || '' }
+      });
+    }
+
+    for (const rel of this.contacts?.accepted || []) {
+      const u = rel.user;
+      if (!u || seenUserIds.has(u.id)) continue;
+      seenUserIds.add(u.id);
+      list.push({
+        key: `usr:${u.id}`,
+        name: u.displayName || 'BTalk Contact',
+        sub: u.btalkId || u.phone || 'BTalk Contact',
+        avatarDataUrl: u.avatarDataUrl || '',
+        isGroup: false,
+        target: { targetUserId: u.id }
+      });
+    }
+
+    return list;
+  },
+
+  openForwardModal(msgId = null) {
+    let msgs = [];
+    if (msgId) {
+      const m = this.messages.find((x) => x.id === msgId && !x.deletedAt);
+      if (m) msgs = [m];
+    } else if (this.selectedMsgIds.size > 0) {
+      msgs = this.messages.filter((m) => !m.deletedAt && this.selectedMsgIds.has(m.id));
+    } else {
+      const latest = [...this.messages].reverse().find((m) => !m.deletedAt);
+      if (latest) msgs = [latest];
+    }
+    if (!msgs.length) return showToast('Select a message, photo, or video to share.');
+
+    this.forwardMsg = msgs[0];
+    this.forwardMsgIds = msgs.map((m) => m.id);
+    this.forwardSelectedKeys = new Set();
+    this._forwardCandidates = this.getForwardCandidates();
+
+    const prev = document.getElementById('btForwardPreview');
+    if (prev) {
+      prev.textContent = msgs.length === 1
+        ? `Sharing: ${this.describeMessageBrief(msgs[0]).slice(0, 75)}`
+        : `Sharing ${msgs.length} selected items (${msgs.map((m) => this.describeMessageBrief(m).slice(0, 22)).slice(0, 3).join(', ')}${msgs.length > 3 ? '…' : ''})`;
+    }
+    const searchEl = document.getElementById('btForwardSearchInput');
+    if (searchEl) searchEl.value = '';
+    this.renderForwardTargetList();
     document.getElementById('forwardModal')?.classList.remove('hidden');
+  },
+
+  renderForwardTargetList() {
+    const listEl = document.getElementById('btForwardTargetList');
+    const badgeEl = document.getElementById('btForwardLimitBadge');
+    const namesEl = document.getElementById('btForwardSelectedNames');
+    const sendBtn = document.getElementById('btForwardSendBtn');
+    const q = (document.getElementById('btForwardSearchInput')?.value || '').trim().toLowerCase();
+    const candidates = this._forwardCandidates || [];
+    const filtered = q
+      ? candidates.filter((c) => c.name.toLowerCase().includes(q) || String(c.sub || '').toLowerCase().includes(q))
+      : candidates;
+
+    const selCount = this.forwardSelectedKeys.size;
+    if (badgeEl) badgeEl.textContent = `${selCount} / 5`;
+
+    const selItems = candidates.filter((c) => this.forwardSelectedKeys.has(c.key));
+    if (namesEl) {
+      namesEl.textContent = selItems.length
+        ? selItems.map((c) => c.name).join(', ')
+        : 'Select 1–5 recipients';
+    }
+    if (sendBtn) {
+      sendBtn.disabled = selCount === 0;
+      sendBtn.classList.toggle('ready', selCount > 0);
+    }
+
+    if (!listEl) return;
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="small-muted" style="padding:14px;text-align:center;">No matching contacts or chats found.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((c) => {
+      const checked = this.forwardSelectedKeys.has(c.key);
+      const avHtml = c.avatarDataUrl
+        ? `<img src="${escapeHtml(c.avatarDataUrl)}" alt="">`
+        : escapeHtml(getInitials(c.name));
+      return `
+        <button type="button" class="bt-fwd-row ${checked ? 'selected' : ''}" onclick="BTalkApp.toggleForwardTarget('${escapeHtml(c.key)}')">
+          <div class="bt-avatar ${c.isGroup ? 'group' : ''}" style="width:38px;height:38px;font-size:0.8rem;">${avHtml}</div>
+          <div style="min-width:0;flex:1;text-align:left;">
+            <div class="bt-conv-name">${escapeHtml(c.name)}</div>
+            <div class="bt-conv-preview">${escapeHtml(c.sub)}</div>
+          </div>
+          <span class="bt-fwd-check ${checked ? 'checked' : ''}">${checked ? '✓' : ''}</span>
+        </button>
+      `;
+    }).join('');
+  },
+
+  toggleForwardTarget(key) {
+    if (this.forwardSelectedKeys.has(key)) {
+      this.forwardSelectedKeys.delete(key);
+    } else {
+      if (this.forwardSelectedKeys.size >= 5) {
+        showToast('⚠️ Maximum 5 contacts allowed at once (Govt. forward limit)');
+        return;
+      }
+      this.forwardSelectedKeys.add(key);
+    }
+    this.renderForwardTargetList();
+  },
+
+  async confirmForwardSelected() {
+    const keys = Array.from(this.forwardSelectedKeys);
+    if (!keys.length || !this.forwardMsgIds?.length) return;
+    const targets = (this._forwardCandidates || [])
+      .filter((c) => this.forwardSelectedKeys.has(c.key))
+      .map((c) => c.target);
+    if (!targets.length) return;
+
+    const sendBtn = document.getElementById('btForwardSendBtn');
+    if (sendBtn) sendBtn.disabled = true;
+
+    const { ok, data } = await this.api('/api/btalk/messages/forward', {
+      method: 'POST',
+      body: { messageIds: this.forwardMsgIds, targets }
+    });
+    if (sendBtn) sendBtn.disabled = false;
+    if (!ok) return showToast(data?.error || 'Could not share messages');
+
+    this.closeModal('forwardModal');
+    this.clearMessageSelection();
+    await this.loadConversations();
+    showToast(`✅ Shared ${data.messageCount || this.forwardMsgIds.length} item(s) to ${data.recipientCount || targets.length} contact(s)!`);
   },
 
   async confirmForward(targetConvId) {
     if (!this.forwardMsg) return;
-    const m = this.forwardMsg;
-    await this.api('/api/btalk/messages/send', {
-      method: 'POST',
-      body: {
-        conversationId: targetConvId,
-        kind: m.kind,
-        text: m.text,
-        lang: m.lang,
-        attachment: m.attachment,
-        forwardedFrom: m.senderName
-      }
-    });
-    this.closeModal('forwardModal');
-    showToast('↪ Message forwarded');
+    this.forwardMsgIds = [this.forwardMsg.id];
+    this.forwardSelectedKeys = new Set([`conv:${targetConvId}`]);
+    this._forwardCandidates = [{ key: `conv:${targetConvId}`, name: 'Chat', target: { conversationId: targetConvId } }];
+    return this.confirmForwardSelected();
   },
 
   // ==================== INVITE LINKS & VISUAL QR MATRIX ====================

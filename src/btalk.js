@@ -2465,30 +2465,237 @@ function createBTalkModule(deps) {
       try {
         const body = await readJsonBody(req);
         const scope = body.scope === 'me' ? 'me' : 'everyone';
-        const msg = store.db.messages.find((m) => m.id === body.messageId);
-        if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
-        const conv = store.db.conversations.find((c) => c.id === msg.conversationId && c.memberIds.includes(user.id));
-        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const rawIds = Array.isArray(body.messageIds) && body.messageIds.length
+          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 100)
+          : (body.messageId ? [String(body.messageId)] : []);
+        if (!rawIds.length) return sendJson(res, 400, { error: 'No message specified.' });
 
-        if (scope === 'me') {
-          if (!Array.isArray(msg.hiddenFor)) msg.hiddenFor = [];
-          if (!msg.hiddenFor.includes(user.id)) msg.hiddenFor.push(user.id);
+        // Single-message backwards-compatible validation
+        if (rawIds.length === 1 && !Array.isArray(body.messageIds)) {
+          const msg = store.db.messages.find((m) => m.id === rawIds[0]);
+          if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+          const conv = store.db.conversations.find((c) => c.id === msg.conversationId && c.memberIds.includes(user.id));
+          if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+
+          if (scope === 'me') {
+            if (!Array.isArray(msg.hiddenFor)) msg.hiddenFor = [];
+            if (!msg.hiddenFor.includes(user.id)) msg.hiddenFor.push(user.id);
+            store.saveNow();
+            return sendJson(res, 200, { ok: true, scope: 'me', messageId: msg.id, deletedIds: [msg.id] });
+          }
+
+          if (msg.senderId !== user.id) {
+            return sendJson(res, 403, { error: 'You can only delete your own messages for everyone.' });
+          }
+
+          msg.deletedAt = new Date().toISOString();
+          msg.text = '';
+          msg.attachment = null;
           store.saveNow();
-          return sendJson(res, 200, { ok: true, scope: 'me', messageId: msg.id });
+
+          const serialized = serializeMessage(msg);
+          pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serialized });
+          return sendJson(res, 200, { ok: true, scope: 'everyone', message: serialized, deletedIds: [msg.id] });
         }
 
-        if (msg.senderId !== user.id) {
-          return sendJson(res, 403, { error: 'You can only delete your own messages for everyone.' });
-        }
+        // Batch delete for 1 or multiple selected messages
+        const deletedForEveryoneIds = [];
+        const hiddenForMeIds = [];
+        const nowIso = new Date().toISOString();
+        for (const id of rawIds) {
+          const msg = store.db.messages.find((m) => m.id === id);
+          if (!msg) continue;
+          const conv = store.db.conversations.find((c) => c.id === msg.conversationId && c.memberIds.includes(user.id));
+          if (!conv) continue;
 
-        msg.deletedAt = new Date().toISOString();
-        msg.text = '';
-        msg.attachment = null;
+          if (scope === 'me') {
+            if (!Array.isArray(msg.hiddenFor)) msg.hiddenFor = [];
+            if (!msg.hiddenFor.includes(user.id)) msg.hiddenFor.push(user.id);
+            hiddenForMeIds.push(msg.id);
+          } else if (msg.senderId === user.id) {
+            msg.deletedAt = nowIso;
+            msg.text = '';
+            msg.attachment = null;
+            deletedForEveryoneIds.push(msg.id);
+            pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serializeMessage(msg) });
+          } else {
+            // For messages sent by someone else in a multi-select batch, hide for this user so their view cleans up
+            if (!Array.isArray(msg.hiddenFor)) msg.hiddenFor = [];
+            if (!msg.hiddenFor.includes(user.id)) msg.hiddenFor.push(user.id);
+            hiddenForMeIds.push(msg.id);
+          }
+        }
         store.saveNow();
+        return sendJson(res, 200, {
+          ok: true,
+          scope,
+          deletedForEveryoneIds,
+          hiddenForMeIds,
+          totalAffected: deletedForEveryoneIds.length + hiddenForMeIds.length
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
 
-        const serialized = serializeMessage(msg);
-        pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serialized });
-        return sendJson(res, 200, { ok: true, scope: 'everyone', message: serialized });
+    // Multi-Message, Multi-Recipient Forward / Share (Govt. anti-spam rule: max 5 recipients per forward)
+    if (pathname === '/api/btalk/messages/forward' && req.method === 'POST') {
+      try {
+        const MAX_FORWARD_RECIPIENTS = 5;
+        const body = await readJsonBody(req);
+        const msgIds = Array.isArray(body.messageIds)
+          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 25)
+          : [];
+        const targets = Array.isArray(body.targets) ? body.targets : [];
+
+        if (!msgIds.length) {
+          return sendJson(res, 400, { error: 'Please select at least one message to share.' });
+        }
+        if (!targets.length) {
+          return sendJson(res, 400, { error: 'Please select at least one recipient.' });
+        }
+        if (targets.length > MAX_FORWARD_RECIPIENTS) {
+          return sendJson(res, 400, { error: `You can share to at most ${MAX_FORWARD_RECIPIENTS} chats at a time.` });
+        }
+
+        // Collect source messages in chronological order, verifying user has access to each
+        const sourceMsgs = [];
+        for (const id of msgIds) {
+          const m = store.db.messages.find((x) => x.id === id && !x.deletedAt);
+          if (!m) continue;
+          const srcConv = store.db.conversations.find((c) => c.id === m.conversationId && c.memberIds.includes(user.id));
+          if (!srcConv) continue;
+          sourceMsgs.push(m);
+        }
+        if (!sourceMsgs.length) {
+          return sendJson(res, 404, { error: 'No valid messages found to share.' });
+        }
+        sourceMsgs.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+        // Resolve or auto-create target conversations (supports existing chats, registered users, and saved contacts)
+        const targetConvs = [];
+        const seenConvIds = new Set();
+        for (const t of targets) {
+          let conv = null;
+          if (t && t.conversationId) {
+            conv = store.db.conversations.find((c) => c.id === String(t.conversationId) && c.memberIds.includes(user.id));
+          }
+          if (!conv && t && (t.savedContactId || t.targetUserId)) {
+            const scId = String(t.savedContactId || '').trim();
+            let targetUserId = String(t.targetUserId || '').trim();
+            let sc = null;
+            if (scId) {
+              sc = ensureSavedContactsArray().find((x) => x.id === scId && x.ownerUserId === user.id);
+              if (sc) {
+                if (!targetUserId && sc.linkedUserId) targetUserId = sc.linkedUserId;
+                if (!targetUserId && sc.phoneKey) {
+                  const matched = store.db.users.find(
+                    (u) => u.status === 'active' && u.id !== user.id && normalizePhoneKey(`${u.countryCode || ''}${u.phone || ''}`) === sc.phoneKey
+                  );
+                  if (matched) {
+                    sc.linkedUserId = matched.id;
+                    targetUserId = matched.id;
+                  }
+                }
+              }
+            }
+            if (targetUserId && targetUserId !== user.id) {
+              const targetUser = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+              if (targetUser && !isBlockedBetween(user.id, targetUser.id)) {
+                const rel = getContactRelation(user.id, targetUser.id);
+                if (!rel) {
+                  store.db.contacts.push({
+                    id: store.generateId('cnt'),
+                    userA: user.id,
+                    userB: targetUser.id,
+                    requestedBy: user.id,
+                    status: 'accepted',
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                  });
+                } else if (rel.status !== 'accepted') {
+                  rel.status = 'accepted';
+                  rel.updatedAt = new Date().toISOString();
+                }
+                conv = getOrCreateDirectConversation(user.id, targetUser.id);
+              }
+            }
+            if (!conv && sc) {
+              conv = store.db.conversations.find(
+                (c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.length === 1 && c.memberIds[0] === user.id
+              );
+              if (!conv) {
+                conv = {
+                  id: store.generateId('conv'),
+                  type: 'direct',
+                  savedContactId: sc.id,
+                  title: sc.name,
+                  phone: sc.phone || '',
+                  memberIds: [user.id],
+                  adminIds: [user.id],
+                  createdBy: user.id,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString()
+                };
+                store.db.conversations.push(conv);
+              }
+            }
+          }
+          if (conv && !seenConvIds.has(conv.id)) {
+            if (conv.type === 'direct') {
+              const otherId = conv.memberIds.find((id) => id !== user.id);
+              if (otherId && isBlockedBetween(user.id, otherId)) continue;
+            }
+            seenConvIds.add(conv.id);
+            targetConvs.push(conv);
+          }
+        }
+
+        if (!targetConvs.length) {
+          return sendJson(res, 404, { error: 'Could not resolve any valid recipients.' });
+        }
+
+        let forwardedCount = 0;
+        for (const conv of targetConvs) {
+          const disappearSec = Number(conv.disappearSec || 0);
+          for (const src of sourceMsgs) {
+            const origSender = store.db.users.find((u) => u.id === src.senderId);
+            const nowIso = new Date().toISOString();
+            const newMsg = {
+              id: store.generateId('msg'),
+              conversationId: conv.id,
+              senderId: user.id,
+              kind: src.kind || 'text',
+              text: src.text || '',
+              lang: src.lang || user.speakLang || 'bn',
+              attachment: src.attachment ? { ...src.attachment } : null,
+              meetMeta: src.meetMeta ? { ...src.meetMeta } : null,
+              replyToId: null,
+              forwardedFrom: origSender?.displayName || 'BTalk User',
+              editedAt: null,
+              deletedAt: null,
+              expiresAt: disappearSec > 0 ? new Date(Date.now() + disappearSec * 1000).toISOString() : null,
+              scamWarning: src.scamWarning || null,
+              readBy: [user.id],
+              createdAt: nowIso
+            };
+            store.db.messages.push(newMsg);
+            conv.updatedAt = nowIso;
+            forwardedCount += 1;
+            pushToUsers(conv.memberIds, 'message-new', { conversationId: conv.id, message: serializeMessage(newMsg) });
+          }
+        }
+        if (store.db.messages.length > 5000) {
+          store.db.messages.splice(0, store.db.messages.length - 5000);
+        }
+        store.saveNow();
+        return sendJson(res, 200, {
+          ok: true,
+          forwardedCount,
+          messageCount: sourceMsgs.length,
+          recipientCount: targetConvs.length,
+          conversationIds: targetConvs.map((c) => c.id)
+        });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
