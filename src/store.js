@@ -56,11 +56,12 @@ function createDefaultAppConfig() {
 
 function createEmptyDb() {
   return {
-    version: 2,
+    version: 3,
     appConfig: createDefaultAppConfig(),
     users: [],
     sessions: [],
     contacts: [],
+    savedContacts: [],
     blocks: [],
     invitations: [],
     conversations: [],

@@ -10,8 +10,8 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '1.5',
-  PUBLIC_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-BTalk-v1.5.apk',
+  APP_VERSION: '1.6',
+  PUBLIC_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-BTalk-v1.6.apk',
   _lastBackPressAt: 0,
 
   isNative() {

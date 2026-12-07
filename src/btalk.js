@@ -175,29 +175,117 @@ function createBTalkModule(deps) {
     return { user, session };
   }
 
+  function ensureSavedContactsArray() {
+    if (!Array.isArray(store.db.savedContacts)) store.db.savedContacts = [];
+    return store.db.savedContacts;
+  }
+
+  function normalizePhoneKeys(raw, defaultCc = '+91') {
+    const cleaned = String(raw || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
+    let digits = cleaned.replace(/[^0-9]/g, '');
+    if (digits.startsWith('00') && digits.length > 10) digits = digits.slice(2);
+    if (digits.length < 7) return { keys: [], primaryKey: '', normalizedDisplay: cleaned };
+
+    const keys = new Set();
+    keys.add(digits);
+    if (digits.length === 10) {
+      keys.add(`91${digits}`);
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      const ten = digits.slice(1);
+      keys.add(ten);
+      keys.add(`91${ten}`);
+    } else if (digits.length === 12 && digits.startsWith('91')) {
+      keys.add(digits.slice(2));
+    } else if (digits.length > 10) {
+      keys.add(digits.slice(-10));
+    }
+    const ccDigits = String(defaultCc || '').replace(/[^0-9]/g, '');
+    if (ccDigits && digits.length === 10) {
+      keys.add(`${ccDigits}${digits}`);
+    }
+    const list = Array.from(keys);
+    return { keys: list, primaryKey: digits.length >= 10 ? digits.slice(-10) : digits, normalizedDisplay: cleaned };
+  }
+
+  function findDiscoverableUserByPhone(rawPhone, viewerId) {
+    const { keys } = normalizePhoneKeys(rawPhone);
+    if (!keys.length) return null;
+    const keySet = new Set(keys);
+    for (const u of store.db.users) {
+      if (u.id === viewerId || u.status !== 'active') continue;
+      if (u.contactDiscoveryEnabled === false) continue;
+      if (isBlockedBetween(viewerId, u.id)) continue;
+      const uKeys = normalizePhoneKeys(`${u.countryCode || ''}${u.phone || ''}`, u.countryCode || '+91').keys;
+      if (uKeys.some((k) => keySet.has(k))) return u;
+    }
+    return null;
+  }
+
+  function getViewerSavedEntryForUser(viewerId, targetUserId) {
+    if (!viewerId || !targetUserId) return null;
+    return ensureSavedContactsArray().find(
+      (sc) => sc.ownerUserId === viewerId && sc.linkedUserId === targetUserId
+    ) || null;
+  }
+
+  function canSeeField(visibility, isSelf, isContact, isBlocked) {
+    if (isSelf) return true;
+    if (isBlocked) return false;
+    const v = visibility || 'everyone';
+    if (v === 'everyone') return true;
+    if (v === 'contacts') return Boolean(isContact);
+    return false;
+  }
+
   function sanitizePublicUser(u, viewerId = null) {
     if (!u) return null;
-    const isSelf = viewerId && u.id === viewerId;
-    const showPhone = isSelf || Boolean(u.phoneVisible);
+    const isSelf = Boolean(viewerId && u.id === viewerId);
+    const isBlocked = Boolean(viewerId && !isSelf && isBlockedBetween(viewerId, u.id));
+    const rel = (viewerId && !isSelf) ? getContactRelation(viewerId, u.id) : null;
+    const isContact = Boolean(rel && rel.status === 'accepted');
+
+    const phoneVis = u.phoneVisibility || (u.phoneVisible ? 'everyone' : 'nobody');
+    const photoVis = u.profilePhotoVisibility || 'everyone';
+    const onlineVis = u.onlineVisibility || 'everyone';
+    const bioVis = u.bioVisibility || 'everyone';
+
+    const showPhone = canSeeField(phoneVis, isSelf, isContact, isBlocked);
+    const showPhoto = canSeeField(photoVis, isSelf, isContact, isBlocked);
+    const showOnline = canSeeField(onlineVis, isSelf, isContact, isBlocked);
+    const showBio = canSeeField(bioVis, isSelf, isContact, isBlocked);
+
+    const savedEntry = (!isSelf && viewerId) ? getViewerSavedEntryForUser(viewerId, u.id) : null;
+    const savedName = savedEntry?.name ? savedEntry.name : null;
+
     return {
       id: u.id,
       btalkId: u.btalkId,
       username: u.username,
-      displayName: u.displayName,
+      displayName: savedName || u.displayName,
+      officialName: u.displayName,
+      savedName,
+      savedContactId: savedEntry?.id || null,
+      avatarDataUrl: showPhoto ? (u.avatarDataUrl || '') : '',
       countryCode: showPhone ? u.countryCode : null,
       phone: showPhone ? u.phone : null,
-      phoneVisible: Boolean(u.phoneVisible),
+      phoneVisible: phoneVis === 'everyone',
       contactDiscoveryEnabled: u.contactDiscoveryEnabled !== false,
       email: isSelf ? (u.email || '') : null,
-      bio: u.bio || '',
+      bio: showBio ? (u.bio || '') : '',
       speakLang: u.speakLang || 'bn',
       listenLang: u.listenLang || 'en',
       verified: Boolean(u.verified),
       role: u.role || 'user',
       plan: u.plan || 'free',
-      online: isUserOnline(u.id),
-      lastSeenAt: u.lastSeenAt,
+      online: showOnline ? isUserOnline(u.id) : false,
+      lastSeenAt: showOnline ? u.lastSeenAt : null,
       ...(isSelf ? {
+        phoneVisibility: phoneVis,
+        profilePhotoVisibility: photoVis,
+        onlineVisibility: onlineVis,
+        bioVisibility: bioVis,
+        contactSyncEnabled: Boolean(u.contactSyncEnabled),
+        contactSyncConsentAt: u.contactSyncConsentAt || null,
         translationConsent: Boolean(u.translationConsent),
         smartNotesConsent: Boolean(u.smartNotesConsent),
         dpdpConsentAt: u.dpdpConsentAt || null,
@@ -208,6 +296,37 @@ function createBTalkModule(deps) {
         translationQuotaChars: (PLAN_QUOTAS[u.plan || 'free']?.monthlyTranslationChars || 25000) + (u.translationBonusChars || 0),
         createdAt: u.createdAt
       } : {})
+    };
+  }
+
+  function serializeSavedContact(sc, viewerId) {
+    let linkedUser = null;
+    if (sc.linkedUserId) {
+      const found = store.db.users.find((u) => u.id === sc.linkedUserId && u.status === 'active');
+      if (found) linkedUser = found;
+    } else if (sc.phone) {
+      const matched = findDiscoverableUserByPhone(sc.phone, viewerId);
+      if (matched) linkedUser = matched;
+    }
+    const blockedByMe = linkedUser
+      ? store.db.blocks.some((b) => b.blockerId === viewerId && b.blockedId === linkedUser.id)
+      : false;
+    const rel = linkedUser ? getContactRelation(viewerId, linkedUser.id) : null;
+    return {
+      id: sc.id,
+      name: sc.name,
+      phone: sc.phone || '',
+      countryCode: sc.countryCode || '+91',
+      email: sc.email || '',
+      notes: sc.notes || '',
+      source: sc.source || 'manual',
+      favorite: Boolean(sc.favorite),
+      linkedUserId: linkedUser ? linkedUser.id : (sc.linkedUserId || null),
+      relationStatus: rel ? rel.status : 'none',
+      blockedByMe,
+      user: linkedUser ? sanitizePublicUser(linkedUser, viewerId) : null,
+      createdAt: sc.createdAt,
+      updatedAt: sc.updatedAt
     };
   }
 
@@ -444,7 +563,14 @@ function createBTalkModule(deps) {
           countryCode,
           phone,
           phoneVisible: Boolean(body.phoneVisible),
+          phoneVisibility: body.phoneVisible ? 'everyone' : 'nobody',
+          profilePhotoVisibility: 'everyone',
+          onlineVisibility: 'everyone',
+          bioVisibility: 'everyone',
+          avatarDataUrl: '',
           contactDiscoveryEnabled: body.contactDiscoveryEnabled !== false,
+          contactSyncEnabled: false,
+          contactSyncConsentAt: null,
           email: email || '',
           bio: '',
           speakLang,
@@ -651,8 +777,33 @@ function createBTalkModule(deps) {
         }
         if (typeof body.bio === 'string') user.bio = body.bio.trim().slice(0, 180);
         if (typeof body.email === 'string') user.email = body.email.trim().slice(0, 100);
-        if (typeof body.phoneVisible === 'boolean') user.phoneVisible = body.phoneVisible;
+        if (typeof body.avatarDataUrl === 'string') {
+          if (body.avatarDataUrl === '') {
+            user.avatarDataUrl = '';
+          } else if (body.avatarDataUrl.startsWith('data:image/') && body.avatarDataUrl.length <= 450000) {
+            user.avatarDataUrl = body.avatarDataUrl;
+          } else {
+            return sendJson(res, 400, { error: 'Profile photo must be an image under 350 KB.' });
+          }
+        }
+        const VIS_OPTS = ['everyone', 'contacts', 'nobody'];
+        if (VIS_OPTS.includes(body.phoneVisibility)) {
+          user.phoneVisibility = body.phoneVisibility;
+          user.phoneVisible = body.phoneVisibility === 'everyone';
+        } else if (typeof body.phoneVisible === 'boolean') {
+          user.phoneVisible = body.phoneVisible;
+          user.phoneVisibility = body.phoneVisible ? 'everyone' : 'nobody';
+        }
+        if (VIS_OPTS.includes(body.profilePhotoVisibility)) user.profilePhotoVisibility = body.profilePhotoVisibility;
+        if (VIS_OPTS.includes(body.onlineVisibility)) user.onlineVisibility = body.onlineVisibility;
+        if (VIS_OPTS.includes(body.bioVisibility)) user.bioVisibility = body.bioVisibility;
         if (typeof body.contactDiscoveryEnabled === 'boolean') user.contactDiscoveryEnabled = body.contactDiscoveryEnabled;
+        if (typeof body.contactSyncEnabled === 'boolean') {
+          user.contactSyncEnabled = body.contactSyncEnabled;
+          if (body.contactSyncEnabled && !user.contactSyncConsentAt) {
+            user.contactSyncConsentAt = new Date().toISOString();
+          }
+        }
         if (SUPPORTED_LANGS.includes(body.speakLang)) user.speakLang = body.speakLang;
         if (SUPPORTED_LANGS.includes(body.listenLang)) user.listenLang = body.listenLang;
         if (typeof body.translationConsent === 'boolean') user.translationConsent = body.translationConsent;
@@ -665,7 +816,8 @@ function createBTalkModule(deps) {
         user.lastSeenAt = new Date().toISOString();
         store.logAudit(user.id, 'user.profile_update', {
           translationConsent: user.translationConsent,
-          phoneVisible: user.phoneVisible
+          phoneVisibility: user.phoneVisibility,
+          contactSyncEnabled: Boolean(user.contactSyncEnabled)
         });
         store.saveNow();
         return sendJson(res, 200, { ok: true, user: sanitizePublicUser(user, user.id) });
@@ -680,6 +832,7 @@ function createBTalkModule(deps) {
         platform: 'Bimi Connect (Bright Career Technology Private Limited)',
         profile: sanitizePublicUser(user, user.id),
         contacts: store.db.contacts.filter((c) => c.userA === user.id || c.userB === user.id),
+        savedContacts: ensureSavedContactsArray().filter((sc) => sc.ownerUserId === user.id),
         translationUsage: store.db.translationUsage.filter((t) => t.userId === user.id),
         callSessions: store.db.callSessions.filter((c) => c.callerId === user.id || c.calleeIds.includes(user.id)),
         messagesSent: store.db.messages
@@ -701,6 +854,10 @@ function createBTalkModule(deps) {
       user.email = '';
       user.bio = '';
       user.username = '';
+      user.avatarDataUrl = '';
+      user.contactSyncEnabled = false;
+      user.contactSyncConsentAt = null;
+      store.db.savedContacts = ensureSavedContactsArray().filter((sc) => sc.ownerUserId !== user.id);
       store.db.sessions = store.db.sessions.filter((s) => s.userId !== user.id);
       store.db.invitations = store.db.invitations.filter((i) => i.creatorId !== user.id);
       store.logAudit(user.id, 'dpdp.account_deleted', {});
@@ -811,7 +968,357 @@ function createBTalkModule(deps) {
         })
         .filter(Boolean);
 
-      return sendJson(res, 200, { ok: true, accepted, incoming, outgoing, blocked });
+      const savedContacts = ensureSavedContactsArray()
+        .filter((sc) => sc.ownerUserId === user.id)
+        .map((sc) => serializeSavedContact(sc, user.id));
+      const syncedCount = savedContacts.filter((sc) => sc.source === 'phone-sync').length;
+
+      return sendJson(res, 200, {
+        ok: true,
+        accepted,
+        incoming,
+        outgoing,
+        blocked,
+        savedContacts,
+        syncStatus: {
+          enabled: Boolean(user.contactSyncEnabled),
+          consentAt: user.contactSyncConsentAt || null,
+          syncedCount
+        }
+      });
+    }
+
+    // ==================== 3b. PRIVATE SAVED CONTACT BOOK, EDIT NAME, REMOVE & PROFILE ====================
+    // Strictly private per-user contact list — NEVER exposed to any other user!
+    if (pathname === '/api/btalk/saved-contacts' && req.method === 'GET') {
+      const list = ensureSavedContactsArray()
+        .filter((sc) => sc.ownerUserId === user.id)
+        .map((sc) => serializeSavedContact(sc, user.id))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      return sendJson(res, 200, {
+        ok: true,
+        contacts: list,
+        syncStatus: {
+          enabled: Boolean(user.contactSyncEnabled),
+          consentAt: user.contactSyncConsentAt || null,
+          syncedCount: list.filter((c) => c.source === 'phone-sync').length
+        }
+      });
+    }
+
+    // Manual Add Contact (Works WITHOUT granting phone contact permission!)
+    if (pathname === '/api/btalk/saved-contacts' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const name = String(body.name || '').trim().slice(0, 80);
+        const rawPhone = String(body.phone || '').trim().slice(0, 32);
+        const countryCode = '+' + String(body.countryCode || '+91').replace(/[^0-9]/g, '').slice(0, 4);
+        const email = String(body.email || '').trim().slice(0, 100);
+        const notes = String(body.notes || '').trim().slice(0, 240);
+        const source = ['manual', 'btalk', 'phone-sync'].includes(body.source) ? body.source : 'manual';
+
+        if (!name || name.length < 1) {
+          return sendJson(res, 400, { error: 'Please enter a contact name.' });
+        }
+        if (source === 'phone-sync' && !body.permissionGranted) {
+          return sendJson(res, 403, { error: 'Explicit user permission is required to save synced phone contacts.' });
+        }
+
+        const { primaryKey } = normalizePhoneKeys(rawPhone, countryCode === '+' ? '+91' : countryCode);
+        if (!primaryKey && !body.linkedUserId) {
+          return sendJson(res, 400, { error: 'Please enter a valid mobile number (at least 7 digits).' });
+        }
+
+        const list = ensureSavedContactsArray();
+        let linkedUserId = body.linkedUserId || null;
+        if (!linkedUserId && rawPhone) {
+          const matched = findDiscoverableUserByPhone(rawPhone, user.id);
+          if (matched) linkedUserId = matched.id;
+        }
+        if (linkedUserId === user.id) linkedUserId = null;
+
+        // Deduplicate per owner by linkedUserId or normalized phone
+        let existing = list.find(
+          (sc) => sc.ownerUserId === user.id &&
+            ((linkedUserId && sc.linkedUserId === linkedUserId) || (primaryKey && sc.normalizedPhone === primaryKey))
+        );
+        const nowIso = new Date().toISOString();
+        if (existing) {
+          existing.name = name;
+          if (rawPhone) existing.phone = rawPhone;
+          if (primaryKey) existing.normalizedPhone = primaryKey;
+          if (email) existing.email = email;
+          if (typeof body.notes === 'string') existing.notes = notes;
+          if (linkedUserId) existing.linkedUserId = linkedUserId;
+          existing.updatedAt = nowIso;
+          store.saveNow();
+          return sendJson(res, 200, { ok: true, updated: true, contact: serializeSavedContact(existing, user.id) });
+        }
+
+        const entry = {
+          id: store.generateId('sc'),
+          ownerUserId: user.id,
+          name,
+          phone: rawPhone,
+          countryCode: countryCode === '+' ? '+91' : countryCode,
+          normalizedPhone: primaryKey,
+          email,
+          notes,
+          source,
+          favorite: Boolean(body.favorite),
+          linkedUserId,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        list.push(entry);
+        store.logAudit(user.id, 'contacts.saved_add', { source });
+        store.saveNow();
+        return sendJson(res, 201, { ok: true, contact: serializeSavedContact(entry, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Edit Saved Contact Name / Details (PATCH /api/btalk/saved-contacts/:id or POST /api/btalk/saved-contacts/update)
+    const savedContactPatchMatch = pathname.match(/^\/api\/btalk\/saved-contacts\/([a-zA-Z0-9_-]+)$/);
+    if (
+      (savedContactPatchMatch && (req.method === 'PATCH' || req.method === 'PUT')) ||
+      (pathname === '/api/btalk/saved-contacts/update' && req.method === 'POST')
+    ) {
+      try {
+        const body = await readJsonBody(req);
+        const scId = savedContactPatchMatch ? savedContactPatchMatch[1] : String(body.contactId || body.id || '');
+        const sc = ensureSavedContactsArray().find((x) => x.id === scId);
+        if (!sc) return sendJson(res, 404, { error: 'Saved contact not found.' });
+        if (sc.ownerUserId !== user.id) {
+          return sendJson(res, 403, { error: 'Access denied: you can only edit your own contacts.' });
+        }
+        if (typeof body.name === 'string' && body.name.trim().length >= 1) {
+          sc.name = body.name.trim().slice(0, 80);
+        }
+        if (typeof body.phone === 'string') {
+          const cleanPhone = body.phone.trim().slice(0, 32);
+          sc.phone = cleanPhone;
+          sc.normalizedPhone = normalizePhoneKeys(cleanPhone, sc.countryCode || '+91').primaryKey;
+        }
+        if (typeof body.email === 'string') sc.email = body.email.trim().slice(0, 100);
+        if (typeof body.notes === 'string') sc.notes = body.notes.trim().slice(0, 240);
+        if (typeof body.favorite === 'boolean') sc.favorite = body.favorite;
+        sc.updatedAt = new Date().toISOString();
+        store.logAudit(user.id, 'contacts.saved_edit', { savedContactId: sc.id });
+        store.saveNow();
+        return sendJson(res, 200, { ok: true, contact: serializeSavedContact(sc, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Delete Saved Contact (DELETE /api/btalk/saved-contacts/:id or POST /api/btalk/saved-contacts/delete)
+    if (
+      (savedContactPatchMatch && req.method === 'DELETE') ||
+      (pathname === '/api/btalk/saved-contacts/delete' && req.method === 'POST')
+    ) {
+      try {
+        const body = req.method === 'POST' ? await readJsonBody(req) : {};
+        const scId = savedContactPatchMatch ? savedContactPatchMatch[1] : String(body.contactId || body.id || '');
+        const list = ensureSavedContactsArray();
+        const sc = list.find((x) => x.id === scId);
+        if (!sc) return sendJson(res, 404, { error: 'Saved contact not found.' });
+        if (sc.ownerUserId !== user.id) {
+          return sendJson(res, 403, { error: 'Access denied: you can only delete your own contacts.' });
+        }
+        store.db.savedContacts = list.filter((x) => x.id !== scId);
+        store.logAudit(user.id, 'contacts.saved_delete', { savedContactId: scId });
+        store.saveNow();
+        return sendJson(res, 200, { ok: true, deletedId: scId });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Edit Custom Saved Contact Name (Alias) for ANY Registered BTalk Contact (Private to Owner Only)
+    if (pathname === '/api/btalk/contacts/alias' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const targetUserId = String(body.targetUserId || '');
+        const savedName = String(body.savedName || body.name || '').trim().slice(0, 80);
+        const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 240) : undefined;
+        if (!targetUserId || targetUserId === user.id) {
+          return sendJson(res, 400, { error: 'Invalid target contact.' });
+        }
+        const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+        if (!target) return sendJson(res, 404, { error: 'Contact user not found.' });
+        if (!savedName) return sendJson(res, 400, { error: 'Saved contact name cannot be empty.' });
+
+        const list = ensureSavedContactsArray();
+        let entry = list.find((sc) => sc.ownerUserId === user.id && sc.linkedUserId === targetUserId);
+        const nowIso = new Date().toISOString();
+        if (entry) {
+          entry.name = savedName;
+          if (notes !== undefined) entry.notes = notes;
+          entry.updatedAt = nowIso;
+        } else {
+          const visPhone = canSeeField(
+            target.phoneVisibility || (target.phoneVisible ? 'everyone' : 'nobody'),
+            false,
+            Boolean(getContactRelation(user.id, target.id)?.status === 'accepted'),
+            isBlockedBetween(user.id, target.id)
+          ) ? `${target.countryCode || '+91'} ${target.phone || ''}`.trim() : '';
+          entry = {
+            id: store.generateId('sc'),
+            ownerUserId: user.id,
+            name: savedName,
+            phone: visPhone,
+            countryCode: target.countryCode || '+91',
+            normalizedPhone: normalizePhoneKeys(visPhone, target.countryCode || '+91').primaryKey,
+            email: '',
+            notes: notes || '',
+            source: 'btalk',
+            favorite: false,
+            linkedUserId: target.id,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          };
+          list.push(entry);
+        }
+        store.logAudit(user.id, 'contacts.alias_updated', { targetUserId });
+        store.saveNow();
+        return sendJson(res, 200, {
+          ok: true,
+          contact: serializeSavedContact(entry, user.id),
+          user: sanitizePublicUser(target, user.id)
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Remove Contact (Removes accepted/pending BTalk relation and optional private saved entry)
+    if (pathname === '/api/btalk/contacts/remove' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const targetUserId = String(body.targetUserId || '');
+        const savedContactId = String(body.savedContactId || '');
+        let removedRelation = false;
+        let removedSaved = false;
+
+        if (targetUserId) {
+          const before = store.db.contacts.length;
+          store.db.contacts = store.db.contacts.filter(
+            (c) => !((c.userA === user.id && c.userB === targetUserId) || (c.userA === targetUserId && c.userB === user.id))
+          );
+          removedRelation = store.db.contacts.length !== before;
+          const beforeSc = ensureSavedContactsArray().length;
+          store.db.savedContacts = store.db.savedContacts.filter(
+            (sc) => !(sc.ownerUserId === user.id && sc.linkedUserId === targetUserId)
+          );
+          if (store.db.savedContacts.length !== beforeSc) removedSaved = true;
+        }
+        if (savedContactId) {
+          const list = ensureSavedContactsArray();
+          const sc = list.find((x) => x.id === savedContactId && x.ownerUserId === user.id);
+          if (sc) {
+            store.db.savedContacts = list.filter((x) => x.id !== savedContactId);
+            removedSaved = true;
+          }
+        }
+        if (!removedRelation && !removedSaved) {
+          return sendJson(res, 404, { error: 'Contact not found.' });
+        }
+        store.logAudit(user.id, 'contacts.removed', { removedRelation, removedSaved });
+        store.saveNow();
+        if (targetUserId && removedRelation) {
+          pushToUser(targetUserId, 'contact-updated', { action: 'removed', byUserId: user.id });
+        }
+        return sendJson(res, 200, { ok: true, removedRelation, removedSaved });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Complete Contact Profile API (Registered User OR Private Saved Contact)
+    const profileMatch = pathname.match(/^\/api\/btalk\/contacts\/profile\/([a-zA-Z0-9_-]+)$/);
+    if (profileMatch && req.method === 'GET') {
+      const targetId = profileMatch[1];
+      const savedEntry = ensureSavedContactsArray().find(
+        (sc) => sc.ownerUserId === user.id && (sc.id === targetId || sc.linkedUserId === targetId)
+      );
+      const targetUserId = savedEntry?.linkedUserId || targetId;
+      const targetUser = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+
+      if (!savedEntry && !targetUser) {
+        return sendJson(res, 404, { error: 'Contact profile not found.' });
+      }
+
+      const rel = targetUser ? getContactRelation(user.id, targetUser.id) : null;
+      const blockedByMe = targetUser
+        ? store.db.blocks.some((b) => b.blockerId === user.id && b.blockedId === targetUser.id)
+        : false;
+      const commonGroups = targetUser
+        ? store.db.conversations
+            .filter((c) => c.type === 'group' && c.memberIds.includes(user.id) && c.memberIds.includes(targetUser.id))
+            .map((c) => ({ id: c.id, title: c.title, memberCount: c.memberIds.length }))
+        : [];
+
+      const sanitizedUser = targetUser ? sanitizePublicUser(targetUser, user.id) : null;
+      return sendJson(res, 200, {
+        ok: true,
+        profile: {
+          savedContactId: savedEntry?.id || null,
+          name: savedEntry?.name || sanitizedUser?.displayName || 'Contact',
+          officialName: sanitizedUser?.officialName || null,
+          phone: savedEntry?.phone || (sanitizedUser?.phone ? `${sanitizedUser.countryCode || ''} ${sanitizedUser.phone}`.trim() : ''),
+          email: savedEntry?.email || '',
+          notes: savedEntry?.notes || '',
+          source: savedEntry?.source || (targetUser ? 'btalk' : 'manual'),
+          favorite: Boolean(savedEntry?.favorite),
+          registered: Boolean(targetUser),
+          relationStatus: rel ? rel.status : 'none',
+          blockedByMe,
+          commonGroups,
+          user: sanitizedUser
+        }
+      });
+    }
+
+    // Enable / Disable Contact Synchronization Anytime
+    if (pathname === '/api/btalk/contacts/sync-toggle' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const enabled = Boolean(body.enabled);
+        user.contactSyncEnabled = enabled;
+        if (enabled) user.contactSyncConsentAt = new Date().toISOString();
+        store.logAudit(user.id, 'contacts.sync_toggle', { enabled });
+        store.saveNow();
+        return sendJson(res, 200, {
+          ok: true,
+          contactSyncEnabled: user.contactSyncEnabled,
+          contactSyncConsentAt: user.contactSyncConsentAt
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Revoke Contact Sync Permissions & Permanently Delete ALL Synced Contact Data for This User
+    if (
+      (pathname === '/api/btalk/contacts/sync-data' && req.method === 'DELETE') ||
+      (pathname === '/api/btalk/contacts/revoke-sync' && req.method === 'POST')
+    ) {
+      const list = ensureSavedContactsArray();
+      const before = list.length;
+      store.db.savedContacts = list.filter((sc) => !(sc.ownerUserId === user.id && sc.source === 'phone-sync'));
+      const deletedCount = before - store.db.savedContacts.length;
+      user.contactSyncEnabled = false;
+      user.contactSyncConsentAt = null;
+      store.logAudit(user.id, 'contacts.sync_revoked_and_deleted', { deletedCount });
+      store.saveNow();
+      return sendJson(res, 200, {
+        ok: true,
+        contactSyncEnabled: false,
+        deletedCount,
+        message: 'Contact sync permission revoked and synced contact data permanently deleted.'
+      });
     }
 
     if (pathname === '/api/btalk/contacts/request' && req.method === 'POST') {
@@ -936,48 +1443,20 @@ function createBTalkModule(deps) {
       }
     }
 
-    // Privacy-Safe Phone Contact Matching (Permission-Gated, Indian +91 & International Normalization, Zero Persistent Contact Storage, Zero Phone Logging)
+    // Privacy-Safe Phone Contact Matching & Optional Permission-Gated Sync Storage (Zero Phone Logging)
     if (pathname === '/api/btalk/contacts/sync' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
         if (!body.permissionGranted) {
           return sendJson(res, 403, { error: 'Explicit user contact permission is required before matching.' });
         }
+        if (body.enableSync === true) {
+          user.contactSyncEnabled = true;
+          user.contactSyncConsentAt = new Date().toISOString();
+        } else if (body.saveSynced === true && user.contactSyncEnabled === false) {
+          return sendJson(res, 403, { error: 'Contact synchronization is disabled in your privacy settings.' });
+        }
         const rawEntries = Array.isArray(body.contacts) ? body.contacts.slice(0, 300) : [];
-
-        // Normalize phone numbers consistently (strips spaces/dashes/formatting & handles +91 / 0091 / 0-prefix)
-        const normalizeForMatch = (raw, defaultCc = '+91') => {
-          const cleaned = String(raw || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
-          let digits = cleaned.replace(/[^0-9]/g, '');
-          if (digits.startsWith('00') && digits.length > 10) digits = digits.slice(2);
-          if (digits.length < 7) return { keys: [], normalizedDisplay: cleaned };
-
-          const keys = new Set();
-          keys.add(digits);
-
-          // Indian +91 normalization (10-digit, 0 + 10-digit, 91 + 10-digit)
-          if (digits.length === 10) {
-            keys.add(digits);
-            keys.add(`91${digits}`);
-          } else if (digits.length === 11 && digits.startsWith('0')) {
-            const ten = digits.slice(1);
-            keys.add(ten);
-            keys.add(`91${ten}`);
-          } else if (digits.length === 12 && digits.startsWith('91')) {
-            const ten = digits.slice(2);
-            keys.add(ten);
-            keys.add(digits);
-          } else if (digits.length > 10) {
-            keys.add(digits.slice(-10));
-          }
-
-          const ccDigits = String(defaultCc || '').replace(/[^0-9]/g, '');
-          if (ccDigits && digits.length === 10) {
-            keys.add(`${ccDigits}${digits}`);
-          }
-
-          return { keys: Array.from(keys), normalizedDisplay: cleaned };
-        };
 
         // Build transient in-memory lookup of active discoverable users (never exposes full database)
         const discoverableByKey = new Map();
@@ -986,18 +1465,21 @@ function createBTalkModule(deps) {
           if (u.contactDiscoveryEnabled === false) continue;
           if (isBlockedBetween(user.id, u.id)) continue;
           const uFull = `${u.countryCode || ''}${u.phone || ''}`;
-          const { keys } = normalizeForMatch(uFull || u.phone, u.countryCode || '+91');
+          const { keys } = normalizePhoneKeys(uFull || u.phone, u.countryCode || '+91');
           for (const k of keys) discoverableByKey.set(k, u);
         }
 
         const matchedMap = new Map();
         const notOnBimi = [];
         const seenMissing = new Set();
+        const savedList = ensureSavedContactsArray();
+        let savedSyncedCount = 0;
+        const nowIso = new Date().toISOString();
 
         for (const item of rawEntries) {
           const label = String(item?.name || '').normalize('NFC').trim().slice(0, 80) || 'Phone Contact';
           const rawPhone = String(item?.phone || '').trim().slice(0, 32);
-          const { keys } = normalizeForMatch(rawPhone);
+          const { keys, primaryKey } = normalizePhoneKeys(rawPhone);
           if (!keys.length) continue;
 
           let hit = null;
@@ -1005,6 +1487,35 @@ function createBTalkModule(deps) {
             if (discoverableByKey.has(k)) {
               hit = discoverableByKey.get(k);
               break;
+            }
+          }
+
+          // Persist to user's private savedContacts ONLY when user explicitly opted in (saveSynced: true)
+          if (body.saveSynced === true) {
+            const existingSc = savedList.find(
+              (sc) => sc.ownerUserId === user.id &&
+                ((hit && sc.linkedUserId === hit.id) || (primaryKey && sc.normalizedPhone === primaryKey))
+            );
+            if (!existingSc) {
+              savedList.push({
+                id: store.generateId('sc'),
+                ownerUserId: user.id,
+                name: label,
+                phone: rawPhone,
+                countryCode: '+91',
+                normalizedPhone: primaryKey,
+                email: String(item?.email || '').trim().slice(0, 100),
+                notes: '',
+                source: 'phone-sync',
+                favorite: false,
+                linkedUserId: hit ? hit.id : null,
+                createdAt: nowIso,
+                updatedAt: nowIso
+              });
+              savedSyncedCount++;
+            } else if (hit && !existingSc.linkedUserId) {
+              existingSc.linkedUserId = hit.id;
+              existingSc.updatedAt = nowIso;
             }
           }
 
@@ -1019,9 +1530,9 @@ function createBTalkModule(deps) {
               });
             }
           } else {
-            const primaryKey = keys[0];
-            if (!seenMissing.has(primaryKey)) {
-              seenMissing.add(primaryKey);
+            const missKey = keys[0];
+            if (!seenMissing.has(missKey)) {
+              seenMissing.add(missKey);
               notOnBimi.push({ name: label, phone: rawPhone });
             }
           }
@@ -1030,13 +1541,16 @@ function createBTalkModule(deps) {
         // Privacy protection: log ONLY aggregate counts — never log phone numbers or contact names!
         store.logAudit(user.id, 'contacts.sync_match', {
           checkedCount: rawEntries.length,
-          matchedCount: matchedMap.size
+          matchedCount: matchedMap.size,
+          savedSyncedCount
         });
+        if (savedSyncedCount > 0 || body.enableSync === true) store.saveNow();
 
         return sendJson(res, 200, {
           ok: true,
           onBimi: Array.from(matchedMap.values()),
-          notOnBimi: notOnBimi.slice(0, 150)
+          notOnBimi: notOnBimi.slice(0, 150),
+          savedSyncedCount
         });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
@@ -1477,35 +1991,60 @@ function createBTalkModule(deps) {
       }
     }
 
-    // ==================== 6. CALLING & ONE-TAP CHAT-TO-MEET ====================
+    // ==================== 6. SINGLE & GROUP CALLING, MID-CALL ADD PARTICIPANT & TWO-WAY CALL TRANSLATION ====================
+    function serializeCallForViewer(call, viewerId) {
+      const allIds = Array.from(new Set([call.callerId, ...(call.calleeIds || [])]));
+      const participants = allIds
+        .map((uid) => store.db.users.find((u) => u.id === uid))
+        .filter(Boolean)
+        .map((u) => sanitizePublicUser(u, viewerId));
+      const startedMs = new Date(call.startedAt || Date.now()).getTime();
+      const endedMs = call.endedAt ? new Date(call.endedAt).getTime() : Date.now();
+      return {
+        ...call,
+        isGroup: Boolean(call.isGroup || (call.calleeIds && call.calleeIds.length > 1)),
+        joinedUserIds: Array.isArray(call.joinedUserIds) ? call.joinedUserIds : [call.callerId],
+        participants,
+        durationSec: call.endedAt ? Math.max(0, Math.round((endedMs - startedMs) / 1000)) : 0
+      };
+    }
+
     if (pathname === '/api/btalk/calls/start' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
         const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
         if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
 
-        const mode = ['voice', 'video', 'group-meet', 'text-voice'].includes(body.mode) ? body.mode : 'voice';
+        const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode) ? body.mode : 'voice';
         const roomCode = `BCT-TALK-${crypto.randomInt(1000, 9999)}`;
-        const calleeIds = conv.memberIds.filter((id) => id !== user.id);
+        const calleeIds = conv.memberIds.filter((id) => id !== user.id && !isBlockedBetween(user.id, id));
+        if (!calleeIds.length) {
+          return sendJson(res, 403, { error: 'Cannot place call: participant is blocked or unavailable.' });
+        }
 
         const call = {
           id: store.generateId('call'),
           conversationId: conv.id,
+          title: conv.type === 'group' ? conv.title : user.displayName,
+          isGroup: conv.type === 'group' || calleeIds.length > 1,
           callerId: user.id,
           callerName: user.displayName,
           calleeIds,
+          joinedUserIds: [user.id],
           mode,
           roomCode,
           status: 'ringing',
+          translationEnabled: body.translationEnabled !== false,
           startedAt: new Date().toISOString(),
           endedAt: null
         };
         store.db.callSessions.push(call);
 
-        // Post interactive Chat-to-Meet card in conversation so participants can join or upgrade smoothly
         const labelMap = {
           voice: 'Started a BTalk Voice Call',
           video: 'Started a BTalk Video Call',
+          'group-voice': 'Started a BTalk Group Audio Call',
+          'group-video': 'Started a BTalk Group Video Call',
           'text-voice': 'Started a Text-to-Voice Assist Call (Live Captions + Speech)',
           'group-meet': 'Upgraded chat to a BMeet Group Meeting'
         };
@@ -1514,7 +2053,7 @@ function createBTalkModule(deps) {
           conversationId: conv.id,
           senderId: user.id,
           kind: 'meet-invite',
-          text: `${labelMap[mode]} (Room ${roomCode})`,
+          text: `${labelMap[mode] || 'Started a BTalk Call'} (Room ${roomCode})`,
           lang: user.speakLang || 'en',
           attachment: null,
           meetMeta: {
@@ -1535,12 +2074,192 @@ function createBTalkModule(deps) {
 
         pushToUsers(conv.memberIds, 'message-new', { conversationId: conv.id, message: serializeMessage(msg) });
         pushToUsers(calleeIds, 'incoming-call', {
-          call,
+          call: serializeCallForViewer(call, user.id),
           conversationTitle: conv.type === 'group' ? conv.title : user.displayName,
           caller: sanitizePublicUser(user)
         });
 
-        return sendJson(res, 201, { ok: true, call, message: serializeMessage(msg) });
+        return sendJson(res, 201, { ok: true, call: serializeCallForViewer(call, user.id), message: serializeMessage(msg) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Direct Single or Group Audio/Video Call Creation (Search & Select Participants One-by-One)
+    if (pathname === '/api/btalk/calls/start-group' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const rawIds = Array.isArray(body.participantIds) ? body.participantIds : [];
+        const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode)
+          ? body.mode
+          : 'voice';
+
+        const validCallees = [];
+        for (const uid of new Set(rawIds)) {
+          if (!uid || uid === user.id) continue;
+          if (isBlockedBetween(user.id, uid)) continue;
+          const target = store.db.users.find((u) => u.id === uid && u.status === 'active');
+          if (target) validCallees.push(target);
+        }
+        if (!validCallees.length) {
+          return sendJson(res, 400, { error: 'Select at least one available BTalk contact to call.' });
+        }
+
+        const isGroup = validCallees.length > 1 || mode === 'group-voice' || mode === 'group-video' || mode === 'group-meet';
+        const callTitle = String(body.title || '').trim().slice(0, 60) ||
+          (isGroup ? `${user.displayName}'s Group Call (${validCallees.length + 1})` : validCallees[0].displayName);
+        const roomCode = `BCT-CALL-${crypto.randomInt(1000, 9999)}`;
+
+        let conv = null;
+        if (body.conversationId) {
+          conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        } else if (validCallees.length === 1) {
+          conv = getOrCreateDirectConversation(user.id, validCallees[0].id);
+        } else if (body.createGroupChat === true) {
+          conv = {
+            id: store.generateId('grp'),
+            type: 'group',
+            title: callTitle,
+            memberIds: [user.id, ...validCallees.map((u) => u.id)],
+            adminIds: [user.id],
+            createdBy: user.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          store.db.conversations.push(conv);
+        }
+
+        const call = {
+          id: store.generateId('call'),
+          conversationId: conv ? conv.id : null,
+          title: callTitle,
+          isGroup,
+          callerId: user.id,
+          callerName: user.displayName,
+          calleeIds: validCallees.map((u) => u.id),
+          joinedUserIds: [user.id],
+          mode,
+          roomCode,
+          status: 'ringing',
+          translationEnabled: body.translationEnabled !== false,
+          startedAt: new Date().toISOString(),
+          endedAt: null
+        };
+        store.db.callSessions.push(call);
+
+        if (conv) {
+          const msg = {
+            id: store.generateId('msg'),
+            conversationId: conv.id,
+            senderId: user.id,
+            kind: 'meet-invite',
+            text: `Started ${isGroup ? 'Group ' : ''}${mode.includes('video') ? 'Video' : 'Audio'} Call: ${callTitle} (Room ${roomCode})`,
+            lang: user.speakLang || 'en',
+            attachment: null,
+            meetMeta: { callId: call.id, roomCode, mode },
+            replyToId: null,
+            forwardedFrom: null,
+            editedAt: null,
+            deletedAt: null,
+            readBy: [user.id],
+            createdAt: call.startedAt
+          };
+          store.db.messages.push(msg);
+          conv.updatedAt = call.startedAt;
+          pushToUsers(conv.memberIds, 'message-new', { conversationId: conv.id, message: serializeMessage(msg) });
+        }
+
+        store.logAudit(user.id, 'calls.start_group', { callId: call.id, mode, participantCount: validCallees.length + 1 });
+        store.saveNow();
+
+        for (const callee of validCallees) {
+          pushToUser(callee.id, 'incoming-call', {
+            call: serializeCallForViewer(call, callee.id),
+            conversationTitle: callTitle,
+            caller: sanitizePublicUser(user, callee.id)
+          });
+        }
+
+        return sendJson(res, 201, {
+          ok: true,
+          call: serializeCallForViewer(call, user.id),
+          conversationId: conv ? conv.id : null
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Add Participant One-by-One During an Active Call
+    if (pathname === '/api/btalk/calls/add-participant' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const targetUserId = String(body.targetUserId || '');
+        let call = null;
+        if (body.callId) {
+          call = store.db.callSessions.find((c) => c.id === body.callId);
+        } else if (body.roomCode) {
+          const rc = String(body.roomCode).toUpperCase();
+          call = store.db.callSessions.slice().reverse().find(
+            (c) => c.roomCode === rc && c.status !== 'ended' && c.status !== 'declined'
+          );
+        }
+        if (!call) {
+          // Allow upgrading any active room to a tracked BTalk group call session seamlessly
+          const rc = String(body.roomCode || `BCT-CALL-${crypto.randomInt(1000, 9999)}`).toUpperCase();
+          call = {
+            id: store.generateId('call'),
+            conversationId: null,
+            title: `${user.displayName}'s Live Call`,
+            isGroup: true,
+            callerId: user.id,
+            callerName: user.displayName,
+            calleeIds: [],
+            joinedUserIds: [user.id],
+            mode: body.mode || 'group-video',
+            roomCode: rc,
+            status: 'active',
+            translationEnabled: true,
+            startedAt: new Date().toISOString(),
+            endedAt: null
+          };
+          store.db.callSessions.push(call);
+        }
+
+        const isMember = call.callerId === user.id || (call.calleeIds || []).includes(user.id);
+        if (!isMember) return sendJson(res, 403, { error: 'Only call participants can invite someone into this call.' });
+        if (!targetUserId || targetUserId === user.id) return sendJson(res, 400, { error: 'Select a valid contact.' });
+        if (isBlockedBetween(user.id, targetUserId)) {
+          return sendJson(res, 403, { error: 'Cannot add this contact due to block settings.' });
+        }
+        const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+        if (!target) return sendJson(res, 404, { error: 'Contact not found.' });
+
+        if (!call.calleeIds.includes(target.id)) {
+          call.calleeIds.push(target.id);
+        }
+        call.isGroup = true;
+        if (call.status === 'ended' || call.status === 'declined') call.status = 'active';
+        store.logAudit(user.id, 'calls.add_participant', { callId: call.id, targetUserId: target.id });
+        store.saveNow();
+
+        pushToUser(target.id, 'incoming-call', {
+          call: serializeCallForViewer(call, target.id),
+          conversationTitle: call.title || `${user.displayName}'s Group Call`,
+          caller: sanitizePublicUser(user, target.id),
+          addedMidCall: true
+        });
+        pushToUsers([call.callerId, ...call.calleeIds], 'call-participant-added', {
+          call: serializeCallForViewer(call, user.id),
+          addedUser: sanitizePublicUser(target, user.id),
+          byName: user.displayName
+        }, target.id);
+
+        return sendJson(res, 200, {
+          ok: true,
+          call: serializeCallForViewer(call, user.id),
+          addedUser: sanitizePublicUser(target, user.id)
+        });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -1553,29 +2272,118 @@ function createBTalkModule(deps) {
         if (!call) return sendJson(res, 404, { error: 'Call session not found.' });
         const allowed = call.callerId === user.id || call.calleeIds.includes(user.id);
         if (!allowed) return sendJson(res, 403, { error: 'Not a participant in this call.' });
+        if (!Array.isArray(call.joinedUserIds)) call.joinedUserIds = [call.callerId];
 
         const action = String(body.action || '');
-        if (action === 'accept') call.status = 'active';
-        else if (action === 'decline') {
-          call.status = 'declined';
-          call.endedAt = new Date().toISOString();
+        if (action === 'accept') {
+          call.status = 'active';
+          if (!call.joinedUserIds.includes(user.id)) call.joinedUserIds.push(user.id);
+        } else if (action === 'decline') {
+          if (!call.isGroup) {
+            call.status = 'declined';
+            call.endedAt = new Date().toISOString();
+          }
+        } else if (action === 'leave') {
+          call.joinedUserIds = call.joinedUserIds.filter((id) => id !== user.id);
+          if (call.joinedUserIds.length === 0) {
+            call.status = 'ended';
+            call.endedAt = new Date().toISOString();
+          }
         } else if (action === 'end') {
           call.status = 'ended';
           call.endedAt = new Date().toISOString();
-        } else if (action === 'upgrade' && ['video', 'group-meet'].includes(body.mode)) {
+        } else if (action === 'upgrade' && ['video', 'group-voice', 'group-video', 'group-meet'].includes(body.mode)) {
           call.mode = body.mode;
           call.status = 'active';
+        } else if (action === 'translation-toggle') {
+          if (!call.translationPrefs) call.translationPrefs = {};
+          call.translationPrefs[user.id] = {
+            enabled: Boolean(body.enabled),
+            speakLang: SUPPORTED_LANGS.includes(body.speakLang) ? body.speakLang : (user.speakLang || 'bn'),
+            listenLang: SUPPORTED_LANGS.includes(body.listenLang) ? body.listenLang : (user.listenLang || 'en')
+          };
+          call.translationEnabled = Object.values(call.translationPrefs).some((p) => p.enabled);
         }
         store.saveNow();
 
         pushToUsers([call.callerId, ...call.calleeIds], 'call-updated', {
-          call,
+          call: serializeCallForViewer(call, user.id),
           byUserId: user.id,
           byName: user.displayName,
           action
         }, user.id);
 
-        return sendJson(res, 200, { ok: true, call });
+        return sendJson(res, 200, { ok: true, call: serializeCallForViewer(call, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Real-Time Two-Way Call Voice Translation API (Audio & Video Calls)
+    if (pathname === '/api/btalk/calls/translate' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (body.grantConsent === true && !user.translationConsent) {
+          user.translationConsent = true;
+          store.logAudit(user.id, 'consent.translation_enabled', { source: 'live-call' });
+        }
+        const text = String(body.text || '').trim().slice(0, 1200);
+        if (!text) return sendJson(res, 400, { error: 'Nothing to translate.' });
+
+        const sourceLang = SUPPORTED_LANGS.includes(body.sourceLang) ? body.sourceLang : (user.speakLang || 'bn');
+        const targetLang = SUPPORTED_LANGS.includes(body.targetLang) ? body.targetLang : (user.listenLang || 'en');
+
+        const result = sourceLang === targetLang
+          ? { translated: text, engine: 'same-language' }
+          : await translateTextServer(text, sourceLang, targetLang);
+
+        let audioBase64 = null;
+        if (body.wantAudio) {
+          audioBase64 = await synthesizeSarvamTTS(result.translated, targetLang);
+        }
+
+        const estUsd = result.engine === 'bmeet-instant-dict' || result.engine === 'same-language'
+          ? 0
+          : Number(((text.length / 1000) * 0.0005).toFixed(6));
+        user.translationUsedChars = (user.translationUsedChars || 0) + text.length;
+        store.db.translationUsage.push({
+          id: store.generateId('tr'),
+          userId: user.id,
+          feature: 'btalk-live-call',
+          sourceLang,
+          targetLang,
+          chars: text.length,
+          engine: result.engine,
+          estimatedUsd: estUsd,
+          createdAt: new Date().toISOString()
+        });
+        store.scheduleSave();
+
+        if (body.callId) {
+          const call = store.db.callSessions.find((c) => c.id === body.callId);
+          if (call && (call.callerId === user.id || call.calleeIds.includes(user.id))) {
+            pushToUsers([call.callerId, ...call.calleeIds], 'call-translation', {
+              callId: call.id,
+              speakerId: user.id,
+              speakerName: user.displayName,
+              sourceLang,
+              targetLang,
+              originalText: text,
+              translatedText: result.translated,
+              createdAt: new Date().toISOString()
+            }, user.id);
+          }
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          originalText: text,
+          translated: result.translated,
+          sourceLang,
+          targetLang,
+          engine: result.engine,
+          audioBase64
+        });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -1583,9 +2391,10 @@ function createBTalkModule(deps) {
 
     if (pathname === '/api/btalk/calls/history' && req.method === 'GET') {
       const history = store.db.callSessions
-        .filter((c) => c.callerId === user.id || c.calleeIds.includes(user.id))
+        .filter((c) => c.callerId === user.id || (c.calleeIds || []).includes(user.id))
         .slice(-30)
-        .reverse();
+        .reverse()
+        .map((c) => serializeCallForViewer(c, user.id));
       return sendJson(res, 200, { ok: true, calls: history });
     }
 

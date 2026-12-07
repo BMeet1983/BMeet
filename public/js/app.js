@@ -7,6 +7,7 @@ const AppState = {
   displayName: 'Shyam (Host)',
   speakLang: 'bn',
   listenLang: 'en',
+  callTranslationEnabled: true,
   role: 'host',
   handRaised: false,
   spotlightMode: false,
@@ -428,6 +429,8 @@ function switchBimiModule(mod) {
 async function launchBMeetDirect(opts = {}) {
   AppState.roomCode = String(opts.roomCode || generateRoomCode()).replace(/[^A-Z0-9-]/g, '').toUpperCase() || 'BCT-2026';
   AppState.returnToBTalk = Boolean(opts.returnToBTalk);
+  AppState.callTranslationEnabled = opts.translationEnabled !== false;
+  updateCallTranslationBtn();
   const nameInp = document.getElementById('grNameInput');
   if (nameInp && opts.displayName) nameInp.value = opts.displayName;
   const spk = document.getElementById('grSpeakLang');
@@ -1125,10 +1128,49 @@ function pinTile(id) {
 }
 
 // ==================== MANY-TO-MANY LIVE VOICE TRANSLATOR ====================
+function updateCallTranslationBtn() {
+  const btn = document.getElementById('callTranslateToggleBtn');
+  if (!btn) return;
+  const on = AppState.callTranslationEnabled !== false;
+  btn.textContent = on ? '🌐 Translate: ON' : '🌐 Translate: OFF';
+  btn.classList.toggle('btn-teal-soft', on);
+  btn.classList.toggle('btn-outline', !on);
+}
+
+function syncCallTranslationPrefToBackend() {
+  if (typeof BTalkApp !== 'undefined' && BTalkApp.token && BTalkApp.activeCallId) {
+    BTalkApp.api('/api/btalk/calls/respond', {
+      method: 'POST',
+      body: {
+        callId: BTalkApp.activeCallId,
+        action: 'translation-toggle',
+        enabled: AppState.callTranslationEnabled !== false,
+        speakLang: AppState.speakLang,
+        listenLang: AppState.listenLang
+      }
+    }).catch(() => {});
+  }
+}
+
+function toggleCallTranslation() {
+  AppState.callTranslationEnabled = !(AppState.callTranslationEnabled !== false);
+  updateCallTranslationBtn();
+  if (!AppState.callTranslationEnabled && VoiceAI.listening) {
+    toggleLiveVoiceRecognition();
+  }
+  syncCallTranslationPrefToBackend();
+  showToast(
+    AppState.callTranslationEnabled
+      ? `🌐 Two-Way Live Translation ON (${VOICE_LANGS[AppState.speakLang]?.name} ↔ ${VOICE_LANGS[AppState.listenLang]?.name})`
+      : '🌐 Live Translation OFF — speaking & listening without translation'
+  );
+}
+
 function onLiveLanguageChanged() {
   AppState.speakLang = document.getElementById('liveSpeakLang').value;
   AppState.listenLang = document.getElementById('liveListenLang').value;
   postRoomEvent({ type: 'media-state', speakLang: AppState.speakLang, listenLang: AppState.listenLang });
+  syncCallTranslationPrefToBackend();
 
   const sName = VOICE_LANGS[AppState.speakLang]?.name;
   const lName = VOICE_LANGS[AppState.listenLang]?.name;
@@ -1191,7 +1233,10 @@ function handleIncomingInterimSpeech(ev) {
 
 function handleIncomingVoiceSpeech(ev) {
   const myListen = AppState.listenLang;
-  const translated = (ev.translations && ev.translations[myListen]) || ev.originalText;
+  const translationOn = AppState.callTranslationEnabled !== false;
+  const translated = translationOn
+    ? ((ev.translations && ev.translations[myListen]) || ev.originalText)
+    : ev.originalText;
   const srcName = VOICE_LANGS[ev.srcLang]?.name || ev.srcLang;
   const tgtName = VOICE_LANGS[myListen]?.name || myListen;
   const modeIcon = ev.inputMode === 'typed' ? '✍️ Typed → Voice' : '🎙';
@@ -1199,7 +1244,9 @@ function handleIncomingVoiceSpeech(ev) {
   document.getElementById('subInterim')?.classList.add('hidden');
   document.getElementById('subtitlesBox')?.classList.remove('hidden');
   document.getElementById('subOriginal').innerHTML = `${modeIcon} <strong>${escapeHtml(ev.speaker)}</strong> (${srcName}): “${escapeHtml(ev.originalText)}”`;
-  document.getElementById('subTranslated').innerHTML = `🔊 <strong>You Hear (${tgtName}):</strong> “${escapeHtml(translated)}”`;
+  document.getElementById('subTranslated').innerHTML = translationOn
+    ? `🔊 <strong>You Hear (${tgtName}):</strong> “${escapeHtml(translated)}”`
+    : `<span style="opacity:0.75;">🌐 Translation OFF — original speech shown above</span>`;
 
   appendTranscriptEntry({
     time: ev.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -1213,15 +1260,14 @@ function handleIncomingVoiceSpeech(ev) {
 
   const isSelf = ev.peerId === AppState.peerId;
   const isSoloRoom = (AppState.participants || []).length <= 1;
-  // Tactile alert for Deaf / Non-Speaking users when a remote speaker speaks
   if (!isSelf && AppState.assistMode === 'text-assist' && navigator.vibrate) {
     try { navigator.vibrate(60); } catch (_) {}
   }
 
-  // Always speak remote speech aloud in Voice-First Blind Mode, or when TTS is ON (avoid self-echo when peers are present)
-  if (!isSelf || isSoloRoom) {
+  // Speak translated audio aloud when Live Translation is ON (or in Voice-First Blind Mode)
+  if ((translationOn || AppState.assistMode === 'voice-assist') && (!isSelf || isSoloRoom)) {
     const forceVoice = AppState.assistMode === 'voice-assist';
-    VoiceAI.speakTranslated(translated, myListen, null, forceVoice);
+    VoiceAI.speakTranslated(translated, translationOn ? myListen : ev.srcLang, null, forceVoice);
   }
 }
 
@@ -1861,6 +1907,12 @@ function leaveMeeting() {
   }
   const backToBTalk = AppState.returnToBTalk;
   AppState.returnToBTalk = false;
+  if (typeof BTalkApp !== 'undefined' && BTalkApp.activeCallId && BTalkApp.token) {
+    const cid = BTalkApp.activeCallId;
+    BTalkApp.activeCallId = null;
+    BTalkApp.activeCall = null;
+    BTalkApp.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: cid, action: 'leave' } }).catch(() => {});
+  }
   if (backToBTalk) {
     document.getElementById('homeView')?.classList.add('hidden');
     document.getElementById('btalkView')?.classList.remove('hidden');

@@ -547,7 +547,224 @@ async function run() {
     assert.strictEqual(ntfRead.status, 200);
 
     console.log('PASS [10/10] BMeet & BTalk Branding, PWA Manifest/SW, Password Eye, Clean Logins, Unified Admin (/admin) & Auto-Update');
-    console.log('\nALL 10 END-TO-END SUITES PASSED SUCCESSFULLY!');
+
+    // ==================== 11. BTALK COMPLETE CONTACTS, PROFILE EDIT, PERMISSIONS & PRIVACY ISOLATION ====================
+    // Register a fresh 4th user (Priya) for strict privacy & group-call testing
+    const r4 = await req('POST', '/api/btalk/auth/register', {
+      displayName: 'Priya Verma',
+      username: 'priya_test',
+      countryCode: '+91',
+      phone: '9830099884',
+      pin: '4321',
+      speakLang: 'hi',
+      listenLang: 'bn',
+      phoneVisible: false,
+      dpdpConsent: true
+    });
+    assert.strictEqual(r4.status, 201);
+    const tok4 = r4.json.token;
+    const u4 = r4.json.user;
+
+    // Upload profile photo & set strict visibility controls on Priya
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const pUp = await req('POST', '/api/btalk/me/update', {
+      avatarDataUrl: tinyPng,
+      bio: 'Hindi Speaker in Mumbai',
+      profilePhotoVisibility: 'contacts',
+      phoneVisibility: 'nobody',
+      onlineVisibility: 'contacts'
+    }, tok4);
+    assert.strictEqual(pUp.status, 200);
+    assert.strictEqual(pUp.json.user.avatarDataUrl, tinyPng);
+    assert.strictEqual(pUp.json.user.profilePhotoVisibility, 'contacts');
+    assert.strictEqual(pUp.json.user.phoneVisibility, 'nobody');
+
+    // Non-contact (User 1) viewing Priya's profile must NOT see private phone or contacts-only photo
+    const profBefore = await req('GET', `/api/btalk/contacts/profile/${u4.id}`, null, tok1);
+    assert.strictEqual(profBefore.status, 200);
+    assert.strictEqual(profBefore.json.profile.user.phone, null);
+    assert.strictEqual(profBefore.json.profile.user.avatarDataUrl, '');
+
+    // Manual Add Contact WITHOUT phone contact permission
+    const manualAdd = await req('POST', '/api/btalk/saved-contacts', {
+      name: 'Client Bikash Office',
+      countryCode: '+91',
+      phone: '9876501234',
+      email: 'bikash@example.com',
+      notes: 'Kolkata client',
+      source: 'manual'
+    }, tok1);
+    assert.strictEqual(manualAdd.status, 201);
+    const savedId1 = manualAdd.json.contact.id;
+
+    // Strict Contact List Privacy Isolation: User 4 CANNOT read, edit, or delete User 1's saved contacts
+    const u4Saved = await req('GET', '/api/btalk/saved-contacts', null, tok4);
+    assert.strictEqual(u4Saved.status, 200);
+    assert.ok(!u4Saved.json.contacts.some((c) => c.id === savedId1));
+    const u4PatchFail = await req('PATCH', `/api/btalk/saved-contacts/${savedId1}`, { name: 'Hacked' }, tok4);
+    assert.strictEqual(u4PatchFail.status, 403);
+    const u4DelFail = await req('DELETE', `/api/btalk/saved-contacts/${savedId1}`, null, tok4);
+    assert.strictEqual(u4DelFail.status, 403);
+
+    // Owner edits saved contact name -> persisted in DB
+    const editSaved = await req('PATCH', `/api/btalk/saved-contacts/${savedId1}`, {
+      name: 'Bikash VIP Updated',
+      notes: 'Updated notes'
+    }, tok1);
+    assert.strictEqual(editSaved.status, 200);
+    assert.strictEqual(editSaved.json.contact.name, 'Bikash VIP Updated');
+
+    // Connect User 1 & Priya as accepted contacts, then edit custom saved alias for Priya
+    const connPriya = await req('POST', '/api/btalk/contacts/connect-matched', { targetUserId: u4.id }, tok1);
+    assert.strictEqual(connPriya.status, 200);
+    const aliasRes = await req('POST', '/api/btalk/contacts/alias', {
+      targetUserId: u4.id,
+      savedName: 'Priya Ji (Mumbai)',
+      notes: 'Hindi partner'
+    }, tok1);
+    assert.strictEqual(aliasRes.status, 200);
+    assert.strictEqual(aliasRes.json.user.displayName, 'Priya Ji (Mumbai)');
+
+    // Complete Contact Profile reflects custom saved name + official name + visible contacts-only photo, while phone stays private ('nobody')
+    const profAfter = await req('GET', `/api/btalk/contacts/profile/${u4.id}`, null, tok1);
+    assert.strictEqual(profAfter.status, 200);
+    assert.strictEqual(profAfter.json.profile.name, 'Priya Ji (Mumbai)');
+    assert.strictEqual(profAfter.json.profile.officialName, 'Priya Verma');
+    assert.strictEqual(profAfter.json.profile.user.avatarDataUrl, tinyPng);
+    assert.strictEqual(profAfter.json.profile.user.phone, null);
+
+    // User 3 must NEVER see User 1's private alias for Priya
+    const u3ProfPriya = await req('GET', `/api/btalk/contacts/profile/${u4.id}`, null, tok3);
+    assert.strictEqual(u3ProfPriya.status, 200);
+    assert.strictEqual(u3ProfPriya.json.profile.name, 'Priya Verma');
+
+    // Sync permission gate + saveSynced + toggle + revoke & delete synced data (keeps manual contacts!)
+    const noPermSync = await req('POST', '/api/btalk/contacts/sync', {
+      permissionGranted: false,
+      saveSynced: true,
+      contacts: [{ name: 'Phone Friend', phone: '9111222333' }]
+    }, tok1);
+    assert.strictEqual(noPermSync.status, 403);
+
+    const okPermSync = await req('POST', '/api/btalk/contacts/sync', {
+      permissionGranted: true,
+      enableSync: true,
+      saveSynced: true,
+      contacts: [{ name: 'Phone Friend Synced', phone: '9111222333' }]
+    }, tok1);
+    assert.strictEqual(okPermSync.status, 200);
+    assert.strictEqual(okPermSync.json.savedSyncedCount, 1);
+
+    const toggleOff = await req('POST', '/api/btalk/contacts/sync-toggle', { enabled: false }, tok1);
+    assert.strictEqual(toggleOff.status, 200);
+    assert.strictEqual(toggleOff.json.contactSyncEnabled, false);
+
+    // Revoke permission & permanently wipe synced contact data (manual saved contact must survive!)
+    const revokeRes = await req('DELETE', '/api/btalk/contacts/sync-data', null, tok1);
+    assert.strictEqual(revokeRes.status, 200);
+    assert.strictEqual(revokeRes.json.deletedCount, 1);
+    const u1SavedAfter = await req('GET', '/api/btalk/saved-contacts', null, tok1);
+    assert.ok(u1SavedAfter.json.contacts.some((c) => c.id === savedId1 && c.name === 'Bikash VIP Updated'));
+    assert.ok(!u1SavedAfter.json.contacts.some((c) => c.source === 'phone-sync'));
+
+    // Remove manual contact cleanly
+    const delManual = await req('DELETE', `/api/btalk/saved-contacts/${savedId1}`, null, tok1);
+    assert.strictEqual(delManual.status, 200);
+
+    console.log('PASS [11/12] BTalk Private Saved Contacts, Complete Profile, Name Editing, Visibility Controls & Sync Revocation');
+
+    // ==================== 12. SINGLE & GROUP CALLING, MID-CALL ADD PARTICIPANT & TWO-WAY VOICE TRANSLATION ====================
+    const u3 = reg3.json.user;
+    // Start a Group Video Call directly with Priya (u4)
+    const grpCallStart = await req('POST', '/api/btalk/calls/start-group', {
+      participantIds: [u4.id],
+      mode: 'group-video',
+      title: 'Kolkata-Mumbai Strategy Call',
+      translationEnabled: true
+    }, tok1);
+    assert.strictEqual(grpCallStart.status, 201);
+    const activeCallId = grpCallStart.json.call.id;
+    assert.strictEqual(grpCallStart.json.call.isGroup, true);
+
+    // Priya accepts the call
+    const accCall = await req('POST', '/api/btalk/calls/respond', { callId: activeCallId, action: 'accept' }, tok4);
+    assert.strictEqual(accCall.status, 200);
+    assert.strictEqual(accCall.json.call.status, 'active');
+
+    // Add 3rd participant (u3) ONE BY ONE during the active call
+    const addMid = await req('POST', '/api/btalk/calls/add-participant', {
+      callId: activeCallId,
+      targetUserId: u3.id
+    }, tok1);
+    assert.strictEqual(addMid.status, 200);
+    assert.ok(addMid.json.call.calleeIds.includes(u3.id));
+    assert.ok(addMid.json.call.participants.length >= 3);
+
+    // Toggle per-user live translation preference independently
+    const trPrefOff = await req('POST', '/api/btalk/calls/respond', {
+      callId: activeCallId,
+      action: 'translation-toggle',
+      enabled: false,
+      speakLang: 'bn',
+      listenLang: 'hi'
+    }, tok1);
+    assert.strictEqual(trPrefOff.status, 200);
+    const trPrefOn = await req('POST', '/api/btalk/calls/respond', {
+      callId: activeCallId,
+      action: 'translation-toggle',
+      enabled: true,
+      speakLang: 'bn',
+      listenLang: 'hi'
+    }, tok1);
+    assert.strictEqual(trPrefOn.status, 200);
+    assert.strictEqual(trPrefOn.json.call.translationEnabled, true);
+
+    // Real-Time Two-Way Voice Translation during call: User 1 speaks Bengali -> Hindi, Priya speaks Hindi -> Bengali
+    const bnToHi = await req('POST', '/api/btalk/calls/translate', {
+      callId: activeCallId,
+      text: 'নমস্কার, আজকের মিটিং শুরু করি',
+      sourceLang: 'bn',
+      targetLang: 'hi',
+      grantConsent: true
+    }, tok1);
+    assert.strictEqual(bnToHi.status, 200);
+    assert.ok(bnToHi.json.translated && bnToHi.json.translated.length > 0);
+    assert.strictEqual(bnToHi.json.targetLang, 'hi');
+
+    const hiToBn = await req('POST', '/api/btalk/calls/translate', {
+      callId: activeCallId,
+      text: 'नमस्ते, हम शुरू कर सकते हैं',
+      sourceLang: 'hi',
+      targetLang: 'bn',
+      grantConsent: true
+    }, tok4);
+    assert.strictEqual(hiToBn.status, 200);
+    assert.ok(hiToBn.json.translated && hiToBn.json.translated.length > 0);
+    assert.strictEqual(hiToBn.json.targetLang, 'bn');
+
+    // End call & verify Call History contains enriched participants
+    await req('POST', '/api/btalk/calls/respond', { callId: activeCallId, action: 'end' }, tok1);
+    const histRes = await req('GET', '/api/btalk/calls/history', null, tok1);
+    assert.strictEqual(histRes.status, 200);
+    const logged = histRes.json.calls.find((c) => c.id === activeCallId);
+    assert.ok(logged && logged.status === 'ended' && logged.participants.length >= 3);
+
+    // Block enforcement on calling & contact removal
+    await req('POST', '/api/btalk/contacts/block', { targetUserId: u3.id }, tok1);
+    const blockedAdd = await req('POST', '/api/btalk/calls/add-participant', {
+      callId: activeCallId,
+      targetUserId: u3.id
+    }, tok1);
+    assert.strictEqual(blockedAdd.status, 403);
+    await req('POST', '/api/btalk/contacts/unblock', { targetUserId: u3.id }, tok1);
+
+    // Remove accepted contact relation cleanly
+    const remRel = await req('POST', '/api/btalk/contacts/remove', { targetUserId: u4.id }, tok1);
+    assert.strictEqual(remRel.status, 200);
+    assert.strictEqual(remRel.json.removedRelation, true);
+
+    console.log('PASS [12/12] Single & Group Calling, Mid-Call Add Participant, Block Enforcement & Two-Way Live Voice Translation (BN <-> HI)');
+    console.log('\nALL 12 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();
     try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}

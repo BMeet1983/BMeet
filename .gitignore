@@ -32,5 +32,5 @@ android/local.properties
 android/capacitor-cordova-android-plugins/build/
 android/.idea/
 *.apk
-!releases/BMeet-BTalk-v1.5.apk
+!releases/BMeet-BTalk-v1.6.apk
 *.aab

@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=1.5">
-  <link rel="stylesheet" href="/css/btalk.css?v=1.5">
-  <link rel="stylesheet" href="/css/shell.css?v=1.5">
+  <link rel="stylesheet" href="/styles.css?v=1.6">
+  <link rel="stylesheet" href="/css/btalk.css?v=1.6">
+  <link rel="stylesheet" href="/css/shell.css?v=1.6">
 </head>
 <body>
 
@@ -438,6 +438,7 @@
       </select>
 
       <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 Live Translate</button>
+      <button class="btn btn-teal-soft btn-xs" id="callTranslateToggleBtn" onclick="toggleCallTranslation()" title="Enable or Disable Two-Way Live Voice Translation">🌐 Translate: ON</button>
       <button class="btn btn-gold btn-xs" id="demoRunBtn" onclick="toggleFourLangDemoInRoom()">▶ 4-Lang Demo</button>
       <select id="liveAssistMode" class="mini-select" onchange="setAssistMode(this.value)" aria-label="Call Assist Mode" title="Switch Accessibility Mode Live">
         <option value="standard">♿ Standard</option>
@@ -451,6 +452,7 @@
       <button class="btn btn-outline btn-xs" id="lowNetBtn" onclick="toggleLowNetworkMode()" title="Audio-Only / Low Network Mode">📶 Low Data</button>
       <button class="btn btn-teal-soft btn-xs" id="copyRoomLinkBtn" onclick="copyMeetingLinkQuick()" title="Copy Meeting Link">🔗 Copy Link</button>
       <button class="btn btn-outline btn-xs" id="layoutBtn" onclick="toggleGridLayout()" title="Switch Grid / Spotlight">⊞ Spotlight</button>
+      <button class="btn btn-blue btn-xs" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="Search &amp; Add BTalk Contacts to This Call">➕ Add People</button>
       <button class="btn btn-outline btn-xs" onclick="openShareModal()">📤 Invite</button>
       <button class="icon-mini" id="meetThemeToggleBtn" onclick="toggleTheme()" title="Theme">☀️</button>
       <button class="close-x sm-x" onclick="leaveMeeting()" title="Leave Meeting">✕</button>
@@ -559,7 +561,10 @@
           </div>
           <div id="waitingListEl"></div>
         </div>
-        <div class="sec-mini-title">In This Meeting</div>
+        <div class="sec-mini-title" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>In This Meeting</span>
+          <button class="btn btn-blue btn-xxs" onclick="BTalkApp.openInCallAddParticipantModal()">➕ Add Participant</button>
+        </div>
         <div id="participantsListEl" class="people-list"></div>
       </div>
 
@@ -892,6 +897,7 @@
             <h2 style="margin:0;">BTalk <span class="bt-id-pill" id="btMyIdBadge" onclick="BTalkApp.copyMyId()" title="Click to copy your BTalk ID">BIMI-1001</span></h2>
           </div>
           <div style="display:flex;align-items:center;gap:5px;">
+            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.openGroupCallModal()" title="New Audio/Video or Group Call">📞 Call</button>
             <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openNewGroupModal()" title="New Group">+ Group</button>
             <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openInviteModal()">🔗 Invite</button>
           </div>
@@ -935,8 +941,8 @@
 
       <div id="btChatActive" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
         <div class="bt-chat-header">
-          <div class="bt-chat-head-left">
-            <button class="btn btn-outline btn-xs bt-back-btn" onclick="BTalkApp.closeMobileChat()">←</button>
+          <div class="bt-chat-head-left" style="cursor:pointer;" onclick="BTalkApp.openActiveChatContactProfile()" title="View Contact Profile">
+            <button class="btn btn-outline btn-xs bt-back-btn" onclick="event.stopPropagation();BTalkApp.closeMobileChat()">←</button>
             <div class="bt-avatar" id="btActiveAvatar">BM</div>
             <div>
               <div class="bt-chat-head-title" id="btActiveTitle">Conversation</div>
@@ -1003,7 +1009,7 @@
   </div>
 </div>
 
-<!-- Create Group Modal -->
+<!-- Create Group Modal (Searchable One-by-One Participant Picker) -->
 <div id="newGroupModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('newGroupModal')">
   <div class="modal-box">
     <button class="close-x modal-x" onclick="BTalkApp.closeModal('newGroupModal')">✕</button>
@@ -1013,10 +1019,96 @@
       <input type="text" id="btGroupTitleInput" placeholder="e.g. Kolkata Business Team">
     </div>
     <div class="bt-form-row">
-      <label>Select Accepted Contacts</label>
-      <div id="btGroupMemberPicker" style="max-height:200px;overflow-y:auto;"></div>
+      <label>Search &amp; Add Participants One by One</label>
+      <div class="contact-search-field" style="margin-bottom:6px;">
+        <span class="contact-search-ico" aria-hidden="true">🔍</span>
+        <input type="search" id="btGroupMemberSearch" placeholder="Search contacts by name, ID, or phone..." autocomplete="off" oninput="BTalkApp.renderGroupMemberPicker()">
+      </div>
+      <div id="btGroupSelectedChips" class="selected-chips-bar"></div>
+      <div id="btGroupMemberPicker" style="max-height:190px;overflow-y:auto;"></div>
     </div>
-    <button class="btn btn-blue full-w" onclick="BTalkApp.createGroup()">Create Group</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+      <button class="btn btn-blue" style="flex:1;" onclick="BTalkApp.createGroup(false)">💬 Create Group Chat</button>
+      <button class="btn btn-teal" style="flex:1;" onclick="BTalkApp.createGroup(true)">📹 Create &amp; Video Call</button>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Add & Permanently Save Contact Modal (No Phone Permission Required) -->
+<div id="manualAddContactModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('manualAddContactModal')">
+  <div class="modal-box">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('manualAddContactModal')">✕</button>
+    <h3>➕ Add &amp; Save Contact</h3>
+    <p class="small-muted">Permanently save a contact in your private BTalk contact book — no phone permission required.</p>
+    <form onsubmit="BimiShell.submitManualAddContact(event)">
+      <div class="bt-form-row">
+        <label for="manualAddName">Contact Name *</label>
+        <input type="text" id="manualAddName" placeholder="e.g. Rahul Sharma" required>
+      </div>
+      <div class="bt-grid-2">
+        <div class="bt-form-row">
+          <label for="manualAddCc">Country Code</label>
+          <input type="text" id="manualAddCc" value="+91" maxlength="5">
+        </div>
+        <div class="bt-form-row">
+          <label for="manualAddPhone">Mobile Number *</label>
+          <input type="tel" id="manualAddPhone" placeholder="e.g. 9876543210" required>
+        </div>
+      </div>
+      <div class="bt-form-row">
+        <label for="manualAddEmail">Email (Optional)</label>
+        <input type="email" id="manualAddEmail" placeholder="name@example.com">
+      </div>
+      <div class="bt-form-row">
+        <label for="manualAddNotes">Notes / Company (Optional)</label>
+        <input type="text" id="manualAddNotes" placeholder="e.g. Client, Team Lead...">
+      </div>
+      <button type="submit" class="btn btn-teal full-w" style="margin-top:6px;">💾 Save to BTalk Contacts</button>
+    </form>
+  </div>
+</div>
+
+<!-- New Single or Group Audio/Video Call Modal (Search & Add Participants One-by-One) -->
+<div id="groupCallModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('groupCallModal')">
+  <div class="modal-box">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('groupCallModal')">✕</button>
+    <h3>📞 New Audio / Video Group Call</h3>
+    <p class="small-muted">Search and add one or more contacts below to start a 1-on-1 or Group Audio/Video Call with live two-way voice translation.</p>
+    <div class="bt-form-row">
+      <label for="btCallTitleInput">Call Name (Optional for Group Calls)</label>
+      <input type="text" id="btCallTitleInput" placeholder="e.g. Sales Sync / Family Call">
+    </div>
+    <div class="bt-form-row">
+      <label>Search &amp; Add Participants One by One</label>
+      <div class="contact-search-field" style="margin-bottom:6px;">
+        <span class="contact-search-ico" aria-hidden="true">🔍</span>
+        <input type="search" id="btGroupCallSearch" placeholder="Search contacts by name, BTalk ID, or number..." autocomplete="off" oninput="BTalkApp.renderGroupCallPicker()">
+      </div>
+      <div id="btGroupCallSelectedChips" class="selected-chips-bar"></div>
+      <div id="btGroupCallPickerList" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+    <label class="bt-check" style="margin:6px 0 10px;">
+      <input type="checkbox" id="btGroupCallTranslateChk" checked>
+      <span>🌐 Enable Live Two-Way Voice Translation (each person hears their chosen language)</span>
+    </label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-teal" style="flex:1;" onclick="BTalkApp.launchSelectedGroupCall('voice')">📞 Start Audio Call</button>
+      <button type="button" class="btn btn-blue" style="flex:1;" onclick="BTalkApp.launchSelectedGroupCall('video')">📹 Start Video Call</button>
+    </div>
+  </div>
+</div>
+
+<!-- In-Call Add Participant Modal (Search & Ring People One-by-One Mid-Call) -->
+<div id="inCallAddParticipantModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('inCallAddParticipantModal')">
+  <div class="modal-box">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('inCallAddParticipantModal')">✕</button>
+    <h3>➕ Add Participant to Live Call</h3>
+    <p class="small-muted">Search any BTalk contact and tap <strong>+ Ring &amp; Add</strong> to invite them into this active call one by one.</p>
+    <div class="contact-search-field" style="margin-bottom:8px;">
+      <span class="contact-search-ico" aria-hidden="true">🔍</span>
+      <input type="search" id="btInCallSearchInput" placeholder="Search contact by name, BTalk ID, or phone..." autocomplete="off" oninput="BTalkApp.renderInCallParticipantPicker()">
+    </div>
+    <div id="btInCallParticipantList" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 </div>
 
@@ -1198,8 +1290,12 @@
     <div id="btImportedContactsList" class="contact-pick-list"></div>
 
     <!-- Explicit Consent Check CTA (Sends ONLY checked contact phone numbers to backend) -->
-    <button type="button" id="btCheckSelectedBtn" class="btn btn-blue btn-sm full-w hidden" style="margin-top:8px;" onclick="BTalkApp.checkSelectedImportedContacts()" disabled>
-      🔍 Check Selected on BMeet &amp; BTalk (0)
+    <label class="bt-check" style="margin:8px 0 4px;">
+      <input type="checkbox" id="btSaveSyncedContactsChk" checked>
+      <span>💾 Permanently save selected contacts to my private BTalk contact book (only visible to me; revoke &amp; delete anytime)</span>
+    </label>
+    <button type="button" id="btCheckSelectedBtn" class="btn btn-blue btn-sm full-w hidden" style="margin-top:6px;" onclick="BTalkApp.checkSelectedImportedContacts()" disabled>
+      🔍 Sync &amp; Check Selected on BMeet &amp; BTalk (0)
     </button>
 
     <!-- Account Matching Results: Already on BMeet & BTalk vs Not yet on BMeet & BTalk -->
@@ -1259,8 +1355,9 @@
       </div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="btn btn-teal btn-xs" id="waLoadPhoneContactsBtn" onclick="BimiShell.triggerPhoneContactSync()">📱 Load Phone Contacts</button>
-      <button class="btn btn-outline btn-xs" onclick="BTalkApp.openAddContactModal()">+ Find</button>
+      <button class="btn btn-blue btn-xs" id="waAddManualContactBtn" onclick="BimiShell.openManualAddContactModal()">+ Add Contact</button>
+      <button class="btn btn-teal btn-xs" id="waLoadPhoneContactsBtn" onclick="BimiShell.triggerPhoneContactSync()">📱 Sync Phone</button>
+      <button class="btn btn-outline btn-xs" onclick="BTalkApp.openAddContactModal()">🔍 Find User</button>
     </div>
   </div>
 
@@ -1277,11 +1374,13 @@
       </label>
     </div>
     <div id="waContactsPermissionStrip" class="bt-legal-box" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <span id="waContactsStatusText">📱 Tap <strong>Contacts</strong> to pick phone contacts on Android Chrome/Edge (HTTPS) and check who is on <strong>BMeet &amp; BTalk</strong>.</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Load Phone Contacts</button>
+      <span id="waContactsStatusText">🔒 <strong>Contact Sync Privacy:</strong> Phone contacts are never accessed or uploaded without your explicit permission. You can add contacts manually anytime.</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button class="btn btn-blue btn-xs" onclick="BimiShell.openManualAddContactModal()">+ Manual Contact</button>
+        <button class="btn btn-teal btn-xs" onclick="BimiShell.triggerPhoneContactSync()">📱 Sync Phone Contacts</button>
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.openSyncContactsModal()">🔍 Select &amp; Match</button>
-        <button class="btn btn-outline btn-xs hidden" id="waClearSyncedBtn" onclick="BimiShell.clearSyncedPhoneContacts()">🗑️ Clear Imported</button>
+        <button class="btn btn-outline btn-xs" id="waToggleSyncBtn" onclick="BimiShell.toggleContactSyncPref()">🔄 Sync: OFF</button>
+        <button class="btn btn-danger btn-xs hidden" id="waRevokeSyncBtn" onclick="BimiShell.revokeAndDeleteSyncedContacts()">🗑️ Revoke &amp; Delete Synced</button>
       </div>
     </div>
     <div id="waContactsAlphaList"></div>
@@ -1469,13 +1568,13 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/js/android-app.js?v=1.5"></script>
-<script src="/js/i18n.js?v=1.5"></script>
-<script src="/js/webrtc.js?v=1.5"></script>
-<script src="/js/voice-ai.js?v=1.5"></script>
-<script src="/js/native-contacts.js?v=1.5"></script>
-<script src="/js/app.js?v=1.5"></script>
-<script src="/js/btalk.js?v=1.5"></script>
-<script src="/js/shell.js?v=1.5"></script>
+<script src="/js/android-app.js?v=1.6"></script>
+<script src="/js/i18n.js?v=1.6"></script>
+<script src="/js/webrtc.js?v=1.6"></script>
+<script src="/js/voice-ai.js?v=1.6"></script>
+<script src="/js/native-contacts.js?v=1.6"></script>
+<script src="/js/app.js?v=1.6"></script>
+<script src="/js/btalk.js?v=1.6"></script>
+<script src="/js/shell.js?v=1.6"></script>
 </body>
 </html>

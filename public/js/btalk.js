@@ -10,7 +10,14 @@ const BTalkApp = {
   sideTab: 'chats',
   conversations: [],
   contacts: { accepted: [], incoming: [], outgoing: [], blocked: [] },
+  savedContacts: [],
+  syncStatus: { enabled: false, consentAt: null, syncedCount: 0 },
   calls: [],
+  activeCallId: null,
+  activeCall: null,
+  selectedGroupMembers: new Set(),
+  selectedGroupCallMembers: new Set(),
+  pendingAvatarDataUrl: null,
   scheduledMeetings: [],
   activeConvId: null,
   activeConv: null,
@@ -414,12 +421,32 @@ const BTalkApp = {
 
     es.addEventListener('call-updated', (e) => {
       const { call, action, byName } = JSON.parse(e.data);
+      if (this.activeCallId && call?.id === this.activeCallId) this.activeCall = call;
       if (this.incomingCall && this.incomingCall.call.id === call.id && (action === 'end' || action === 'decline')) {
         this.closeModal('incomingCallModal');
         this.incomingCall = null;
       }
       if (action === 'decline') showToast(`📞 ${byName} declined the call`);
       if (action === 'accept') showToast(`📞 ${byName} joined the call`);
+      if (action === 'leave') showToast(`📞 ${byName} left the call`);
+    });
+
+    es.addEventListener('call-participant-added', (e) => {
+      const { call, addedUser, byName } = JSON.parse(e.data);
+      if (this.activeCallId && call?.id === this.activeCallId) this.activeCall = call;
+      showToast(`➕ ${byName} invited ${addedUser?.displayName || 'a contact'} to the call`);
+    });
+
+    es.addEventListener('call-translation', (e) => {
+      const data = JSON.parse(e.data);
+      if (typeof AppState !== 'undefined' && AppState.callTranslationEnabled === false) return;
+      const origEl = document.getElementById('subOriginal');
+      const transEl = document.getElementById('subTranslated');
+      if (origEl) origEl.textContent = `${data.speakerName} (${String(data.sourceLang || '').toUpperCase()}): ${data.originalText}`;
+      if (transEl) transEl.textContent = `🔊 ${String(data.targetLang || '').toUpperCase()}: ${data.translatedText}`;
+      if (typeof VoiceAI !== 'undefined' && data.translatedText) {
+        VoiceAI.speakTranslated(data.translatedText, data.targetLang || this.user?.listenLang || 'en');
+      }
     });
 
     es.addEventListener('app-config-updated', (e) => {
@@ -505,7 +532,7 @@ const BTalkApp = {
       return `
         <div class="bt-conv-item ${isActive ? 'active' : ''}" onclick="BTalkApp.openConversation('${c.id}')">
           <div class="bt-avatar ${c.type === 'group' ? 'group' : ''}">
-            ${escapeHtml(getInitials(c.title))}
+            ${c.type === 'direct' && c.otherUser?.avatarDataUrl ? `<img src="${escapeHtml(c.otherUser.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(c.title))}
             ${isOnline ? '<span class="bt-online-dot"></span>' : ''}
           </div>
           <div class="bt-conv-meta">
@@ -534,6 +561,12 @@ const BTalkApp = {
       outgoing: data.outgoing || [],
       blocked: data.blocked || []
     };
+    this.savedContacts = data.savedContacts || [];
+    this.syncStatus = data.syncStatus || { enabled: Boolean(this.user?.contactSyncEnabled), consentAt: null, syncedCount: 0 };
+    if (this.user && data.syncStatus) {
+      this.user.contactSyncEnabled = Boolean(data.syncStatus.enabled);
+      this.user.contactSyncConsentAt = data.syncStatus.consentAt || null;
+    }
     this.suggestions = sugRes.ok ? (sugRes.data.suggestions || []) : [];
     const reqBadge = document.getElementById('btReqCountBadge');
     if (reqBadge) {
@@ -547,13 +580,18 @@ const BTalkApp = {
   renderContactsList() {
     const el = document.getElementById('btSideContacts');
     if (!el) return;
-    let html = '';
+    let html = `
+      <div style="display:flex;gap:6px;padding:6px 0 8px;flex-wrap:wrap;">
+        <button class="btn btn-blue btn-xxs" style="flex:1;" onclick="BimiShell.openManualAddContactModal()">+ Add Contact</button>
+        <button class="btn btn-teal btn-xxs" style="flex:1;" onclick="BimiShell.navigate('contacts',{navCtx:'bitk'})">📱 Full Contacts</button>
+      </div>
+    `;
 
     if (this.contacts.incoming.length) {
       html += `<div class="bt-section-label">Incoming Requests (${this.contacts.incoming.length})</div>`;
       html += this.contacts.incoming.map((r) => `
         <div class="bt-contact-card">
-          <div>
+          <div style="cursor:pointer;" onclick="BimiShell.openContactProfileById('${r.user.id}')">
             <div style="font-weight:700;font-size:0.85rem;">${escapeHtml(r.user.displayName)}</div>
             <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(r.user.btalkId)} • @${escapeHtml(r.user.username)}</div>
           </div>
@@ -565,22 +603,39 @@ const BTalkApp = {
       `).join('');
     }
 
-    html += `<div class="bt-section-label">Accepted Contacts (${this.contacts.accepted.length})</div>`;
+    html += `<div class="bt-section-label">BTalk Contacts (${this.contacts.accepted.length})</div>`;
     if (!this.contacts.accepted.length) {
-      html += `<div style="padding:10px;font-size:0.8rem;color:var(--muted);">No contacts yet. Tap <strong>📱 Phone Contacts</strong> to auto-match people already on Bimi Connect!</div>`;
+      html += `<div style="padding:10px;font-size:0.8rem;color:var(--muted);">No accepted BTalk contacts yet. Add manually or sync with permission!</div>`;
     } else {
       html += this.contacts.accepted.map((c) => `
         <div class="bt-contact-card">
-          <div>
+          <div style="cursor:pointer;min-width:0;flex:1;" onclick="BimiShell.openContactProfileById('${c.user.id}')">
             <div style="font-weight:700;font-size:0.85rem;">
               ${c.user.online ? '🟢 ' : ''}${escapeHtml(c.user.displayName)} ${c.user.verified ? '✓' : ''}
             </div>
-            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(c.user.btalkId)} • @${escapeHtml(c.user.username)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(c.user.btalkId)} • Tap for Profile</div>
           </div>
           <div style="display:flex;gap:4px;">
             <button class="btn btn-blue btn-xxs" onclick="BTalkApp.startDirectChat('${c.user.id}')">Chat</button>
-            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.blockUser('${c.user.id}')" title="Block">🚫</button>
+            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.quickDirectCall('${c.user.id}','voice')" title="Audio Call">📞</button>
+            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.quickDirectCall('${c.user.id}','video')" title="Video Call">📹</button>
           </div>
+        </div>
+      `).join('');
+    }
+
+    const manualSavedOnly = (this.savedContacts || []).filter(
+      (sc) => !sc.user || !this.contacts.accepted.some((a) => a.user.id === sc.user.id)
+    );
+    if (manualSavedOnly.length) {
+      html += `<div class="bt-section-label">Saved Contacts (${manualSavedOnly.length})</div>`;
+      html += manualSavedOnly.map((sc) => `
+        <div class="bt-contact-card">
+          <div style="cursor:pointer;min-width:0;flex:1;" onclick="BimiShell.openContactProfileById('${sc.id}')">
+            <div style="font-weight:700;font-size:0.84rem;">${escapeHtml(sc.name)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(sc.phone || sc.user?.btalkId || '')} • ${sc.source === 'phone-sync' ? 'Synced' : 'Saved'}</div>
+          </div>
+          <button class="btn btn-outline btn-xxs" onclick="BimiShell.openContactProfileById('${sc.id}')">Profile</button>
         </div>
       `).join('');
     }
@@ -630,23 +685,33 @@ const BTalkApp = {
     this.calls = data.calls || [];
     const el = document.getElementById('btSideCalls');
     if (!el) return;
+    let html = `
+      <div style="padding:6px 0 10px;display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BTalkApp.openGroupCallModal()">📞 New Audio / Group Call</button>
+        <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Group Video Call</button>
+      </div>
+    `;
     if (!this.calls.length) {
-      el.innerHTML = `<div style="padding:18px;font-size:0.82rem;color:var(--muted);text-align:center;">No voice or video calls yet. Start one directly from any BTalk chat!</div>`;
+      el.innerHTML = html + `<div style="padding:18px;font-size:0.82rem;color:var(--muted);text-align:center;">No voice or video calls yet. Tap above to start a 1-on-1 or Group Call with live voice translation!</div>`;
       return;
     }
-    el.innerHTML = this.calls.map((c) => {
-      const ico = c.mode === 'voice' ? '📞' : c.mode === 'video' ? '📹' : '👥';
+    html += this.calls.map((c) => {
+      const isVid = String(c.mode || '').includes('video') || c.mode === 'group-meet';
+      const ico = c.isGroup ? (isVid ? '👥📹' : '👥📞') : (isVid ? '📹' : '📞');
       const when = new Date(c.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const names = (c.participants || []).filter((p) => p.id !== this.user?.id).map((p) => p.displayName).join(', ');
+      const dur = c.durationSec > 0 ? ` • ${c.durationSec}s` : '';
       return `
         <div class="bt-contact-card">
-          <div>
-            <div style="font-weight:700;font-size:0.84rem;">${ico} ${escapeHtml(c.roomCode)}</div>
-            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(c.callerName)} • ${escapeHtml(c.status)} • ${escapeHtml(when)}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;">${ico} ${escapeHtml(c.title || names || c.roomCode)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(names || c.callerName)} • ${escapeHtml(c.status)}${dur} • ${escapeHtml(when)}</div>
           </div>
-          <button class="btn btn-blue btn-xxs" onclick="BTalkApp.joinCallRoom('${escapeHtml(c.roomCode)}', '${c.mode === 'voice' ? 'voice' : 'video'}')">Rejoin</button>
+          <button class="btn btn-blue btn-xxs" onclick="BTalkApp.joinCallRoom('${escapeHtml(c.roomCode)}', '${isVid ? 'video' : 'voice'}', '${escapeHtml(c.id)}', ${c.translationEnabled !== false})">Join</button>
         </div>
       `;
     }).join('');
+    el.innerHTML = html;
   },
 
   // ==================== CHAT THREAD & MESSAGING ====================
@@ -678,7 +743,11 @@ const BTalkApp = {
     const title = document.getElementById('btActiveTitle');
     const sub = document.getElementById('btActiveSub');
     if (av) {
-      av.textContent = getInitials(this.activeConv.title);
+      if (this.activeConv.type === 'direct' && this.activeConv.otherUser?.avatarDataUrl) {
+        av.innerHTML = `<img src="${escapeHtml(this.activeConv.otherUser.avatarDataUrl)}" alt="">`;
+      } else {
+        av.textContent = getInitials(this.activeConv.title);
+      }
       av.classList.toggle('group', this.activeConv.type === 'group');
     }
     if (title) title.textContent = this.activeConv.title;
@@ -997,25 +1066,53 @@ const BTalkApp = {
   },
 
   // ==================== ONE-TAP CHAT-TO-MEET & CALLING ====================
+  openActiveChatContactProfile() {
+    if (!this.activeConv) return;
+    if (this.activeConv.type === 'direct' && this.activeConv.otherUser?.id && typeof BimiShell !== 'undefined') {
+      BimiShell.openContactProfileById(this.activeConv.otherUser.id);
+    } else if (this.activeConv.type === 'group') {
+      const names = (this.activeConv.members || []).map((m) => `${m.displayName} (${m.btalkId})`).join(', ');
+      showToast(`👥 ${this.activeConv.title}: ${names}`);
+    }
+  },
+
+  async quickDirectCall(targetUserId, mode = 'voice') {
+    const { ok, data } = await this.api('/api/btalk/calls/start-group', {
+      method: 'POST',
+      body: { participantIds: [targetUserId], mode, translationEnabled: true }
+    });
+    if (!ok) return showToast(data.error || 'Could not start call');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    showToast(`📞 Calling...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, true);
+  },
+
   async startChatToMeet(mode) {
     if (!this.activeConvId) return;
     const { ok, data } = await this.api('/api/btalk/calls/start', {
       method: 'POST',
-      body: { conversationId: this.activeConvId, mode }
+      body: { conversationId: this.activeConvId, mode, translationEnabled: true }
     });
     if (!ok) return showToast(data.error || 'Could not start call');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
     showToast(`📞 Connecting ${mode === 'voice' ? 'Voice Call' : mode === 'video' ? 'Video Call' : 'BMeet Group Meeting'}...`);
-    this.joinCallRoom(data.call.roomCode, mode);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, data.call.translationEnabled !== false);
   },
 
-  joinCallRoom(roomCode, mode = 'video') {
+  joinCallRoom(roomCode, mode = 'video', callId = null, translationEnabled = true) {
+    if (callId) this.activeCallId = callId;
     if (mode === 'text-voice' && typeof setAssistMode === 'function') {
       setAssistMode('text-assist', false);
     }
+    const audioOnly = mode === 'voice' || mode === 'group-voice' || AppState.assistMode === 'voice-assist';
     if (typeof launchBMeetDirect === 'function') {
       launchBMeetDirect({
         roomCode,
-        audioOnly: mode === 'voice' || AppState.assistMode === 'voice-assist',
+        audioOnly,
+        callId: callId || this.activeCallId || null,
+        translationEnabled: translationEnabled !== false,
         displayName: this.user?.displayName || 'Bimi User',
         speakLang: this.user?.speakLang || 'bn',
         listenLang: this.user?.listenLang || 'en',
@@ -1106,8 +1203,10 @@ const BTalkApp = {
     const call = this.incomingCall.call;
     this.incomingCall = null;
     this.closeModal('incomingCallModal');
+    this.activeCallId = call.id;
+    this.activeCall = call;
     await this.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: call.id, action: 'accept' } });
-    this.joinCallRoom(call.roomCode, mode);
+    this.joinCallRoom(call.roomCode, mode, call.id, call.translationEnabled !== false);
   },
 
   async declineIncomingCall() {
@@ -1463,14 +1562,17 @@ const BTalkApp = {
   async runContactSyncMatch(contactsList) {
     const box = document.getElementById('btSyncResultsBox');
     if (box) box.innerHTML = '<div class="small-muted">Checking selected numbers securely against BMeet &amp; BTalk...</div>';
+    const saveSynced = Boolean(document.getElementById('btSaveSyncedContactsChk')?.checked);
     const { ok, data } = await this.api('/api/btalk/contacts/sync', {
       method: 'POST',
-      body: { permissionGranted: true, contacts: contactsList }
+      body: { permissionGranted: true, enableSync: true, saveSynced, contacts: contactsList }
     });
     if (!ok) {
       if (box) box.innerHTML = `<div class="bt-error-box">${escapeHtml(data.error || 'Contact matching failed')}</div>`;
       return;
     }
+    if (this.user) this.user.contactSyncEnabled = true;
+    await this.loadContacts();
 
     const onBimi = data.onBimi || [];
     const notOnBimi = data.notOnBimi || [];
@@ -1685,26 +1787,81 @@ const BTalkApp = {
     this.loadContacts();
   },
 
-  openNewGroupModal() {
-    const picker = document.getElementById('btGroupMemberPicker');
-    if (!picker) return;
-    if (!this.contacts.accepted.length) {
-      picker.innerHTML = `<div class="small-muted">Accept at least one BTalk contact first to create a group.</div>`;
-    } else {
-      picker.innerHTML = this.contacts.accepted.map((c) => `
-        <label class="bt-check">
-          <input type="checkbox" class="bt-grp-chk" value="${c.user.id}">
-          <span><strong>${escapeHtml(c.user.displayName)}</strong> (${escapeHtml(c.user.btalkId)})</span>
-        </label>
-      `).join('');
+  getCallableContactsPool() {
+    const map = new Map();
+    for (const c of this.contacts.accepted || []) {
+      map.set(c.user.id, c.user);
     }
-    document.getElementById('btGroupTitleInput').value = '';
+    for (const sc of this.savedContacts || []) {
+      if (sc.user && !sc.blockedByMe && !map.has(sc.user.id)) {
+        map.set(sc.user.id, { ...sc.user, displayName: sc.name || sc.user.displayName });
+      }
+    }
+    for (const s of this.suggestions || []) {
+      if (!map.has(s.id)) map.set(s.id, s);
+    }
+    return Array.from(map.values()).sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  },
+
+  openNewGroupModal() {
+    this.selectedGroupMembers = new Set();
+    const inp = document.getElementById('btGroupTitleInput');
+    if (inp) inp.value = '';
+    const search = document.getElementById('btGroupMemberSearch');
+    if (search) search.value = '';
+    this.renderGroupMemberPicker();
     document.getElementById('newGroupModal')?.classList.remove('hidden');
   },
 
-  async createGroup() {
+  toggleGroupMember(uid) {
+    if (this.selectedGroupMembers.has(uid)) this.selectedGroupMembers.delete(uid);
+    else this.selectedGroupMembers.add(uid);
+    this.renderGroupMemberPicker();
+  },
+
+  renderGroupMemberPicker() {
+    const picker = document.getElementById('btGroupMemberPicker');
+    const chips = document.getElementById('btGroupSelectedChips');
+    if (!picker) return;
+    const q = (document.getElementById('btGroupMemberSearch')?.value || '').trim().toLowerCase();
+    const pool = (this.contacts.accepted || []).map((c) => c.user);
+
+    if (chips) {
+      const selUsers = pool.filter((u) => this.selectedGroupMembers.has(u.id));
+      chips.innerHTML = selUsers.map((u) => `
+        <span class="selected-chip">${escapeHtml(u.displayName)} <button type="button" onclick="BTalkApp.toggleGroupMember('${u.id}')">✕</button></span>
+      `).join('');
+    }
+
+    const filtered = q
+      ? pool.filter((u) =>
+          (u.displayName || '').toLowerCase().includes(q) ||
+          (u.btalkId || '').toLowerCase().includes(q) ||
+          (u.phone || '').includes(q)
+        )
+      : pool;
+
+    if (!filtered.length) {
+      picker.innerHTML = `<div class="small-muted">${pool.length ? 'No matching contacts.' : 'Accept at least one BTalk contact first to create a group.'}</div>`;
+      return;
+    }
+    picker.innerHTML = filtered.map((u) => {
+      const added = this.selectedGroupMembers.has(u.id);
+      return `
+        <div class="bt-contact-card">
+          <div>
+            <div style="font-weight:700;font-size:0.84rem;">${escapeHtml(u.displayName)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(u.btalkId)}</div>
+          </div>
+          <button type="button" class="btn ${added ? 'btn-teal' : 'btn-outline'} btn-xxs" onclick="BTalkApp.toggleGroupMember('${u.id}')">${added ? '✓ Added' : '+ Add'}</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  async createGroup(startVideoCall = false) {
     const title = document.getElementById('btGroupTitleInput')?.value.trim();
-    const memberIds = Array.from(document.querySelectorAll('.bt-grp-chk:checked')).map((el) => el.value);
+    const memberIds = Array.from(this.selectedGroupMembers);
     const { ok, data } = await this.api('/api/btalk/conversations/group', {
       method: 'POST',
       body: { title, memberIds }
@@ -1712,8 +1869,154 @@ const BTalkApp = {
     if (!ok) return showToast(data.error || 'Could not create group');
     this.closeModal('newGroupModal');
     await this.loadConversations();
-    this.openConversation(data.conversation.id);
+    await this.openConversation(data.conversation.id);
     showToast(`👥 Group "${title}" created!`);
+    if (startVideoCall) {
+      this.startChatToMeet('group-video');
+    }
+  },
+
+  // ==================== SINGLE & GROUP CALLING + IN-CALL ADD PARTICIPANT ====================
+  openGroupCallModal(preselectedIds = [], defaultMode = 'voice') {
+    if (!this.user) {
+      showToast('Please sign in first to place BTalk calls.');
+      if (typeof BimiShell !== 'undefined') BimiShell.openModule('bitk');
+      return;
+    }
+    this.selectedGroupCallMembers = new Set(Array.isArray(preselectedIds) ? preselectedIds : []);
+    this._groupCallDefaultMode = defaultMode;
+    const titleEl = document.getElementById('btCallTitleInput');
+    if (titleEl) titleEl.value = '';
+    const searchEl = document.getElementById('btGroupCallSearch');
+    if (searchEl) searchEl.value = '';
+    this.renderGroupCallPicker();
+    document.getElementById('groupCallModal')?.classList.remove('hidden');
+  },
+
+  toggleGroupCallMember(uid) {
+    if (this.selectedGroupCallMembers.has(uid)) this.selectedGroupCallMembers.delete(uid);
+    else this.selectedGroupCallMembers.add(uid);
+    this.renderGroupCallPicker();
+  },
+
+  renderGroupCallPicker() {
+    const listEl = document.getElementById('btGroupCallPickerList');
+    const chipsEl = document.getElementById('btGroupCallSelectedChips');
+    if (!listEl) return;
+    const q = (document.getElementById('btGroupCallSearch')?.value || '').trim().toLowerCase();
+    const pool = this.getCallableContactsPool();
+
+    if (chipsEl) {
+      const chosen = pool.filter((u) => this.selectedGroupCallMembers.has(u.id));
+      chipsEl.innerHTML = chosen.length
+        ? chosen.map((u) => `<span class="selected-chip">${escapeHtml(u.displayName)} <button type="button" onclick="BTalkApp.toggleGroupCallMember('${u.id}')">✕</button></span>`).join('')
+        : '<span class="small-muted" style="margin:0;">Tap + Add below to pick participants one by one</span>';
+    }
+
+    const filtered = q
+      ? pool.filter((u) =>
+          (u.displayName || '').toLowerCase().includes(q) ||
+          (u.btalkId || '').toLowerCase().includes(q) ||
+          (u.username || '').toLowerCase().includes(q) ||
+          (u.phone || '').includes(q)
+        )
+      : pool;
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="small-muted center-text" style="padding:12px;">No matching BTalk contacts found.</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((u) => {
+      const added = this.selectedGroupCallMembers.has(u.id);
+      return `
+        <div class="bt-contact-card">
+          <div>
+            <div style="font-weight:700;font-size:0.84rem;">${u.online ? '🟢 ' : ''}${escapeHtml(u.displayName)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(u.btalkId)}${u.phone ? ' • ' + escapeHtml(u.phone) : ''}</div>
+          </div>
+          <button type="button" class="btn ${added ? 'btn-teal' : 'btn-blue'} btn-xxs" onclick="BTalkApp.toggleGroupCallMember('${u.id}')">${added ? '✓ Selected' : '+ Add'}</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  async launchSelectedGroupCall(baseMode = 'voice') {
+    const participantIds = Array.from(this.selectedGroupCallMembers);
+    if (!participantIds.length) {
+      return showToast('Please add at least one participant to start the call.');
+    }
+    const title = document.getElementById('btCallTitleInput')?.value.trim() || '';
+    const translationEnabled = Boolean(document.getElementById('btGroupCallTranslateChk')?.checked);
+    const mode = participantIds.length > 1 ? (baseMode === 'video' ? 'group-video' : 'group-voice') : baseMode;
+
+    const { ok, data } = await this.api('/api/btalk/calls/start-group', {
+      method: 'POST',
+      body: { participantIds, mode, title, translationEnabled, createGroupChat: participantIds.length > 1 }
+    });
+    if (!ok) return showToast(data.error || 'Could not start call');
+    this.closeModal('groupCallModal');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    this.loadCallHistory();
+    this.loadConversations();
+    showToast(`📞 Ringing ${participantIds.length} participant(s)...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, translationEnabled);
+  },
+
+  openInCallAddParticipantModal() {
+    if (!this.user) {
+      return showToast('Sign in to your BTalk account to ring & add contacts directly into this call.');
+    }
+    const inp = document.getElementById('btInCallSearchInput');
+    if (inp) inp.value = '';
+    this.renderInCallParticipantPicker();
+    document.getElementById('inCallAddParticipantModal')?.classList.remove('hidden');
+  },
+
+  renderInCallParticipantPicker() {
+    const listEl = document.getElementById('btInCallParticipantList');
+    if (!listEl) return;
+    const q = (document.getElementById('btInCallSearchInput')?.value || '').trim().toLowerCase();
+    const alreadyIds = new Set([this.user?.id, ...(this.activeCall?.calleeIds || [])]);
+    const pool = this.getCallableContactsPool().filter((u) => !alreadyIds.has(u.id));
+    const filtered = q
+      ? pool.filter((u) =>
+          (u.displayName || '').toLowerCase().includes(q) ||
+          (u.btalkId || '').toLowerCase().includes(q) ||
+          (u.phone || '').includes(q)
+        )
+      : pool;
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="small-muted center-text" style="padding:12px;">No additional BTalk contacts found to add. You can also share the room link via Invite.</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((u) => `
+      <div class="bt-contact-card">
+        <div>
+          <div style="font-weight:700;font-size:0.84rem;">${u.online ? '🟢 ' : ''}${escapeHtml(u.displayName)}</div>
+          <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(u.btalkId)}</div>
+        </div>
+        <button type="button" class="btn btn-teal btn-xxs" onclick="BTalkApp.addParticipantToLiveCall('${u.id}')">➕ Ring &amp; Add</button>
+      </div>
+    `).join('');
+  },
+
+  async addParticipantToLiveCall(targetUserId) {
+    const { ok, data } = await this.api('/api/btalk/calls/add-participant', {
+      method: 'POST',
+      body: {
+        callId: this.activeCallId || null,
+        roomCode: (typeof AppState !== 'undefined' && AppState.roomCode) || null,
+        targetUserId,
+        mode: (typeof AppState !== 'undefined' && AppState.lowNetworkMode) ? 'group-voice' : 'group-video'
+      }
+    });
+    if (!ok) return showToast(data.error || 'Could not add participant');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    showToast(`📞 Ringing ${data.addedUser?.displayName || 'contact'} to join this call!`);
+    this.renderInCallParticipantPicker();
   },
 
   async openShareContactInChatModal() {
@@ -2079,18 +2382,36 @@ const BTalkApp = {
       showToast('Sign in or create your unified Bimi Connect account');
       return;
     }
+    this.pendingAvatarDataUrl = null;
     const u = this.user;
     const pct = Math.min(100, Math.round(((u.translationUsedChars || 0) / (u.translationQuotaChars || 25000)) * 100));
+    const visOpt = (cur) => `
+      <option value="everyone" ${cur === 'everyone' ? 'selected' : ''}>Everyone</option>
+      <option value="contacts" ${cur === 'contacts' ? 'selected' : ''}>My Contacts Only</option>
+      <option value="nobody" ${cur === 'nobody' ? 'selected' : ''}>Nobody (Private)</option>
+    `;
     const body = document.getElementById('profileModalBody');
     body.innerHTML = `
       <div class="bt-contact-card" style="margin-top:8px;">
-        <div>
-          <div style="font-weight:800;font-size:1rem;">${escapeHtml(u.displayName)} ${u.verified ? '✓' : ''} ${u.role === 'admin' ? '<span class="badge-mini">Admin</span>' : ''}</div>
-          <div style="font-size:0.78rem;color:var(--muted);">
-            BTalk ID: <strong>${escapeHtml(u.btalkId)}</strong> • @${escapeHtml(u.username)} • ${escapeHtml((u.countryCode || '') + ' ' + (u.phone || ''))}
+        <div class="prof-photo-row">
+          <div class="prof-photo-preview" id="profAvatarPreview">
+            ${u.avatarDataUrl ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(u.displayName))}
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:1rem;">${escapeHtml(u.displayName)} ${u.verified ? '✓' : ''} ${u.role === 'admin' ? '<span class="badge-mini">Admin</span>' : ''}</div>
+            <div style="font-size:0.78rem;color:var(--muted);">
+              BTalk ID: <strong>${escapeHtml(u.btalkId)}</strong> • @${escapeHtml(u.username)} • ${escapeHtml((u.countryCode || '') + ' ' + (u.phone || ''))}
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+              <label class="btn btn-outline btn-xxs" style="margin:0;cursor:pointer;">
+                📷 Change Photo
+                <input type="file" accept="image/*" class="hidden" onchange="BTalkApp.handleProfilePhotoSelect(event)">
+              </label>
+              ${u.avatarDataUrl ? `<button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.removeProfilePhoto()">Remove</button>` : ''}
+              <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.copyMyId()">📋 Copy ID</button>
+            </div>
           </div>
         </div>
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.copyMyId()">📋 Copy ID</button>
       </div>
 
       <div class="bt-grid-2" style="margin-top:10px;">
@@ -2113,6 +2434,11 @@ const BTalkApp = {
       </div>
 
       <div class="bt-form-row" style="margin-top:4px;">
+        <label>About / Bio</label>
+        <input type="text" id="profBio" value="${escapeHtml(u.bio || '')}" placeholder="e.g. Available on BTalk &amp; BMeet">
+      </div>
+
+      <div class="bt-form-row" style="margin-top:4px;">
         <label>♿ Accessibility Call Mode (বোবা / অন্ধ সহায়তা)</label>
         <select id="profAssistMode">
           <option value="standard" ${(u.assistMode || 'standard') === 'standard' ? 'selected' : ''}>Standard Mode</option>
@@ -2121,12 +2447,34 @@ const BTalkApp = {
         </select>
       </div>
 
-      <label class="bt-check"><input type="checkbox" id="profDiscovery" ${u.contactDiscoveryEnabled !== false ? 'checked' : ''}><span>Enable WhatsApp-style Automatic Contact Matching (people with my number can find me)</span></label>
-      <label class="bt-check"><input type="checkbox" id="profPhoneVis" ${u.phoneVisible ? 'checked' : ''}><span>Show my phone number in manual search</span></label>
-      <label class="bt-check"><input type="checkbox" id="profTrConsent" ${u.translationConsent ? 'checked' : ''}><span>Opt-in to Bimi Language Bridge server-side AI translation</span></label>
-      <label class="bt-check"><input type="checkbox" id="profAccess" ${u.accessibilityMode ? 'checked' : ''}><span>Accessibility Mode (larger readable text)</span></label>
+      <div class="privacy-box-card">
+        <div style="font-weight:800;font-size:0.84rem;margin-bottom:8px;">🔒 Profile Visibility &amp; Contact Privacy Controls</div>
+        <div class="bt-grid-2">
+          <div class="bt-form-row">
+            <label for="profPhotoVis">Profile Picture Visibility</label>
+            <select id="profPhotoVis">${visOpt(u.profilePhotoVisibility || 'everyone')}</select>
+          </div>
+          <div class="bt-form-row">
+            <label for="profPhoneVisSelect">Phone Number Visibility</label>
+            <select id="profPhoneVisSelect">${visOpt(u.phoneVisibility || (u.phoneVisible ? 'everyone' : 'nobody'))}</select>
+          </div>
+          <div class="bt-form-row">
+            <label for="profOnlineVis">Online &amp; Last Seen</label>
+            <select id="profOnlineVis">${visOpt(u.onlineVisibility || 'everyone')}</select>
+          </div>
+          <div class="bt-form-row">
+            <label for="profBioVis">About / Bio Visibility</label>
+            <select id="profBioVis">${visOpt(u.bioVisibility || 'everyone')}</select>
+          </div>
+        </div>
+        <label class="bt-check"><input type="checkbox" id="profSyncEnabled" ${u.contactSyncEnabled ? 'checked' : ''}><span>Enable Phone Contact Synchronization (you can disable or delete synced data anytime)</span></label>
+        <label class="bt-check"><input type="checkbox" id="profDiscovery" ${u.contactDiscoveryEnabled !== false ? 'checked' : ''}><span>Allow people who have my phone number to discover me on BTalk</span></label>
+        <label class="bt-check"><input type="checkbox" id="profTrConsent" ${u.translationConsent ? 'checked' : ''}><span>Opt-in to Bimi Language Bridge real-time AI voice &amp; chat translation</span></label>
+        <label class="bt-check"><input type="checkbox" id="profAccess" ${u.accessibilityMode ? 'checked' : ''}><span>Accessibility Mode (larger readable text)</span></label>
+        <button type="button" class="btn btn-danger btn-xs" style="margin-top:6px;" onclick="BimiShell.revokeAndDeleteSyncedContacts()">🔒 Revoke Contact Permission &amp; Delete Synced Data</button>
+      </div>
 
-      <button class="btn btn-blue btn-sm full-w" style="margin-top:6px;" onclick="BTalkApp.saveProfile()">Save Profile Preferences</button>
+      <button class="btn btn-blue btn-sm full-w" style="margin-top:10px;" onclick="BTalkApp.saveProfile()">💾 Save Profile &amp; Privacy Preferences</button>
 
       <div class="bt-legal-box">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -2148,6 +2496,41 @@ const BTalkApp = {
     document.getElementById('profileModal')?.classList.remove('hidden');
   },
 
+  handleProfilePhotoSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        this.pendingAvatarDataUrl = dataUrl;
+        const prev = document.getElementById('profAvatarPreview');
+        if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="">`;
+        showToast('📷 Profile photo ready! Tap Save Profile to apply.');
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  },
+
+  removeProfilePhoto() {
+    this.pendingAvatarDataUrl = '';
+    const prev = document.getElementById('profAvatarPreview');
+    if (prev && this.user) prev.textContent = getInitials(this.user.displayName);
+    showToast('Photo cleared. Tap Save Profile to confirm.');
+  },
+
   langOptionsHtml(selected) {
     return Object.entries(VOICE_LANGS)
       .map(([k, v]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${v.name} (${v.code})</option>`)
@@ -2155,25 +2538,38 @@ const BTalkApp = {
   },
 
   async saveProfile() {
+    const phoneVisibility = document.getElementById('profPhoneVisSelect')?.value || 'nobody';
+    const payload = {
+      displayName: document.getElementById('profName')?.value.trim(),
+      username: document.getElementById('profUser')?.value.trim(),
+      bio: document.getElementById('profBio')?.value.trim(),
+      speakLang: document.getElementById('profSpeak')?.value,
+      listenLang: document.getElementById('profListen')?.value,
+      phoneVisibility,
+      phoneVisible: phoneVisibility === 'everyone',
+      profilePhotoVisibility: document.getElementById('profPhotoVis')?.value || 'everyone',
+      onlineVisibility: document.getElementById('profOnlineVis')?.value || 'everyone',
+      bioVisibility: document.getElementById('profBioVis')?.value || 'everyone',
+      contactSyncEnabled: Boolean(document.getElementById('profSyncEnabled')?.checked),
+      contactDiscoveryEnabled: Boolean(document.getElementById('profDiscovery')?.checked),
+      translationConsent: Boolean(document.getElementById('profTrConsent')?.checked),
+      accessibilityMode: Boolean(document.getElementById('profAccess')?.checked),
+      assistMode: document.getElementById('profAssistMode')?.value || 'standard'
+    };
+    if (this.pendingAvatarDataUrl !== null) {
+      payload.avatarDataUrl = this.pendingAvatarDataUrl;
+    }
     const { ok, data } = await this.api('/api/btalk/me/update', {
       method: 'POST',
-      body: {
-        displayName: document.getElementById('profName')?.value.trim(),
-        username: document.getElementById('profUser')?.value.trim(),
-        speakLang: document.getElementById('profSpeak')?.value,
-        listenLang: document.getElementById('profListen')?.value,
-        phoneVisible: Boolean(document.getElementById('profPhoneVis')?.checked),
-        contactDiscoveryEnabled: Boolean(document.getElementById('profDiscovery')?.checked),
-        translationConsent: Boolean(document.getElementById('profTrConsent')?.checked),
-        accessibilityMode: Boolean(document.getElementById('profAccess')?.checked),
-        assistMode: document.getElementById('profAssistMode')?.value || 'standard'
-      }
+      body: payload
     });
     if (!ok) return showToast(data.error || 'Could not update profile');
+    this.pendingAvatarDataUrl = null;
     await this.refreshMe();
+    if (typeof BimiShell !== 'undefined') BimiShell.updateContactSyncControlsUi();
     if (typeof applyAssistModeUI === 'function') applyAssistModeUI(this.user.assistMode || 'standard', false);
     this.closeModal('profileModal');
-    showToast('✅ Profile saved and synced across BMeet & BTalk!');
+    showToast('✅ Profile & Privacy settings saved across BMeet & BTalk!');
   },
 
   copyMyId() {

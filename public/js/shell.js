@@ -383,7 +383,7 @@ const BimiShell = {
   // ==================== FULL-SCREEN WHATSAPP-STYLE CONTACTS PAGE (A-Z + SYNC + PROFILE) ====================
   async triggerPhoneContactSync() {
     if (!BTalkApp.user) {
-      showToast('Please sign in with your Customer / Host account first to load contacts.');
+      showToast('Please sign in with your Customer / Host account first to sync contacts.');
       this.openModule('bitk');
       return;
     }
@@ -392,12 +392,15 @@ const BimiShell = {
       ? BMeetContacts.detectCapabilities()
       : { hasWebContactPicker: false, hasNativeFullAccess: false };
 
-    // 1. Native Android APK (Capacitor @capacitor-community/contacts with READ_CONTACTS runtime permission)
+    // Explicit Permission & Consent Dialog BEFORE accessing or syncing phone contacts
     if (caps.hasNativeFullAccess) {
       const explain = confirm(
-        'Android Phone Contacts Permission:\n\nAllow BMeet & BTalk to load your mobile phone contacts locally so you can search them right here and choose which contacts to message or invite? Nothing is uploaded until you explicitly select & check.'
+        'Phone Contact Sync Permission:\n\nAllow BMeet & BTalk to access your phone contacts? Only the contacts you explicitly choose to sync will be matched or saved to your private BTalk contact book. Your contact list is NEVER exposed to other users, and you can disable sync or delete synced data anytime.'
       );
       if (!explain) return;
+
+      await BTalkApp.api('/api/btalk/contacts/sync-toggle', { method: 'POST', body: { enabled: true } });
+      if (BTalkApp.user) BTalkApp.user.contactSyncEnabled = true;
 
       const res = await BMeetContacts.loadNativeAndroidContacts();
       if (!res.ok) {
@@ -406,21 +409,23 @@ const BimiShell = {
         return;
       }
 
-      // Stage all native Android contacts locally in BOTH the full Contacts page & Select/Match modal!
       BTalkApp.addImportedContacts(res.contacts, false);
       this.mergeLocalUnmatchedContacts(res.contacts);
-      showToast(`📱 Loaded ${res.contacts.length} mobile contacts! Search above or tap "Select & Match" to check BMeet & BTalk users.`);
+      this.updateContactSyncControlsUi();
+      showToast(`📱 Loaded ${res.contacts.length} phone contacts! Tap "+ Save" on any contact or "Select & Match" to sync.`);
       return;
     }
 
-    // 2. Direct User-Click Web Contact Picker API (Android Chrome/Edge HTTPS — NO confirm() before select())
     if (caps.hasWebContactPicker) {
       const res = await BMeetContacts.pickWithWebApi();
       if (res.ok && res.contacts.length) {
+        await BTalkApp.api('/api/btalk/contacts/sync-toggle', { method: 'POST', body: { enabled: true } });
+        if (BTalkApp.user) BTalkApp.user.contactSyncEnabled = true;
         BTalkApp.addImportedContacts(res.contacts, true);
         this.mergeLocalUnmatchedContacts(res.contacts);
         BTalkApp.openSyncContactsModal();
-        showToast(`✅ Selected ${res.contacts.length} contact(s). Review or tap Check Selected.`);
+        this.updateContactSyncControlsUi();
+        showToast(`✅ Selected ${res.contacts.length} contact(s). Review or tap Sync & Check Selected.`);
         return;
       }
       if (res.code === 'CANCELLED' || res.code === 'EMPTY') {
@@ -432,8 +437,96 @@ const BimiShell = {
       return;
     }
 
-    // 3. Fallback modal (Desktop / iOS / local HTTP)
     BTalkApp.openSyncContactsModal();
+  },
+
+  openManualAddContactModal() {
+    if (!BTalkApp.user) {
+      showToast('Please sign in first to save contacts.');
+      this.openModule('bitk');
+      return;
+    }
+    ['manualAddName', 'manualAddPhone', 'manualAddEmail', 'manualAddNotes'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const cc = document.getElementById('manualAddCc');
+    if (cc) cc.value = '+91';
+    document.getElementById('manualAddContactModal')?.classList.remove('hidden');
+    document.getElementById('manualAddName')?.focus();
+  },
+
+  async submitManualAddContact(e) {
+    if (e) e.preventDefault();
+    const name = document.getElementById('manualAddName')?.value.trim();
+    const countryCode = document.getElementById('manualAddCc')?.value.trim() || '+91';
+    const phone = document.getElementById('manualAddPhone')?.value.trim();
+    const email = document.getElementById('manualAddEmail')?.value.trim() || '';
+    const notes = document.getElementById('manualAddNotes')?.value.trim() || '';
+    const { ok, data } = await BTalkApp.api('/api/btalk/saved-contacts', {
+      method: 'POST',
+      body: { name, countryCode, phone, email, notes, source: 'manual' }
+    });
+    if (!ok) return showToast(data.error || 'Could not save contact');
+    BTalkApp.closeModal('manualAddContactModal');
+    await BTalkApp.loadContacts();
+    this.filterFullContactsLocal();
+    showToast(`💾 "${data.contact.name}" permanently saved in BTalk Contacts!`);
+  },
+
+  async toggleContactSyncPref() {
+    if (!BTalkApp.user) return;
+    const next = !Boolean(BTalkApp.user.contactSyncEnabled);
+    if (next) {
+      const okConsent = confirm('Enable Contact Synchronization?\n\nYou control which contacts are synced and can disable sync or delete synced data anytime.');
+      if (!okConsent) return;
+    }
+    const { ok, data } = await BTalkApp.api('/api/btalk/contacts/sync-toggle', {
+      method: 'POST',
+      body: { enabled: next }
+    });
+    if (!ok) return showToast(data.error || 'Could not update sync setting');
+    BTalkApp.user.contactSyncEnabled = data.contactSyncEnabled;
+    BTalkApp.user.contactSyncConsentAt = data.contactSyncConsentAt;
+    this.updateContactSyncControlsUi();
+    showToast(next ? '✅ Contact synchronization enabled' : '🔒 Contact synchronization disabled');
+  },
+
+  async revokeAndDeleteSyncedContacts() {
+    if (!BTalkApp.user) return;
+    if (!confirm('Revoke contact sync permission and permanently delete ALL synced phone contact data from BTalk? (Manually added contacts will remain safe.)')) {
+      return;
+    }
+    const { ok, data } = await BTalkApp.api('/api/btalk/contacts/sync-data', { method: 'DELETE' });
+    if (!ok) return showToast(data.error || 'Could not revoke sync');
+    BTalkApp.user.contactSyncEnabled = false;
+    BTalkApp.user.contactSyncConsentAt = null;
+    this.syncedPhoneContacts = [];
+    try { localStorage.removeItem('bmeet_saved_phone_contacts_v1'); } catch (_) {}
+    BTalkApp.importedContacts = [];
+    BTalkApp.selectedContactIds.clear();
+    await BTalkApp.loadContacts();
+    this.updateContactSyncControlsUi();
+    this.filterFullContactsLocal();
+    showToast(`🗑️ Permission revoked & ${data.deletedCount || 0} synced contact(s) deleted.`);
+  },
+
+  updateContactSyncControlsUi() {
+    const syncBtn = document.getElementById('waToggleSyncBtn');
+    const revokeBtn = document.getElementById('waRevokeSyncBtn');
+    const enabled = Boolean(BTalkApp.user?.contactSyncEnabled);
+    const hasSynced = Boolean(
+      (BTalkApp.syncStatus?.syncedCount || 0) > 0 ||
+      this.syncedPhoneContacts.length > 0 ||
+      enabled
+    );
+    if (syncBtn) {
+      syncBtn.textContent = enabled ? '🔄 Sync: ON' : '🔒 Sync: OFF';
+      syncBtn.classList.toggle('btn-teal-soft', enabled);
+    }
+    if (revokeBtn) {
+      revokeBtn.classList.toggle('hidden', !hasSynced);
+    }
   },
 
   persistPhoneContacts() {
@@ -466,20 +559,31 @@ const BimiShell = {
     this.filterFullContactsLocal();
   },
 
-  toggleSavePhoneContact(idx, ev) {
+  async toggleSavePhoneContact(idx, ev) {
     if (ev) ev.stopPropagation();
     const item = (this._renderedContactsIndex || [])[idx];
-    if (!item) return;
-    const key = item.user ? `u:${item.user.id}` : `p:${item.matchKey || item.phone}`;
-    const existing = this.syncedPhoneContacts.find((p) => (p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`) === key);
-    if (existing) {
-      existing.saved = !existing.saved;
-      showToast(existing.saved ? `✅ Added "${existing.name}" to your Saved Contacts!` : `Removed "${existing.name}" from Saved.`);
-    } else {
-      this.syncedPhoneContacts.push({ ...item, saved: true });
-      showToast(`✅ Added "${item.name}" to your Saved Contacts!`);
+    if (!item || !BTalkApp.user) return;
+    if (item.savedContactId) {
+      const { ok } = await BTalkApp.api(`/api/btalk/saved-contacts/${encodeURIComponent(item.savedContactId)}`, { method: 'DELETE' });
+      if (ok) {
+        showToast(`Removed "${item.name}" from Saved Contacts.`);
+        await BTalkApp.loadContacts();
+        this.filterFullContactsLocal();
+      }
+      return;
     }
-    this.persistPhoneContacts();
+    const { ok, data } = await BTalkApp.api('/api/btalk/saved-contacts', {
+      method: 'POST',
+      body: {
+        name: item.name,
+        phone: item.e164 || item.phone || '',
+        source: 'manual',
+        linkedUserId: item.user?.id || null
+      }
+    });
+    if (!ok) return showToast(data.error || 'Could not save contact');
+    showToast(`💾 Permanently saved "${data.contact.name}" to your BTalk Contacts!`);
+    await BTalkApp.loadContacts();
     this.filterFullContactsLocal();
   },
 
@@ -583,85 +687,109 @@ const BimiShell = {
       : { hasNativeFullAccess: false, hasWebContactPicker: false, isSecure: false };
 
     if (statusText) {
+      const syncEnabled = Boolean(BTalkApp.user?.contactSyncEnabled);
       if (caps.hasNativeFullAccess) {
-        statusText.innerHTML = '✅ <strong>Android Mobile Contacts Ready:</strong> Tap any contact name below to send your ID, Phone, WhatsApp Invite, or BMeet Join Link!';
+        statusText.innerHTML = `🔒 <strong>Privacy-First Contacts:</strong> Phone contacts are only accessed when you tap <strong>Sync Phone Contacts</strong>. Sync is <strong>${syncEnabled ? 'ON' : 'OFF'}</strong>. You can also add contacts manually anytime.`;
       } else if (caps.hasWebContactPicker) {
-        statusText.innerHTML = '✅ <strong>Android Contact Picker Ready:</strong> Tap <strong>Load Phone Contacts</strong> to pick contacts from your phone, search locally, and message or invite them.';
-      } else if (!caps.isSecure) {
-        statusText.innerHTML = 'ℹ️ <strong>Local HTTP detected:</strong> Use the installed Android APK or live <strong>HTTPS</strong> URL for direct phone contacts, or tap <strong>.vcf / Select &amp; Match</strong>.';
+        statusText.innerHTML = `🔒 <strong>Android Contact Picker Ready:</strong> Phone contacts are never uploaded without permission. Sync is <strong>${syncEnabled ? 'ON' : 'OFF'}</strong>.`;
       } else {
-        statusText.innerHTML = '📱 Tap <strong>Load Phone Contacts</strong> on Android APK/HTTPS, or use <strong>.vcf / Select &amp; Match</strong> on this browser.';
+        statusText.innerHTML = `🔒 <strong>Private BTalk Contact Book:</strong> Add contacts manually without phone permission, or tap <strong>Sync Phone Contacts / .vcf</strong> with explicit consent. Your contacts are private to you only.`;
       }
     }
-
-    // On Native Android APK: automatically open Android's READ_CONTACTS permission & load phone contacts on first visit to Contacts tab!
-    if (caps.hasNativeFullAccess && this.syncedPhoneContacts.length === 0 && !this._autoContactsPrompted && !skipNetworkFetch) {
-      this._autoContactsPrompted = true;
-      try {
-        const res = await BMeetContacts.loadNativeAndroidContacts();
-        if (res.ok && res.contacts.length) {
-          BTalkApp.addImportedContacts(res.contacts, false);
-          this.mergeLocalUnmatchedContacts(res.contacts);
-          showToast(`📱 Loaded ${res.contacts.length} contacts from your phone! Tap any contact to message, copy, or invite.`);
-          return;
-        }
-      } catch (_) {}
-    }
-
+    this.updateContactSyncControlsUi();
     this.filterFullContactsLocal();
   },
 
   /**
-   * PART 3: 100% Local Instant Search on Full Contacts Page (ZERO API calls per keystroke).
+   * 100% Local Instant Search on Full Contacts Page (ZERO API calls per keystroke).
+   * Merges Accepted BTalk contacts + Private Backend Saved Contacts + Local Device Contacts.
    */
   filterFullContactsLocal() {
     const box = document.getElementById('waContactsAlphaList');
     const sub = document.getElementById('waContactsCountSub');
     const clearSearchBtn = document.getElementById('waContactSearchClearBtn');
-    const clearSyncedBtn = document.getElementById('waClearSyncedBtn');
     if (!box || !BTalkApp.user) return;
 
     const q = (document.getElementById('waContactSearchInput')?.value || '').trim();
     if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !q);
-    if (clearSyncedBtn) clearSyncedBtn.classList.toggle('hidden', this.syncedPhoneContacts.length === 0);
+    this.updateContactSyncControlsUi();
 
-    // Combine accepted contacts + discoverable users + synced phonebook entries (all in memory)
     const byKey = new Map();
+    // 1. Accepted BTalk Contacts
     for (const c of BTalkApp.contacts.accepted || []) {
       const rawPhone = c.user.phone ? `${c.user.countryCode || ''}${c.user.phone}` : '';
       const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
       byKey.set(`u:${c.user.id}`, {
+        savedContactId: c.user.savedContactId || null,
         name: c.user.displayName,
+        officialName: c.user.officialName || c.user.displayName,
         phone: norm ? norm.display : (rawPhone || c.user.btalkId),
         displayPhone: norm ? norm.display : (rawPhone || c.user.btalkId),
         digits: norm ? norm.digits : '',
         e164: norm ? norm.e164 : '',
         matchKey: norm ? norm.matchKey : '',
+        source: 'btalk',
         registered: true,
         accepted: true,
+        saved: true,
         user: c.user
       });
     }
+    // 2. Private Backend Saved Contacts (manual + explicitly synced phone contacts)
+    for (const sc of BTalkApp.savedContacts || []) {
+      const k = sc.user ? `u:${sc.user.id}` : `sc:${sc.id}`;
+      const rawPhone = sc.phone || (sc.user?.phone ? `${sc.user.countryCode || ''}${sc.user.phone}` : '');
+      const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
+      const existing = byKey.get(k);
+      byKey.set(k, {
+        ...(existing || {}),
+        savedContactId: sc.id,
+        name: sc.name || existing?.name || 'Contact',
+        officialName: sc.user?.officialName || existing?.officialName || null,
+        phone: norm ? norm.display : (rawPhone || sc.user?.btalkId || ''),
+        displayPhone: norm ? norm.display : (rawPhone || sc.user?.btalkId || ''),
+        digits: norm ? norm.digits : '',
+        e164: norm ? norm.e164 : '',
+        matchKey: norm ? norm.matchKey : '',
+        email: sc.email || '',
+        notes: sc.notes || '',
+        source: sc.source || 'manual',
+        registered: Boolean(sc.user || existing?.registered),
+        accepted: Boolean(existing?.accepted || sc.relationStatus === 'accepted'),
+        saved: true,
+        blockedByMe: Boolean(sc.blockedByMe),
+        user: sc.user || existing?.user || null
+      });
+    }
+    // 3. Discoverable Suggestions
     for (const s of BTalkApp.suggestions || []) {
       if (!byKey.has(`u:${s.id}`)) {
         const rawPhone = s.phone ? `${s.countryCode || ''}${s.phone}` : '';
         const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
         byKey.set(`u:${s.id}`, {
+          savedContactId: s.savedContactId || null,
           name: s.displayName,
+          officialName: s.officialName || s.displayName,
           phone: norm ? norm.display : (rawPhone || s.btalkId),
           displayPhone: norm ? norm.display : (rawPhone || s.btalkId),
           digits: norm ? norm.digits : '',
           e164: norm ? norm.e164 : '',
           matchKey: norm ? norm.matchKey : '',
+          source: 'btalk',
           registered: true,
           accepted: false,
+          saved: Boolean(s.savedContactId),
           user: s
         });
       }
     }
+    // 4. Local Unsaved Phone Contacts (only if user explicitly picked/loaded them)
     for (const p of this.syncedPhoneContacts) {
       const k = p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`;
-      if (!byKey.has(k)) byKey.set(k, p);
+      const alreadySavedByPhone = Array.from(byKey.values()).some(
+        (v) => p.matchKey && v.matchKey && v.matchKey === p.matchKey
+      );
+      if (!byKey.has(k) && !alreadySavedByPhone) byKey.set(k, p);
     }
 
     const combined = Array.from(byKey.values());
@@ -673,11 +801,10 @@ const BimiShell = {
     if (sub) sub.textContent = `${all.length} contact(s) • Alphabetical A–Z`;
 
     if (!all.length) {
-      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">No contacts matched${q ? ` "<strong>${escapeHtml(q)}</strong>"` : ''}. Tap <strong>Contacts</strong> above to pick phone contacts.</div>`;
+      box.innerHTML = `<div class="small-muted center-text" style="padding:20px;">No contacts matched${q ? ` "<strong>${escapeHtml(q)}</strong>"` : ''}. Tap <strong>+ Add Contact</strong> to save manually or <strong>📱 Sync Phone</strong> with permission.</div>`;
       return;
     }
 
-    // Group alphabetically A-Z (Unicode regional names group cleanly under their first char or #)
     const groups = new Map();
     for (const item of all) {
       const ch = (item.name[0] || '#').toUpperCase();
@@ -693,25 +820,29 @@ const BimiShell = {
       html += list.map((item) => {
         const idx = all.indexOf(item);
         const online = item.user?.online;
+        const avatarInner = item.user?.avatarDataUrl
+          ? `<img src="${escapeHtml(item.user.avatarDataUrl)}" alt="">`
+          : escapeHtml(getInitials(item.name));
+        const subTag = item.source === 'manual' ? ' • Saved' : item.source === 'phone-sync' ? ' • Synced' : '';
         return `
           <div class="wa-contact-row" onclick="BimiShell.openContactProfile(${idx})">
             <div class="wa-contact-left">
               <div class="bt-avatar">
-                ${escapeHtml(getInitials(item.name))}
+                ${avatarInner}
                 ${online ? '<span class="bt-online-dot"></span>' : ''}
               </div>
               <div style="min-width:0;">
                 <div style="font-weight:700;font-size:0.89rem;">${escapeHtml(item.name)} ${item.user?.verified ? '✓' : ''}</div>
                 <div style="font-size:0.74rem;color:var(--muted);">
-                  ${escapeHtml(item.displayPhone || item.phone || '')}${online ? ' • 🟢 Online' : ''}
+                  ${escapeHtml(item.displayPhone || item.phone || '')}${subTag}${online ? ' • 🟢 Online' : ''}
                 </div>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
               ${item.registered
-                ? `<span class="wa-status-chip registered">Message</span>`
-                : `<button class="btn ${item.saved ? 'btn-teal' : 'btn-outline'} btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">${item.saved ? '✓ Added' : '+ Add'}</button>
-                   <button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BimiShell.openContactProfile(${idx})">📤 Send</button>`
+                ? `<span class="wa-status-chip registered">Profile</span>`
+                : `<button class="btn ${item.savedContactId ? 'btn-teal' : 'btn-outline'} btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">${item.savedContactId ? '✓ Saved' : '+ Save'}</button>
+                   <button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BimiShell.openContactProfile(${idx})">Profile</button>`
               }
             </div>
           </div>
@@ -721,11 +852,128 @@ const BimiShell = {
     box.innerHTML = html;
   },
 
-  openContactProfile(idx) {
+  async openContactProfile(idx) {
     const item = (this._renderedContactsIndex || [])[idx];
     if (!item) return;
-    this.selectedContact = item;
+    const targetId = item.savedContactId || item.user?.id || null;
+    await this.openContactProfileById(targetId, item);
+  },
+
+  async openContactProfileById(targetId, fallbackItem = null) {
+    this._editingContactProfile = false;
+    this.selectedContact = fallbackItem ? { ...fallbackItem } : null;
+    if (targetId && BTalkApp.token) {
+      const { ok, data } = await BTalkApp.api(`/api/btalk/contacts/profile/${encodeURIComponent(targetId)}`);
+      if (ok && data.profile) {
+        this.selectedContact = {
+          ...(fallbackItem || {}),
+          ...data.profile,
+          displayPhone: data.profile.phone || fallbackItem?.displayPhone || fallbackItem?.phone || ''
+        };
+      }
+    }
+    if (!this.selectedContact) return showToast('Contact profile unavailable.');
     this.navigate('contact-profile');
+  },
+
+  toggleEditContactName() {
+    this._editingContactProfile = !this._editingContactProfile;
+    this.renderContactProfilePage();
+  },
+
+  async saveEditedContactName(e) {
+    if (e) e.preventDefault();
+    const c = this.selectedContact;
+    if (!c || !BTalkApp.user) return;
+    const newName = document.getElementById('editContactNameInput')?.value.trim();
+    const newPhone = document.getElementById('editContactPhoneInput')?.value.trim();
+    const newEmail = document.getElementById('editContactEmailInput')?.value.trim();
+    const newNotes = document.getElementById('editContactNotesInput')?.value.trim();
+    if (!newName) return showToast('Please enter a contact name.');
+
+    let res;
+    if (c.savedContactId) {
+      res = await BTalkApp.api(`/api/btalk/saved-contacts/${encodeURIComponent(c.savedContactId)}`, {
+        method: 'PATCH',
+        body: {
+          name: newName,
+          ...(typeof newPhone === 'string' && !c.user ? { phone: newPhone } : {}),
+          ...(typeof newEmail === 'string' ? { email: newEmail } : {}),
+          ...(typeof newNotes === 'string' ? { notes: newNotes } : {})
+        }
+      });
+    } else if (c.user?.id) {
+      res = await BTalkApp.api('/api/btalk/contacts/alias', {
+        method: 'POST',
+        body: { targetUserId: c.user.id, savedName: newName, notes: newNotes || '' }
+      });
+    } else {
+      res = await BTalkApp.api('/api/btalk/saved-contacts', {
+        method: 'POST',
+        body: {
+          name: newName,
+          phone: newPhone || c.e164 || c.phone || '',
+          email: newEmail || '',
+          notes: newNotes || '',
+          source: 'manual'
+        }
+      });
+    }
+    if (!res.ok) return showToast(res.data?.error || 'Could not update contact name');
+    this._editingContactProfile = false;
+    c.name = newName;
+    if (res.data?.contact?.id) c.savedContactId = res.data.contact.id;
+    if (typeof newEmail === 'string') c.email = newEmail;
+    if (typeof newNotes === 'string') c.notes = newNotes;
+    if (!c.user && newPhone) {
+      c.phone = newPhone;
+      c.displayPhone = newPhone;
+    }
+    await Promise.all([BTalkApp.loadContacts(), BTalkApp.loadConversations()]);
+    const refreshId = c.savedContactId || c.user?.id;
+    if (refreshId) {
+      const pRes = await BTalkApp.api(`/api/btalk/contacts/profile/${encodeURIComponent(refreshId)}`);
+      if (pRes.ok && pRes.data?.profile) {
+        this.selectedContact = { ...c, ...pRes.data.profile, displayPhone: pRes.data.profile.phone || c.displayPhone };
+      }
+    }
+    this.renderContactProfilePage();
+    showToast(`✅ Contact name saved as "${newName}"!`);
+  },
+
+  async removeSelectedContact() {
+    const c = this.selectedContact;
+    if (!c || !BTalkApp.user) return;
+    if (!confirm(`Remove "${c.name}" from your BTalk contacts?`)) return;
+    if (c.user?.id || c.savedContactId) {
+      const { ok, data } = await BTalkApp.api('/api/btalk/contacts/remove', {
+        method: 'POST',
+        body: { targetUserId: c.user?.id || '', savedContactId: c.savedContactId || '' }
+      });
+      if (!ok) return showToast(data.error || 'Could not remove contact');
+    } else {
+      this.syncedPhoneContacts = this.syncedPhoneContacts.filter((p) => p.phone !== c.phone);
+      this.persistPhoneContacts();
+    }
+    await Promise.all([BTalkApp.loadContacts(), BTalkApp.loadConversations()]);
+    showToast(`🗑️ Removed "${c.name}" from contacts.`);
+    this.goBack();
+  },
+
+  async toggleBlockSelectedContact() {
+    const c = this.selectedContact;
+    if (!c?.user?.id) return;
+    if (c.blockedByMe) {
+      await BTalkApp.unblockUser(c.user.id);
+      c.blockedByMe = false;
+    } else {
+      if (!confirm(`Block "${c.name}"? They will no longer be able to message, call, or view your status.`)) return;
+      await BTalkApp.api('/api/btalk/contacts/block', { method: 'POST', body: { targetUserId: c.user.id } });
+      c.blockedByMe = true;
+      showToast(`🚫 Blocked "${c.name}"`);
+    }
+    await Promise.all([BTalkApp.loadContacts(), BTalkApp.loadConversations()]);
+    this.renderContactProfilePage();
   },
 
   renderContactProfilePage() {
@@ -734,8 +982,7 @@ const BimiShell = {
     if (!card || !c) return;
     const u = c.user;
     const me = BTalkApp.user;
-    const displayPhone = c.displayPhone || c.phone || (u?.phone ? `${u.countryCode || ''} ${u.phone}` : '');
-    const contactIdLabel = u ? u.btalkId : displayPhone;
+    const displayPhone = c.displayPhone || c.phone || (u?.phone ? `${u.countryCode || ''} ${u.phone}`.trim() : '');
     const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
       ? BMeetAndroid.getPublicOrigin()
       : window.location.origin;
@@ -748,47 +995,109 @@ const BimiShell = {
       `Join Link: ${origin}`
     ].filter(Boolean).join('\n');
 
+    const avatarHtml = u?.avatarDataUrl
+      ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="${escapeHtml(c.name)}">`
+      : escapeHtml(getInitials(c.name));
+    const speakLbl = (typeof VOICE_LANGS !== 'undefined' && u?.speakLang && VOICE_LANGS[u.speakLang]?.name) || u?.speakLang || '';
+    const listenLbl = (typeof VOICE_LANGS !== 'undefined' && u?.listenLang && VOICE_LANGS[u.listenLang]?.name) || u?.listenLang || '';
+    const sourceBadge = c.source === 'manual'
+      ? '💾 Saved Manually'
+      : c.source === 'phone-sync'
+        ? '📱 Synced Phone Contact'
+        : c.registered
+          ? '✓ Registered on BMeet & BTalk'
+          : '📱 Phone Contact';
+
     card.innerHTML = `
-      <div class="big-avatar" style="margin:0 auto 10px;background:#0A1F44;">${escapeHtml(getInitials(c.name))}</div>
-      <h3 style="margin:0 0 4px;">${escapeHtml(c.name)} ${u?.verified ? '✓' : ''}</h3>
+      <div class="big-avatar" style="margin:0 auto 10px;background:#0A1F44;overflow:hidden;">${avatarHtml}</div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+        <h3 style="margin:0;">${escapeHtml(c.name)} ${u?.verified ? '✓' : ''}</h3>
+        <button type="button" class="btn btn-outline btn-xxs" id="editContactNameBtn" onclick="BimiShell.toggleEditContactName()">✏️ Edit Name</button>
+      </div>
+      ${c.officialName && c.officialName !== c.name ? `<div class="small-muted" style="margin-bottom:4px;">BTalk Profile Name: <strong>${escapeHtml(c.officialName)}</strong></div>` : ''}
       <div class="small-muted" style="margin-bottom:6px;">
-        ${displayPhone ? `📞 <strong>${escapeHtml(displayPhone)}</strong>` : ''}
-        ${u ? `${displayPhone ? ' • ' : ''}ID: <strong>${escapeHtml(u.btalkId)}</strong> • ${u.online ? '🟢 Online' : 'Offline'}` : ''}
+        ${displayPhone ? `📞 <strong>${escapeHtml(displayPhone)}</strong>` : '🔒 Phone number private'}
+        ${u ? ` • ID: <strong>${escapeHtml(u.btalkId)}</strong> • ${u.online ? '🟢 Online' : 'Offline'}` : ''}
       </div>
       <div style="margin:6px 0 10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
-        <span class="wa-status-chip ${c.registered ? 'registered' : 'invite'}">${c.registered ? '✓ Registered on BMeet & BTalk' : '📱 Mobile Phone Contact'}</span>
-        <button type="button" class="btn btn-outline btn-xxs" onclick="BimiShell.copySelectedContactCard()">📋 Copy Name &amp; Number</button>
-        ${me ? `<button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.copyMyId()">🆔 Copy My ID (${escapeHtml(me.btalkId)})</button>` : ''}
+        <span class="wa-status-chip ${c.registered ? 'registered' : 'invite'}">${sourceBadge}</span>
+        ${c.blockedByMe ? '<span class="wa-status-chip" style="background:rgba(239,68,68,0.16);color:#FCA5A5;">🚫 Blocked</span>' : ''}
+        <button type="button" class="btn btn-outline btn-xxs" onclick="BimiShell.copySelectedContactCard()">📋 Copy Details</button>
       </div>
 
-      ${u ? `
+      ${this._editingContactProfile ? `
+        <form class="contact-edit-card" onsubmit="BimiShell.saveEditedContactName(event)">
+          <div style="font-weight:800;font-size:0.84rem;margin-bottom:8px;">✏️ Edit Saved Contact Name &amp; Details</div>
+          <div class="bt-form-row">
+            <label for="editContactNameInput">Saved Contact Name *</label>
+            <input type="text" id="editContactNameInput" value="${escapeHtml(c.name)}" required>
+          </div>
+          ${!u ? `
+            <div class="bt-form-row">
+              <label for="editContactPhoneInput">Phone Number</label>
+              <input type="tel" id="editContactPhoneInput" value="${escapeHtml(displayPhone)}">
+            </div>
+          ` : ''}
+          <div class="bt-form-row">
+            <label for="editContactEmailInput">Email (Optional)</label>
+            <input type="email" id="editContactEmailInput" value="${escapeHtml(c.email || '')}">
+          </div>
+          <div class="bt-form-row">
+            <label for="editContactNotesInput">Private Notes (Visible only to you)</label>
+            <input type="text" id="editContactNotesInput" value="${escapeHtml(c.notes || '')}" placeholder="e.g. Office, Client, Family...">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="submit" class="btn btn-teal btn-sm" style="flex:1;">💾 Save Changes</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="BimiShell.toggleEditContactName()">Cancel</button>
+          </div>
+        </form>
+      ` : ''}
+
+      ${u && !c.blockedByMe ? `
         <div class="contact-profile-actions">
-          <button class="btn btn-blue btn-sm" onclick="BimiShell.directContactAction('${u.id}','chat')">💬 BTalk Chat</button>
-          <button class="btn btn-teal btn-sm" onclick="BimiShell.directContactAction('${u.id}','voice')">📞 Voice Call</button>
-          <button class="btn btn-primary btn-sm" onclick="BimiShell.directContactAction('${u.id}','video')">📹 BMeet Video</button>
-          <button class="btn btn-outline btn-sm" onclick="BimiShell.directContactAction('${u.id}','text-voice')">✍️ Text-Voice</button>
+          <button class="btn btn-blue btn-sm" onclick="BimiShell.directContactAction('${u.id}','chat')">💬 Chat</button>
+          <button class="btn btn-teal btn-sm" onclick="BimiShell.directContactAction('${u.id}','voice')">📞 Audio Call</button>
+          <button class="btn btn-primary btn-sm" onclick="BimiShell.directContactAction('${u.id}','video')">📹 Video Call</button>
+          <button class="btn btn-orange-soft btn-sm" onclick="BTalkApp.openGroupCallModal(['${u.id}'])">👥 Group Call</button>
         </div>
       ` : ''}
 
+      <!-- Complete Contact Details Card -->
+      <div class="contact-detail-list">
+        <div class="contact-detail-row"><span class="contact-detail-lbl">Saved Name</span><span class="contact-detail-val">${escapeHtml(c.name)}</span></div>
+        ${displayPhone ? `<div class="contact-detail-row"><span class="contact-detail-lbl">Phone Number</span><span class="contact-detail-val">${escapeHtml(displayPhone)}</span></div>` : `<div class="contact-detail-row"><span class="contact-detail-lbl">Phone Number</span><span class="contact-detail-val">Hidden by privacy settings</span></div>`}
+        ${u ? `<div class="contact-detail-row"><span class="contact-detail-lbl">BTalk ID</span><span class="contact-detail-val">${escapeHtml(u.btalkId)} (@${escapeHtml(u.username)})</span></div>` : ''}
+        ${u?.bio ? `<div class="contact-detail-row"><span class="contact-detail-lbl">About / Bio</span><span class="contact-detail-val">${escapeHtml(u.bio)}</span></div>` : ''}
+        ${u ? `<div class="contact-detail-row"><span class="contact-detail-lbl">Languages</span><span class="contact-detail-val">🎙 ${escapeHtml(speakLbl)} → 🔊 ${escapeHtml(listenLbl)}</span></div>` : ''}
+        ${c.email ? `<div class="contact-detail-row"><span class="contact-detail-lbl">Email</span><span class="contact-detail-val">${escapeHtml(c.email)}</span></div>` : ''}
+        ${c.notes ? `<div class="contact-detail-row"><span class="contact-detail-lbl">Private Notes</span><span class="contact-detail-val">${escapeHtml(c.notes)}</span></div>` : ''}
+        ${(c.commonGroups && c.commonGroups.length) ? `
+          <div class="contact-detail-row">
+            <span class="contact-detail-lbl">Groups in Common</span>
+            <span class="contact-detail-val">${c.commonGroups.map((g) => `<a href="#" onclick="event.preventDefault();BimiShell.navigate('bitk-chats',{navCtx:'bitk'});BTalkApp.openConversation('${escapeHtml(g.id)}')">${escapeHtml(g.title)}</a>`).join(', ')}</span>
+          </div>
+        ` : ''}
+      </div>
+
       <!-- WhatsApp-Style Send Name, ID, Phone & Join Link Box -->
-      <div class="bt-legal-box" style="text-align:left;margin-top:14px;">
-        <div style="font-weight:800;font-size:0.84rem;color:var(--text);margin-bottom:6px;">📤 Send Name, ID &amp; Join Link (WhatsApp-Style)</div>
-        <textarea id="contactShareMsgBox" rows="5" style="width:100%;background:var(--bimi-card);color:var(--text);border:1px solid var(--bimi-line);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:0.82rem;resize:vertical;">${escapeHtml(defaultMsg)}</textarea>
+      <div class="bt-legal-box" style="text-align:left;margin-top:12px;">
+        <div style="font-weight:800;font-size:0.84rem;color:var(--text);margin-bottom:6px;">📤 Share Contact &amp; Invite Link</div>
+        <textarea id="contactShareMsgBox" rows="4" style="width:100%;background:var(--bimi-card);color:var(--text);border:1px solid var(--bimi-line);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:0.82rem;resize:vertical;">${escapeHtml(defaultMsg)}</textarea>
         <div class="contact-profile-actions" style="margin-top:8px;">
-          <button type="button" class="btn btn-teal btn-sm" onclick="BimiShell.sendSelectedViaWhatsApp()">📲 Send WhatsApp</button>
+          <button type="button" class="btn btn-teal btn-sm" onclick="BimiShell.sendSelectedViaWhatsApp()">📲 WhatsApp</button>
           <button type="button" class="btn btn-blue btn-sm" onclick="BimiShell.sendSelectedViaSmsOrShare()">💬 SMS / Share</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="BimiShell.copySelectedShareMsg()">📋 Copy Message</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="BimiShell.createAndSendBMeetToSelected()">🎥 Send BMeet Link</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="BimiShell.copySelectedShareMsg()">📋 Copy</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="BimiShell.createAndSendBMeetToSelected()">🎥 BMeet Link</button>
         </div>
         <button type="button" class="btn btn-orange-soft btn-xs full-w" style="margin-top:8px;" onclick="BimiShell.forwardSelectedContactToBTalkChat()">👤 Send This Contact to a BTalk Chat</button>
       </div>
 
-      ${u ? `
-        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
-          <button class="btn btn-outline btn-xs" onclick="BTalkApp.blockUser('${u.id}')">🚫 Block</button>
-          <button class="btn btn-danger btn-xs" onclick="BimiShell.reportContactUser('${u.id}')">🛡️ Report</button>
-        </div>
-      ` : ''}
+      <!-- Privacy & Safety Actions: Block / Unblock, Remove & Report -->
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+        ${u ? `<button class="btn btn-outline btn-xs" onclick="BimiShell.toggleBlockSelectedContact()">${c.blockedByMe ? '✅ Unblock Contact' : '🚫 Block Contact'}</button>` : ''}
+        <button class="btn btn-outline btn-xs" onclick="BimiShell.removeSelectedContact()">🗑️ Remove Contact</button>
+        ${u ? `<button class="btn btn-danger btn-xs" onclick="BimiShell.reportContactUser('${u.id}')">🛡️ Report</button>` : ''}
+      </div>
     `;
   },
 
