@@ -1499,26 +1499,181 @@ const BTalkApp = {
 
   getSmartReplyPresets(lang) {
     const presets = {
-      bn: ['নমস্কার 🙏', 'হ্যাঁ, ঠিক আছে', 'আমি এখনই কল করছি 📞', '৫ মিনিট পর কথা বলছি', 'ধন্যবাদ'],
-      hi: ['नमस्ते 🙏', 'हाँ, ठीक है', 'मैं अभी कॉल कर रहा हूँ 📞', '5 मिनट में बात करते हैं', 'धन्यवाद'],
-      en: ['Hello 🙏', 'Yes, sounds good', 'Calling you now 📞', 'Talk in 5 minutes', 'Thank you'],
-      te: ['నమస్కారం 🙏', 'అవును, సరే', 'ఇప్పుడే కాల్ చేస్తున్నాను 📞', '5 నిమిషాల్లో మాట్లాడుతాను', 'ధన్యవాదాలు'],
-      ta: ['வணக்கம் 🙏', 'ஆம், சரி', 'இப்போது அழைக்கிறேன் 📞', '5 நிமிடத்தில் பேசுகிறேன்', 'நன்றி'],
-      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद'],
-      gu: ['નમસ્તે 🙏', 'હા, બરાબર છે', 'હું હમણાં કોલ કરું છું 📞', '5 મિનિટમાં વાત કરીએ', 'આભાર'],
-      kn: ['ನಮಸ್ಕಾರ 🙏', 'ಹೌದು, ಸರಿ', 'ಈಗಲೇ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ 📞', '5 ನಿಮಿಷದಲ್ಲಿ ಮಾತನಾಡೋಣ', 'ಧನ್ಯವಾದಗಳು'],
-      ml: ['നമസ്കാരം 🙏', 'ശരി, അങ്ങനെ ആകട്ടെ', 'ഇപ്പോൾ വിളിക്കാം 📞', '5 മിനിറ്റിനുള്ളിൽ സംസാരിക്കാം', 'നന്ദി'],
-      pa: ['ਸਤ ਸ੍ਰੀ ਅਕਾਲ 🙏', 'ਹਾਂ, ਠੀਕ ਹੈ', 'ਮੈਂ ਹੁਣੇ ਕਾਲ ਕਰ ਰਿਹਾ ਹਾਂ 📞', '5 ਮਿੰਟ ਬਾਅਦ ਗੱਲ ਕਰਦੇ ਹਾਂ', 'ਧੰਨਵਾਦ'],
-      ur: ['السلام علیکم 🙏', 'جی بالکل ٹھیک ہے', 'میں ابھی کال کر رہا ہوں 📞', '5 منٹ میں بات کرتے ہیں', 'شکریہ'],
-      es: ['Hola 🙏', 'Sí, perfecto', 'Te llamo ahora 📞', 'Hablamos en 5 minutos', 'Gracias'],
-      fr: ['Bonjour 🙏', 'Oui, très bien', 'Je vous appelle maintenant 📞', 'On se parle dans 5 min', 'Merci'],
-      ar: ['مرحباً 🙏', 'نعم، حسناً', 'سأتصل بك الآن 📞', 'نتحدث بعد 5 دقائق', 'شكراً لك']
+      bn: [
+        'নমস্কার 🙏',
+        'হ্যালো, কেমন আছেন?',
+        'হ্যাঁ, ঠিক আছে 👍',
+        'না, এখন পারব না',
+        'আমার কথা কি শোনা যাচ্ছে? 🎙️',
+        'আপনাকে পরিষ্কার দেখা যাচ্ছে 📹',
+        'একটু নেটওয়ার্ক সমস্যা হচ্ছে 📶',
+        'দয়া করে একটু জোরে বলুন 🔊',
+        '২ মিনিট অপেক্ষা করুন ⏳',
+        '৫ মিনিট পর কল করছি 📞',
+        'আমি এখন মিটিংয়ে আছি',
+        'আমি রাস্তায় আছি, পরে কথা বলছি',
+        'আমি ছবি / ডকুমেন্ট পাঠাচ্ছি 📄',
+        'লিংকটা পাঠিয়ে দিন 🔗',
+        'ঠিকানা / লোকেশন পাঠান 📍',
+        'দাম কত? 💰',
+        'কাজটা হয়ে গেছে ✅',
+        'খুব ভালো হয়েছে 👏',
+        'দুঃখিত, একটু দেরি হয়ে গেল 🙏',
+        'বুঝতে পেরেছি, ধন্যবাদ',
+        'পরে আবার কথা হবে',
+        'শুভ সকাল ☀️',
+        'শুভ রাত্রি 🌙',
+        'বিদায়, ভালো থাকবেন 👋'
+      ],
+      hi: [
+        'नमस्ते 🙏',
+        'हेलो, आप कैसे हैं?',
+        'हाँ, बिल्कुल ठीक है 👍',
+        'नहीं, अभी नहीं हो पाएगा',
+        'क्या मेरी आवाज़ आ रही है? 🎙️',
+        'आप बिल्कुल साफ दिख रहे हैं 📹',
+        'नेटवर्क थोड़ा कमज़ोर है 📶',
+        'कृपया थोड़ा ज़ोर से बोलिए 🔊',
+        'कृपया 2 मिनट इंतज़ार करें ⏳',
+        'मैं 5 मिनट में कॉल करता हूँ 📞',
+        'मैं अभी मीटिंग में हूँ',
+        'मैं रास्ते में हूँ, बाद में बात करते हैं',
+        'मैं फोटो / डॉक्यूमेंट भेज रहा हूँ 📄',
+        'कृपया लिंक भेज दीजिए 🔗',
+        'लोकेशन / पता भेज दीजिए 📍',
+        'इसकी कीमत क्या है? 💰',
+        'काम हो गया है ✅',
+        'बहुत बढ़िया 👏',
+        'माफ़ कीजिए, थोड़ी देर हो गई 🙏',
+        'समझ गया, धन्यवाद',
+        'बाद में फिर बात करेंगे',
+        'सुप्रभात ☀️',
+        'शुभ रात्रि 🌙',
+        'अलविदा, अपना ध्यान रखें 👋'
+      ],
+      en: [
+        'Hello 🙏',
+        'Hi, how are you?',
+        'Yes, sounds good 👍',
+        'No, not right now',
+        'Can you hear me clearly? 🎙️',
+        'I can see you clearly 📹',
+        'My network is a bit slow 📶',
+        'Please speak a little louder 🔊',
+        'Please wait 2 minutes ⏳',
+        'Calling you in 5 minutes 📞',
+        'I am in a meeting right now',
+        'I am on the way, talk soon',
+        'Sending the photo / document 📄',
+        'Please send the link 🔗',
+        'Please share the location 📍',
+        'What is the price? 💰',
+        'Done, work completed ✅',
+        'Great job! 👏',
+        'Sorry for the delay 🙏',
+        'Got it, thank you!',
+        'Let us talk again later',
+        'Good morning ☀️',
+        'Good night 🌙',
+        'Goodbye, take care 👋'
+      ],
+      te: [
+        'నమస్కారం 🙏', 'మీరు ఎలా ఉన్నారు?', 'అవును, సరే 👍', 'లేదు, ఇప్పుడు కుదరదు',
+        'నా మాట వినిపిస్తోందా? 🎙️', 'మీరు స్పష్టంగా కనిపిస్తున్నారు 📹', 'నెట్‌వర్క్ కొంచెం స్లోగా ఉంది 📶', 'దయచేసి కొంచెం గట్టిగా చెప్పండి 🔊',
+        '2 నిమిషాలు ఆగండి ⏳', '5 నిమిషాల్లో కాల్ చేస్తాను 📞', 'నేను మీటింగ్‌లో ఉన్నాను', 'దారిలో ఉన్నాను, తర్వాత మాట్లాడుతాను',
+        'ఫోటో / డాక్యుమెంట్ పంపుతున్నాను 📄', 'లింక్ పంపండి 🔗', 'లొకేషన్ పంపండి 📍', 'ధర ఎంత? 💰',
+        'పని పూర్తయింది ✅', 'చాలా బాగుంది 👏', 'ఆలస్యమైనందుకు క్షమించండి 🙏', 'అర్థమైంది, ధన్యవాదాలు',
+        'తర్వాత మాట్లాడుదాం', 'శుభోదయం ☀️', 'శుభ రాత్రి 🌙', 'బై, జాగ్రత్త 👋'
+      ],
+      ta: [
+        'வணக்கம் 🙏', 'நலமா இருக்கிறீர்களா?', 'ஆம், சரி 👍', 'இல்லை, இப்போது முடியாது',
+        'என் குரல் கேட்கிறதா? 🎙️', 'நீங்கள் தெளிவாக தெரிகிறீர்கள் 📹', 'நெட்வொர்க் சற்று மெதுவாக உள்ளது 📶', 'தயவுசெய்து சற்று சத்தமாக பேசுங்கள் 🔊',
+        '2 நிமிடம் காத்திருங்கள் ⏳', '5 நிமிடத்தில் அழைக்கிறேன் 📞', 'நான் மீட்டிங்கில் இருக்கிறேன்', 'வழியில் இருக்கிறேன், பிறகு பேசுகிறேன்',
+        'புகைப்படம் / ஆவணம் அனுப்புகிறேன் 📄', 'லிங்க் அனுப்புங்கள் 🔗', 'இருப்பிடத்தை அனுப்புங்கள் 📍', 'விலை என்ன? 💰',
+        'வேலை முடிந்தது ✅', 'மிக நன்று 👏', 'தாமதத்திற்கு மன்னிக்கவும் 🙏', 'புரிந்தது, நன்றி',
+        'பிறகு பேசலாம்', 'காலை வணக்கம் ☀️', 'இனிய இரவு 🌙', 'பிரியாவிடை, கவனம் 👋'
+      ],
+      mr: [
+        'नमस्कार 🙏', 'कसे आहात?', 'हो, ठीक आहे 👍', 'नाही, आत्ता शक्य नाही',
+        'माझा आवाज येतोय का? 🎙️', 'तुम्ही स्पष्ट दिसत आहात 📹', 'नेटवर्क थोडे स्लो आहे 📶', 'कृपया थोडे जोरात बोला 🔊',
+        '2 मिनिटे थांबा ⏳', '5 मिनिटांनी कॉल करतो 📞', 'मी सध्या मीटिंगमध्ये आहे', 'मी रस्त्यात आहे, नंतर बोलूया',
+        'फोटो / डॉक्युमेंट पाठवतोय 📄', 'लिंक पाठवा 🔗', 'लोकेशन पाठवा 📍', 'किंमत किती आहे? 💰',
+        'काम पूर्ण झाले ✅', 'खूप छान 👏', 'उशिराबद्दल क्षमस्व 🙏', 'समजले, धन्यवाद',
+        'नंतर पुन्हा बोलूया', 'शुभ सकाळ ☀️', 'शुभ रात्री 🌙', 'काळजी घ्या 👋'
+      ],
+      gu: [
+        'નમસ્તે 🙏', 'કેમ છો?', 'હા, બરાબર છે 👍', 'ના, અત્યારે નહીં',
+        'મારો અવાજ સંભળાય છે? 🎙️', 'તમે સ્પષ્ટ દેખાઓ છો 📹', 'નેટવર્ક થોડું ધીમું છે 📶', 'કૃપા કરીને થોડું મોટેથી બોલો 🔊',
+        '2 મિનિટ રાહ જુઓ ⏳', '5 મિનિટમાં કોલ કરું છું 📞', 'હું મીટિંગમાં છું', 'હું રસ્તામાં છું, પછી વાત કરું',
+        'ફોટો / ડોક્યુમેન્ટ મોકલું છું 📄', 'લિંક મોકલો 🔗', 'લોકેશન મોકલો 📍', 'કિંમત કેટલી છે? 💰',
+        'કામ થઈ ગયું ✅', 'ખૂબ સરસ 👏', 'મોડા બદલ માફ કરશો 🙏', 'સમજી ગયો, આભાર',
+        'પછી ફરી વાત કરીશું', 'સુપ્રભાત ☀️', 'શુભ રાત્રી 🌙', 'આવજો, કાળજી રાખજો 👋'
+      ],
+      kn: [
+        'ನಮಸ್ಕಾರ 🙏', 'ಹೇಗಿದ್ದೀರಾ?', 'ಹೌದು, ಸರಿ 👍', 'ಇಲ್ಲ, ಈಗ ಆಗುವುದಿಲ್ಲ',
+        'ನನ್ನ ಧ್ವನಿ ಕೇಳಿಸುತ್ತಿದೆಯಾ? 🎙️', 'ನೀವು ಸ್ಪಷ್ಟವಾಗಿ ಕಾಣಿಸುತ್ತಿದ್ದೀರಿ 📹', 'ನೆಟ್‌ವರ್ಕ್ ಸ್ವಲ್ಪ ನಿಧಾನವಾಗಿದೆ 📶', 'ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಜೋರಾಗಿ ಹೇಳಿ 🔊',
+        '2 ನಿಮಿಷ ಕಾಯಿರಿ ⏳', '5 ನಿಮಿಷದಲ್ಲಿ ಕರೆ ಮಾಡುತ್ತೇನೆ 📞', 'ನಾನು ಮೀಟಿಂಗ್‌ನಲ್ಲಿದ್ದೇನೆ', 'ದಾರಿಯಲ್ಲಿದ್ದೇನೆ, ನಂತರ ಮಾತನಾಡುತ್ತೇನೆ',
+        'ಫೋಟೋ / ಡಾಕ್ಯುಮೆಂಟ್ ಕಳುಹಿಸುತ್ತಿದ್ದೇನೆ 📄', 'ಲಿಂಕ್ ಕಳುಹಿಸಿ 🔗', 'ಲೊಕೇಶನ್ ಕಳುಹಿಸಿ 📍', 'ಬೆಲೆ ಎಷ್ಟು? 💰',
+        'ಕೆಲಸ ಮುಗಿದಿದೆ ✅', 'ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ 👏', 'ತಡವಾದ್ದಕ್ಕೆ ಕ್ಷಮಿಸಿ 🙏', 'ಅರ್ಥವಾಯಿತು, ಧನ್ಯವಾದಗಳು',
+        'ನಂತರ ಮತ್ತೆ ಮಾತನಾಡೋಣ', 'ಶುಭೋದಯ ☀️', 'ಶುಭ ರಾತ್ರಿ 🌙', 'ವಿದಾಯ, ಜಾಗ್ರತೆ 👋'
+      ],
+      ml: [
+        'നമസ്കാരം 🙏', 'സുഖമാണോ?', 'ശരി, അങ്ങനെ ആകട്ടെ 👍', 'ഇല്ല, ഇപ്പോൾ പറ്റില്ല',
+        'എന്റെ ശബ്ദം കേൾക്കാമോ? 🎙️', 'നിങ്ങളെ വ്യക്തമായി കാണാം 📹', 'നെറ്റ്‌വർക്ക് അല്പം സ്ലോ ആണ് 📶', 'ദയവായി അല്പം ഉച്ചത്തിൽ പറയൂ 🔊',
+        '2 മിനിറ്റ് കാത്തിരിക്കൂ ⏳', '5 മിനിറ്റിനുള്ളിൽ വിളിക്കാം 📞', 'ഞാൻ മീറ്റിംഗിലാണ്', 'വഴിയിലാണ്, പിന്നെ സംസാരിക്കാം',
+        'ഫോട്ടോ / ഡോക്യുമെന്റ് അയക്കുന്നു 📄', 'ലിങ്ക് അയക്കൂ 🔗', 'ലൊക്കേഷൻ അയക്കൂ 📍', 'വില എത്രയാണ്? 💰',
+        'ജോലി പൂർത്തിയായി ✅', 'വളരെ നല്ലത് 👏', 'വൈകിയതിന് ക്ഷമിക്കണം 🙏', 'മനസ്സിലായി, നന്ദി',
+        'പിന്നെ സംസാരിക്കാം', 'സുപ്രഭാതം ☀️', 'ശുഭരാത്രി 🌙', 'വിട, ശ്രദ്ധിക്കുക 👋'
+      ],
+      pa: [
+        'ਸਤ ਸ੍ਰੀ ਅਕਾਲ 🙏', 'ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ?', 'ਹਾਂ, ਠੀਕ ਹੈ 👍', 'ਨਹੀਂ, ਹੁਣੇ ਨਹੀਂ',
+        'ਕੀ ਮੇਰੀ ਆਵਾਜ਼ ਸੁਣਾਈ ਦੇ ਰਹੀ ਹੈ? 🎙️', 'ਤੁਸੀਂ ਸਾਫ਼ ਦਿਖਾਈ ਦੇ ਰਹੇ ਹੋ 📹', 'ਨੈੱਟਵਰਕ ਥੋੜ੍ਹਾ ਹੌਲੀ ਹੈ 📶', 'ਕਿਰਪਾ ਕਰਕੇ ਥੋੜ੍ਹਾ ਉੱਚੀ ਬੋਲੋ 🔊',
+        '2 ਮਿੰਟ ਇੰਤਜ਼ਾਰ ਕਰੋ ⏳', '5 ਮਿੰਟ ਵਿੱਚ ਕਾਲ ਕਰਦਾ ਹਾਂ 📞', 'ਮੈਂ ਮੀਟਿੰਗ ਵਿੱਚ ਹਾਂ', 'ਮੈਂ ਰਸਤੇ ਵਿੱਚ ਹਾਂ, ਬਾਅਦ ਵਿੱਚ ਗੱਲ ਕਰਦਾ ਹਾਂ',
+        'ਫੋਟੋ / ਡਾਕੂਮੈਂਟ ਭੇਜ ਰਿਹਾ ਹਾਂ 📄', 'ਲਿੰਕ ਭੇਜੋ 🔗', 'ਲੋਕੇਸ਼ਨ ਭੇਜੋ 📍', 'ਕੀਮਤ ਕਿੰਨੀ ਹੈ? 💰',
+        'ਕੰਮ ਹੋ ਗਿਆ ✅', 'ਬਹੁਤ ਵਧੀਆ 👏', 'ਦੇਰੀ ਲਈ ਮਾਫ਼ ਕਰਨਾ 🙏', 'ਸਮਝ ਗਿਆ, ਧੰਨਵਾਦ',
+        'ਬਾਅਦ ਵਿੱਚ ਗੱਲ ਕਰਦੇ ਹਾਂ', 'ਸ਼ੁਭ ਸਵੇਰ ☀️', 'ਸ਼ੁਭ ਰਾਤ 🌙', 'ਅਲਵਿਦਾ, ਖਿਆਲ ਰੱਖੋ 👋'
+      ],
+      ur: [
+        'السلام علیکم 🙏', 'آپ کیسے ہیں؟', 'جی بالکل ٹھیک ہے 👍', 'نہیں، ابھی نہیں',
+        'کیا میری آواز آ رہی ہے؟ 🎙️', 'آپ بالکل صاف نظر آ رہے ہیں 📹', 'نیٹ ورک تھوڑا سست ہے 📶', 'براہ کرم تھوڑا اونچا بولیں 🔊',
+        '2 منٹ انتظار کریں ⏳', '5 منٹ میں کال کرتا ہوں 📞', 'میں میٹنگ میں ہوں', 'راستے میں ہوں، بعد میں بات کرتے ہیں',
+        'تصویر / دستاویز بھیج رہا ہوں 📄', 'لنک بھیج دیں 🔗', 'لوکیشن بھیجیں 📍', 'قیمت کیا ہے؟ 💰',
+        'کام مکمل ہو گیا ✅', 'بہت خوب 👏', 'تاخیر کے لیے معذرت 🙏', 'سمجھ گیا، شکریہ',
+        'بعد میں بات ہوگی', 'صبح بخیر ☀️', 'شب بخیر 🌙', 'خدا حافظ، خیال رکھیں 👋'
+      ],
+      es: [
+        'Hola 🙏', '¿Cómo estás?', 'Sí, perfecto 👍', 'No, ahora no puedo',
+        '¿Me escuchas bien? 🎙️', 'Te veo muy claro 📹', 'Mi señal está lenta 📶', 'Por favor habla más fuerte 🔊',
+        'Espera 2 minutos ⏳', 'Te llamo en 5 minutos 📞', 'Estoy en una reunión', 'Voy en camino, hablamos luego',
+        'Enviando foto / documento 📄', 'Envía el enlace 🔗', 'Comparte la ubicación 📍', '¿Cuál es el precio? 💰',
+        'Listo, terminado ✅', '¡Excelente! 👏', 'Perdón por la demora 🙏', 'Entendido, gracias',
+        'Hablamos después', 'Buenos días ☀️', 'Buenas noches 🌙', 'Adiós, cuídate 👋'
+      ],
+      fr: [
+        'Bonjour 🙏', 'Comment allez-vous ?', 'Oui, très bien 👍', 'Non, pas maintenant',
+        'Vous m’entendez bien ? 🎙️', 'Je vous vois clairement 📹', 'Ma connexion est lente 📶', 'Parlez un peu plus fort svp 🔊',
+        'Attendez 2 minutes ⏳', 'Je vous rappelle dans 5 min 📞', 'Je suis en réunion', 'Je suis en route, à tout à l’heure',
+        'J’envoie la photo / document 📄', 'Envoyez le lien svp 🔗', 'Partagez l’adresse 📍', 'Quel est le prix ? 💰',
+        'C’est fait ✅', 'Très bien ! 👏', 'Désolé pour le retard 🙏', 'Compris, merci',
+        'On se reparle plus tard', 'Bonne journée ☀️', 'Bonne nuit 🌙', 'Au revoir, prenez soin 👋'
+      ],
+      ar: [
+        'مرحباً 🙏', 'كيف حالك؟', 'نعم، حسناً 👍', 'لا، ليس الآن',
+        'هل تسمعني بوضوح؟ 🎙️', 'أراك بوضوح 📹', 'الشبكة بطيئة قليلاً 📶', 'ارفع صوتك قليلاً من فضلك 🔊',
+        'انتظر دقيقتين ⏳', 'سأتصل بك خلال 5 دقائق 📞', 'أنا في اجتماع الآن', 'أنا في الطريق، نتحدث لاحقاً',
+        'أرسل الصورة / المستند 📄', 'أرسل الرابط من فضلك 🔗', 'شارك الموقع 📍', 'كم السعر؟ 💰',
+        'تم إنجاز العمل ✅', 'رائع جداً 👏', 'آسف على التأخير 🙏', 'فهمت، شكراً لك',
+        'نتحدث لاحقاً', 'صباح الخير ☀️', 'تصبح على خير 🌙', 'مع السلامة 👋'
+      ]
     };
     return presets[lang] || presets.en;
   },
 
-  openAutoMessagesModal() {
-    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+  openAutoMessagesModal(targetMode = 'btalk') {
+    this._autoMsgTargetMode = targetMode || 'btalk';
+    const lang = targetMode === 'btalk'
+      ? (document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn')
+      : (document.getElementById('callSubLangSelect')?.value || (typeof AppState !== 'undefined' ? AppState.speakLang : null) || this.user?.speakLang || 'bn');
     const sel = document.getElementById('btAutoMsgLangSelect');
     if (sel) sel.value = lang;
     this.renderAutoMessagesModalList(lang);
@@ -1526,6 +1681,11 @@ const BTalkApp = {
   },
 
   async onAutoMsgLangChanged(lang) {
+    if (this._autoMsgTargetMode === 'call-chat' || this._autoMsgTargetMode === 'call-speak') {
+      if (typeof onCallMsgLangChanged === 'function') onCallMsgLangChanged(lang, true);
+      this.renderAutoMessagesModalList(lang);
+      return;
+    }
     const cw = document.getElementById('btChatWriteLang');
     const gs = document.getElementById('btGlobalSpeakLang');
     if (cw) cw.value = lang;
@@ -1548,7 +1708,7 @@ const BTalkApp = {
   },
 
   toggleSmartRepliesBar() {
-    this.openAutoMessagesModal();
+    this.openAutoMessagesModal('btalk');
   },
 
   renderSmartReplies() {
@@ -1563,11 +1723,24 @@ const BTalkApp = {
   },
 
   async sendSmartReply(idx) {
-    if (!this.activeConvId) return;
+    const mode = this._autoMsgTargetMode || 'btalk';
     const lang = document.getElementById('btAutoMsgLangSelect')?.value || document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
     const text = this.getSmartReplyPresets(lang)[idx];
     if (!text) return;
     this.closeModal('btAutoMsgsModal');
+
+    if (mode === 'call-chat') {
+      if (typeof onCallMsgLangChanged === 'function') onCallMsgLangChanged(lang, true);
+      if (typeof sendChatMsg === 'function') sendChatMsg(text);
+      return;
+    }
+    if (mode === 'call-speak') {
+      if (typeof onCallMsgLangChanged === 'function') onCallMsgLangChanged(lang, true);
+      if (typeof sendManualVoicePhrase === 'function') sendManualVoicePhrase(text);
+      return;
+    }
+
+    if (!this.activeConvId) return;
     const { ok, data } = await this.api('/api/btalk/messages/send', {
       method: 'POST',
       body: { conversationId: this.activeConvId, kind: 'text', text, lang }
@@ -1873,7 +2046,8 @@ const BTalkApp = {
 
       const isSelected = !isDeleted && this.selectedMsgIds.has(m.id);
       return `
-        <div class="bt-msg-row ${mine ? 'mine' : ''} ${isSelected ? 'selected' : ''}" data-msgid="${m.id}">
+        <div class="bt-msg-row ${mine ? 'mine' : ''} ${isSelected ? 'selected' : ''}" data-msgid="${m.id}" ${!isDeleted ? `onclick="BTalkApp.onMessageRowClick('${m.id}', event)"` : ''}>
+          ${!isDeleted ? `<button type="button" class="bt-row-sel-dot ${isSelected ? 'checked' : ''}" onclick="event.stopPropagation();BTalkApp.toggleMessageSelection('${m.id}')" aria-label="Select Message">${isSelected ? '✓' : ''}</button>` : ''}
           <div class="bt-msg-bubble ${isSelected ? 'selected' : ''}" ${!isDeleted ? `onclick="BTalkApp.onMessageBubbleClick('${m.id}', event)"` : ''}>
             ${isSelected ? '<span class="bt-msg-sel-badge" aria-label="Selected">✓</span>' : ''}
             ${!mine && this.activeConv?.type === 'group' ? `<div class="bt-msg-sender">${escapeHtml(m.senderName)}</div>` : ''}
@@ -1901,6 +2075,11 @@ const BTalkApp = {
     }
   },
 
+  onMessageRowClick(msgId, ev) {
+    if (ev && ev.target && ev.target.closest('button, a, audio, video, input, select, .bt-msg-bubble')) return;
+    if (this.selectedMsgIds.size > 0) this.toggleMessageSelection(msgId);
+  },
+
   onMessageBubbleClick(msgId, ev) {
     if (ev && ev.target && ev.target.closest('button, a, audio, video, input, select')) return;
     this.toggleMessageSelection(msgId);
@@ -1916,6 +2095,11 @@ const BTalkApp = {
     if (row) {
       const sel = this.selectedMsgIds.has(msgId);
       row.classList.toggle('selected', sel);
+      const dot = row.querySelector('.bt-row-sel-dot');
+      if (dot) {
+        dot.classList.toggle('checked', sel);
+        dot.textContent = sel ? '✓' : '';
+      }
       const bubble = row.querySelector('.bt-msg-bubble');
       if (bubble) {
         bubble.classList.toggle('selected', sel);
@@ -1934,11 +2118,30 @@ const BTalkApp = {
     this.updateSelectionBar();
   },
 
+  toggleSelectAllMessages() {
+    const selectable = this.messages.filter((m) => !m.deletedAt);
+    if (!selectable.length) return;
+    const allSelected = selectable.every((m) => this.selectedMsgIds.has(m.id));
+    this.selectedMsgIds.clear();
+    if (!allSelected) {
+      selectable.forEach((m) => this.selectedMsgIds.add(m.id));
+    }
+    this.renderMessages();
+    if (!allSelected) {
+      showToast(`☑️ Selected all ${selectable.length} messages`);
+    }
+  },
+
   clearMessageSelection(silent = false) {
     this.selectedMsgIds.clear();
     if (!silent) {
       document.querySelectorAll('.bt-msg-row.selected').forEach((r) => {
         r.classList.remove('selected');
+        const dot = r.querySelector('.bt-row-sel-dot');
+        if (dot) {
+          dot.classList.remove('checked');
+          dot.textContent = '';
+        }
         r.querySelector('.bt-msg-bubble')?.classList.remove('selected');
         r.querySelector('.bt-msg-sel-badge')?.remove();
       });
@@ -1952,10 +2155,15 @@ const BTalkApp = {
     const normHead = document.getElementById('btChatNormalHeader');
     const countEl = document.getElementById('btSelectCountText');
     const feed = document.getElementById('btMessagesFeed');
+    const allBtn = document.getElementById('btSelectAllBtn');
+    const totalSelectable = this.messages.filter((m) => !m.deletedAt).length;
     if (selBar) selBar.classList.toggle('hidden', count === 0);
     if (normHead) normHead.classList.toggle('hidden', count > 0);
     if (countEl) countEl.textContent = `${count} selected`;
     if (feed) feed.classList.toggle('has-selection-mode', count > 0);
+    if (allBtn) {
+      allBtn.classList.toggle('active', totalSelectable > 0 && count === totalSelectable);
+    }
   },
 
   openMsgOptionsMenu(msgId, ev) {
@@ -2183,35 +2391,61 @@ const BTalkApp = {
     return this.deleteMessagesBatch([msgId], scope);
   },
 
+  readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Could not read file'));
+      reader.readAsDataURL(file);
+    });
+  },
+
   async handleFileSelected(e, explicitKind = 'auto') {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []).slice(0, 200);
     e.target.value = '';
-    if (!file || !this.activeConvId) return;
-    if (file.size > 7 * 1024 * 1024) return showToast('Please choose a file under 7 MB.');
+    if (!files.length || !this.activeConvId) return;
 
-    let kind = explicitKind;
-    if (!kind || kind === 'auto') {
-      if (file.type.startsWith('image/')) kind = 'image';
-      else if (file.type.startsWith('video/')) kind = 'video';
-      else if (file.type.startsWith('audio/')) kind = 'audio';
-      else kind = 'file';
+    let sent = 0;
+    let skipped = 0;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.size > 7 * 1024 * 1024) {
+        skipped += 1;
+        continue;
+      }
+      let kind = explicitKind;
+      if (!kind || kind === 'auto') {
+        if (file.type.startsWith('image/')) kind = 'image';
+        else if (file.type.startsWith('video/')) kind = 'video';
+        else if (file.type.startsWith('audio/')) kind = 'audio';
+        else kind = 'file';
+      }
+      if (files.length === 1) {
+        showToast(`📤 Sending ${kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Document'}...`);
+      } else {
+        showToast(`📤 Sending ${i + 1} / ${files.length}...`);
+      }
+      try {
+        const dataUrl = await this.readFileAsDataUrl(file);
+        const { ok, data } = await this.api('/api/btalk/messages/send', {
+          method: 'POST',
+          body: {
+            conversationId: this.activeConvId,
+            kind,
+            text: (kind === 'image' || kind === 'video') ? '' : file.name,
+            attachment: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl }
+          }
+        });
+        if (ok) sent += 1;
+        else if (files.length === 1) showToast(data?.error || 'Upload failed');
+      } catch (_) {}
     }
-    showToast(`📤 Sending ${kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Document'}...`);
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const { ok, data } = await this.api('/api/btalk/messages/send', {
-        method: 'POST',
-        body: {
-          conversationId: this.activeConvId,
-          kind,
-          text: (kind === 'image' || kind === 'video') ? '' : file.name,
-          attachment: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl: reader.result }
-        }
-      });
-      if (!ok) showToast(data?.error || 'Upload failed');
-    };
-    reader.readAsDataURL(file);
+    if (files.length > 1) {
+      showToast(`✅ Sent ${sent} file${sent !== 1 ? 's' : ''}${skipped ? ` (${skipped} skipped >7 MB)` : ''}!`);
+    } else if (skipped) {
+      showToast('Please choose a file under 7 MB.');
+    }
   },
 
   finishAndSendVoiceNote() {
@@ -3658,7 +3892,11 @@ const BTalkApp = {
     this.closeModal('forwardModal');
     this.clearMessageSelection();
     await this.loadConversations();
+    const convIds = Array.isArray(data?.conversationIds) ? data.conversationIds : [];
     showToast(`✅ Shared ${data.messageCount || this.forwardMsgIds.length} item(s) to ${data.recipientCount || targets.length} contact(s)!`);
+    if (convIds.length === 1 && convIds[0] !== this.activeConvId) {
+      await this.openConversation(convIds[0]);
+    }
   },
 
   async confirmForward(targetConvId) {

@@ -2518,3 +2518,86 @@ body.assist-text-mode #manualVoiceInput {
 .bt-fwd-send-arrow.ready:active {
   transform: scale(0.93);
 }
+
+/* WhatsApp-style Selection Circles (visible on all rows once selection mode begins) */
+.bt-row-sel-dot {
+  display: none;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.75);
+  background: rgba(15, 23, 42, 0.35);
+  color: transparent;
+  font-size: 0.78rem;
+  font-weight: 900;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+.bt-messages.has-selection-mode .bt-row-sel-dot {
+  display: inline-flex;
+}
+.bt-row-sel-dot.checked {
+  background: linear-gradient(135deg, #F59E0B, #EA580C);
+  border-color: #FFFFFF;
+  color: #FFFFFF;
+}
+.bt-sel-act-btn.active {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: #FDE68A;
+}
+
+/* Video Call Clean 2-Control Message Tools (Language Dropdown + 24 Quick Messages Popup) */
+.call-msg-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+  flex-wrap: nowrap;
+}
+.call-lang-dd-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+  padding: 3px 8px 3px 9px;
+  flex-shrink: 0;
+}
+[data-theme="light"] .call-lang-dd-wrap {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+}
+.call-lang-dd-wrap select {
+  border: none !important;
+  background: transparent !important;
+  padding: 3px 4px !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  max-width: 112px;
+}
+.call-quick-msg-btn {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.28), rgba(245, 158, 11, 0.22));
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-theme="light"] .call-quick-msg-btn {
+  color: #312E81;
+  background: #EEF2FF;
+}

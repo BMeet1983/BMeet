@@ -1217,12 +1217,29 @@ function toggleLiveVoiceRecognition() {
   }
 }
 
+function onCallMsgLangChanged(lang, silent = false) {
+  if (!lang) return;
+  AppState.speakLang = lang;
+  const subSel = document.getElementById('callSubLangSelect');
+  const chatSel = document.getElementById('callChatLangSelect');
+  const meetSel = document.getElementById('meetingSpeakLang');
+  if (subSel && subSel.value !== lang) subSel.value = lang;
+  if (chatSel && chatSel.value !== lang) chatSel.value = lang;
+  if (meetSel && meetSel.value !== lang) meetSel.value = lang;
+  if (!silent && typeof showToast === 'function') {
+    const label = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[lang]?.name) || lang;
+    showToast(`🌐 Language: ${label}`);
+  }
+}
+
 function sendManualVoicePhrase(customText = null) {
   const inp = document.getElementById('manualVoiceInput');
   const text = (customText !== null ? String(customText) : (inp?.value || '')).trim();
   if (!text) return;
   if (customText === null && inp) inp.value = '';
-  postRoomEvent({ type: 'voice-speech', lang: AppState.speakLang, text, inputMode: 'typed' });
+  const lang = document.getElementById('callSubLangSelect')?.value || AppState.speakLang || 'bn';
+  AppState.speakLang = lang;
+  postRoomEvent({ type: 'voice-speech', lang, text, inputMode: 'typed' });
 }
 
 function handleIncomingInterimSpeech(ev) {
@@ -1686,12 +1703,13 @@ function renderParticipantsList() {
   `).join('');
 }
 
-function sendChatMsg() {
+function sendChatMsg(customText = null) {
   const inp = document.getElementById('chatInput');
-  const text = inp.value.trim();
+  const text = (customText !== null ? String(customText) : (inp?.value || '')).trim();
   if (!text) return;
-  inp.value = '';
-  postRoomEvent({ type: 'chat', text });
+  if (customText === null && inp) inp.value = '';
+  const lang = document.getElementById('callChatLangSelect')?.value || AppState.speakLang || 'bn';
+  postRoomEvent({ type: 'chat', text, lang });
 }
 
 async function renderChatList() {

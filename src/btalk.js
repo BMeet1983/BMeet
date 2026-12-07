@@ -2359,7 +2359,7 @@ function createBTalkModule(deps) {
       const nowMs = Date.now();
       const msgs = store.db.messages
         .filter((m) => m.conversationId === conv.id && !(m.hiddenFor || []).includes(user.id) && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
-        .slice(-150)
+        .slice(-300)
         .map(serializeMessage);
       return sendJson(res, 200, {
         ok: true,
@@ -2466,7 +2466,7 @@ function createBTalkModule(deps) {
         const body = await readJsonBody(req);
         const scope = body.scope === 'me' ? 'me' : 'everyone';
         const rawIds = Array.isArray(body.messageIds) && body.messageIds.length
-          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 100)
+          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 500)
           : (body.messageId ? [String(body.messageId)] : []);
         if (!rawIds.length) return sendJson(res, 400, { error: 'No message specified.' });
 
@@ -2544,7 +2544,7 @@ function createBTalkModule(deps) {
         const MAX_FORWARD_RECIPIENTS = 5;
         const body = await readJsonBody(req);
         const msgIds = Array.isArray(body.messageIds)
-          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 25)
+          ? body.messageIds.map((x) => String(x || '')).filter(Boolean).slice(0, 250)
           : [];
         const targets = Array.isArray(body.targets) ? body.targets : [];
 
