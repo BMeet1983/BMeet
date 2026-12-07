@@ -1413,3 +1413,29 @@
     border-radius: 50% !important;
   }
 }
+
+/* ==================== STANDALONE ANDROID FLAVOR POLISH (BMeet APK vs BTalk APK) ==================== */
+.app-flavor-bmeet .mobile-top-switcher,
+.app-flavor-btalk .mobile-top-switcher {
+  display: none !important;
+}
+.app-flavor-bmeet .bmbk-logo-primary,
+.app-flavor-btalk .bmbk-logo-secondary {
+  display: none !important;
+}
+.app-flavor-bmeet .bmbk-logo-secondary {
+  position: static !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+}
+.app-flavor-bmeet #navTabBTalk,
+.app-flavor-bmeet #navTabContacts,
+.app-flavor-btalk #navTabBMeet {
+  display: none !important;
+}
+@media (max-width: 768px) {
+  .app-flavor-btalk .bt-app-shell {
+    height: calc(100dvh - 118px - env(safe-area-inset-bottom, 0px)) !important;
+  }
+}

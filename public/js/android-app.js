@@ -10,9 +10,16 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '1.6',
-  PUBLIC_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-BTalk-v1.6.apk',
+  APP_VERSION: '1.7',
+  PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-v1.7.apk',
+  PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-v1.7.apk',
   _lastBackPressAt: 0,
+
+  getAppFlavor() {
+    const f = String(window.__APP_FLAVOR__ || '').toLowerCase();
+    if (f === 'bmeet' || f === 'btalk') return f;
+    return 'unified';
+  },
 
   isNative() {
     return Boolean(
@@ -103,6 +110,10 @@ const BMeetAndroid = {
   async initNativeUi() {
     if (!this.isNative()) return;
     document.body.classList.add('bmeet-native-android');
+    const flavor = this.getAppFlavor();
+    if (flavor !== 'unified') {
+      document.body.classList.add(`app-flavor-${flavor}`);
+    }
 
     // Hide browser PWA Install button inside the already-installed Android APK
     document.getElementById('topInstallAppBtn')?.classList.add('hidden');
@@ -238,8 +249,10 @@ const BMeetAndroid = {
         : (localStorage.getItem(this.STORAGE_KEY) || window.location.origin);
     }
     if (badge) {
+      const fl = this.getAppFlavor();
+      const label = fl === 'btalk' ? 'BTalk' : fl === 'bmeet' ? 'BMeet' : 'BMeet & BTalk';
       badge.textContent = this.isNative()
-        ? `📱 Native Android App v${this.APP_VERSION} (Capacitor)`
+        ? `📱 ${label} Native Android App v${this.APP_VERSION}`
         : `🌐 Web / PWA Browser (v${this.APP_VERSION})`;
     }
     if (card) {
@@ -253,10 +266,17 @@ const BMeetAndroid = {
     this.saveAndTestServerUrl();
   },
 
-  downloadLatestApk() {
+  downloadLatestApk(explicitFlavor = null) {
+    const fl = explicitFlavor || this.getAppFlavor();
     const base = this.isNative() ? this.getServerUrl() : window.location.origin;
-    const url = /^https:\/\//i.test(base) ? `${base}/download/bmeet-latest.apk` : this.PUBLIC_APK_URL;
-    if (typeof showToast === 'function') showToast('⬇️ Downloading latest BMeet & BTalk APK...');
+    const isHttps = /^https:\/\//i.test(base);
+    let url;
+    if (fl === 'btalk') {
+      url = isHttps ? `${base}/download/btalk.apk` : this.PUBLIC_BTALK_APK_URL;
+    } else {
+      url = isHttps ? `${base}/download/bmeet.apk` : this.PUBLIC_BMEET_APK_URL;
+    }
+    if (typeof showToast === 'function') showToast(`⬇️ Downloading latest ${fl === 'btalk' ? 'BTalk' : 'BMeet'} APK...`);
     window.open(url, '_blank');
   },
 

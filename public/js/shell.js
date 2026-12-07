@@ -48,12 +48,22 @@ const BimiShell = {
     } catch (_) {}
   },
 
+  getFlavor() {
+    const f = String(window.__APP_FLAVOR__ || '').toLowerCase();
+    return (f === 'bmeet' || f === 'btalk') ? f : 'unified';
+  },
+
   applyAppConfig(cfg) {
     if (!cfg) return;
-    const appTitle = cfg.appName || 'BMeet & BTalk';
+    const fl = this.getFlavor();
+    const appTitle = fl === 'bmeet' ? 'BMeet' : fl === 'btalk' ? 'BTalk' : (cfg.appName || 'BMeet & BTalk');
     const nameEl = document.getElementById('brandAppName');
     if (nameEl) nameEl.textContent = appTitle;
-    document.title = `${appTitle} — BMeets, BTalk Chat & Voice AI`;
+    document.title = fl === 'bmeet'
+      ? 'BMeet — HD Video Meetings & Live Voice Translator'
+      : fl === 'btalk'
+        ? 'BTalk — Private Contacts, Chats, Calls & Live Voice Translation'
+        : `${appTitle} — BMeets, BTalk Chat & Voice AI`;
 
     const verEl = document.getElementById('settingsVersionMeta');
     if (verEl) verEl.textContent = `${appTitle} • Version ${cfg.pwa?.version || '2.1.0'} • Updated ${new Date(cfg.updatedAt || Date.now()).toLocaleDateString()}`;
@@ -125,6 +135,18 @@ const BimiShell = {
     }
     if (path === '/b2m' || path === '/bmit' || path === '/bmeet' || ['b2m', 'bmit', 'bmeet'].includes(qs.get('tab'))) {
       this.applyView('bmit-home', 'bmit', push);
+      return;
+    }
+
+    const fl = this.getFlavor();
+    if (fl === 'btalk') {
+      document.body.classList.add('app-flavor-btalk');
+      this.applyView('bitk-chats', 'bitk', false);
+      return;
+    }
+    if (fl === 'bmeet') {
+      document.body.classList.add('app-flavor-bmeet');
+      this.applyView('bmit-home', 'bmit', false);
       return;
     }
 
@@ -341,8 +363,27 @@ const BimiShell = {
 
     bar.className = `mobile-dyn-nav ctx-${this.navCtx}`;
     let slots = [];
+    const fl = this.getFlavor();
 
-    if (this.navCtx === 'bmit') {
+    if (fl === 'bmeet') {
+      // Dedicated standalone BMeet App 5-Slot Bottom Navigation
+      slots = [
+        { ico: '<img src="/icon.svg" alt="BMeet">', lbl: 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.navigate('bmit-home',{navCtx:'bmit'})" },
+        { ico: '📅', lbl: 'Schedule', active: false, fn: 'BTalkApp.openScheduleModal()' },
+        { ico: '🎙️', lbl: 'Voice AI', active: false, fn: 'startFourLanguageDemo()' },
+        { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bmit'})" },
+        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
+      ];
+    } else if (fl === 'btalk') {
+      // Dedicated standalone BTalk App 5-Slot Bottom Navigation
+      slots = [
+        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
+        { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
+        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
+        { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
+        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bitk'})" }
+      ];
+    } else if (this.navCtx === 'bmit') {
       // Dynamic BMeet 5-Slot Navigation
       slots = [
         { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },

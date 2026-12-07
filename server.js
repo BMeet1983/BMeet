@@ -471,21 +471,31 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, getIceServers());
   }
 
-  // 1c. Direct Latest Android APK Download (for 1-tap phone update from Settings or browser)
-  if (pathname === '/download/bmeet-latest.apk' && (req.method === 'GET' || req.method === 'HEAD')) {
-    const apkCandidates = [
-      path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
-      path.join(__dirname, 'releases', 'BMeet-BTalk-v1.6.apk'),
-      path.join(__dirname, 'tmp', 'handover', 'BMeet-BTalk-debug.apk')
-    ];
+  // 1c. Direct Latest Android APK Downloads (Separate BMeet APK & BTalk APK + legacy /download/bmeet-latest.apk)
+  if (
+    (pathname === '/download/bmeet-latest.apk' || pathname === '/download/bmeet.apk' || pathname === '/download/btalk.apk') &&
+    (req.method === 'GET' || req.method === 'HEAD')
+  ) {
+    const isBTalk = pathname === '/download/btalk.apk';
+    const apkCandidates = isBTalk
+      ? [
+          path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'btalk', 'debug', 'app-btalk-debug.apk'),
+          path.join(__dirname, 'releases', 'BTalk-v1.7.apk')
+        ]
+      : [
+          path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'bmeet', 'debug', 'app-bmeet-debug.apk'),
+          path.join(__dirname, 'releases', 'BMeet-v1.7.apk'),
+          path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
+        ];
     const apkFile = apkCandidates.find((p) => fs.existsSync(p));
     if (!apkFile) {
       return sendJson(res, 404, { error: 'Android APK not built on this server yet.' });
     }
     const stat = fs.statSync(apkFile);
+    const outName = isBTalk ? 'BTalk-v1.7.apk' : 'BMeet-v1.7.apk';
     res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'application/vnd.android.package-archive',
-      'Content-Disposition': 'attachment; filename="BMeet-BTalk-v1.6.apk"',
+      'Content-Disposition': `attachment; filename="${outName}"`,
       'Content-Length': stat.size,
       'Cache-Control': 'no-cache, no-store, must-revalidate'
     }));
