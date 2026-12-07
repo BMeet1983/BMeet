@@ -280,6 +280,7 @@ function createBTalkModule(deps) {
       online: showOnline ? isUserOnline(u.id) : false,
       lastSeenAt: showOnline ? u.lastSeenAt : null,
       ...(isSelf ? {
+        fullName: u.fullName || u.displayName,
         phoneVisibility: phoneVis,
         profilePhotoVisibility: photoVis,
         onlineVisibility: onlineVis,
@@ -673,6 +674,221 @@ function createBTalkModule(deps) {
       }
     }
 
+    // ==================== 1b. PASSWORDLESS PHONE OTP AUTH (BTalk WhatsApp-Style Flow) ====================
+    if (pathname === '/api/btalk/auth/otp-request' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { countryCode, phone } = normalizePhone(body.countryCode || '+91', body.phone || '');
+        if (!phone || phone.length < 7) {
+          return sendJson(res, 400, { error: 'Please enter a valid mobile phone number.' });
+        }
+        if (!Array.isArray(store.db.otpCodes)) store.db.otpCodes = [];
+        const now = Date.now();
+        store.db.otpCodes = store.db.otpCodes.filter((o) => o.expiresAt > now);
+
+        const code = String(crypto.randomInt(100000, 999999));
+        const { salt, hash } = store.hashSecret(code);
+        const otpRecord = {
+          id: store.generateId('otp'),
+          countryCode,
+          phone,
+          codeSalt: salt,
+          codeHash: hash,
+          attempts: 0,
+          verifiedToken: null,
+          expiresAt: now + 5 * 60 * 1000,
+          createdAt: new Date(now).toISOString()
+        };
+        store.db.otpCodes.push(otpRecord);
+        store.saveNow();
+
+        const existingUser = store.db.users.find(
+          (u) => u.status !== 'deleted' && u.phone === phone && (u.countryCode === countryCode || !u.countryCode)
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          otpId: otpRecord.id,
+          countryCode,
+          phone,
+          existingUser: Boolean(existingUser),
+          expiresInSec: 300,
+          deliveryMode: process.env.SMS_API_KEY ? 'sms' : 'demo-sms',
+          ...(process.env.SMS_API_KEY ? {} : { demoOtp: code })
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message || 'Could not request OTP.' });
+      }
+    }
+
+    if (pathname === '/api/btalk/auth/otp-verify' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const otpId = String(body.otpId || '').trim();
+        const otp = String(body.otp || '').replace(/[^0-9]/g, '').trim();
+        const { countryCode, phone } = normalizePhone(body.countryCode || '+91', body.phone || '');
+        if (!otp || otp.length < 4) {
+          return sendJson(res, 400, { error: 'Please enter the 6-digit OTP sent to your phone.' });
+        }
+        if (!Array.isArray(store.db.otpCodes)) store.db.otpCodes = [];
+        const rec = store.db.otpCodes.find((o) =>
+          (otpId ? o.id === otpId : (o.phone === phone && o.countryCode === countryCode))
+        );
+        if (!rec || Date.now() > rec.expiresAt) {
+          return sendJson(res, 410, { error: 'OTP expired. Please request a new OTP.' });
+        }
+        if (rec.attempts >= 5) {
+          return sendJson(res, 429, { error: 'Too many wrong OTP attempts. Please request a new OTP.' });
+        }
+        if (!store.verifySecret(otp, rec.codeSalt, rec.codeHash)) {
+          rec.attempts += 1;
+          store.scheduleSave();
+          return sendJson(res, 401, { error: 'Invalid OTP code. Please check and try again.' });
+        }
+
+        const existing = store.db.users.find(
+          (u) => u.status !== 'deleted' && u.phone === rec.phone && (u.countryCode === rec.countryCode || !u.countryCode)
+        );
+        if (existing) {
+          if (existing.status === 'suspended') {
+            return sendJson(res, 403, { error: 'This account is suspended. Contact Bright Career Technology support.' });
+          }
+          existing.lastSeenAt = new Date().toISOString();
+          const token = crypto.randomBytes(32).toString('hex');
+          store.db.sessions.push({
+            token,
+            userId: existing.id,
+            createdAt: Date.now(),
+            expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+          });
+          store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
+          store.logAudit(existing.id, 'user.otp_login', {});
+          store.saveNow();
+          return sendJson(res, 200, {
+            ok: true,
+            isNewUser: false,
+            token,
+            user: sanitizePublicUser(existing, existing.id)
+          });
+        }
+
+        rec.verifiedToken = crypto.randomBytes(24).toString('hex');
+        rec.expiresAt = Date.now() + 15 * 60 * 1000;
+        store.saveNow();
+        return sendJson(res, 200, {
+          ok: true,
+          isNewUser: true,
+          verificationToken: rec.verifiedToken,
+          countryCode: rec.countryCode,
+          phone: rec.phone
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message || 'OTP verification failed.' });
+      }
+    }
+
+    if (pathname === '/api/btalk/auth/otp-complete' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const verificationToken = String(body.verificationToken || '').trim();
+        const displayName = String(body.displayName || '').trim().slice(0, 60);
+        const fullName = String(body.fullName || displayName).trim().slice(0, 80);
+        const speakLang = SUPPORTED_LANGS.includes(body.speakLang) ? body.speakLang : 'bn';
+        const listenLang = SUPPORTED_LANGS.includes(body.listenLang) ? body.listenLang : 'hi';
+        const avatarDataUrl = typeof body.avatarDataUrl === 'string' && body.avatarDataUrl.startsWith('data:image/') && body.avatarDataUrl.length <= 450000
+          ? body.avatarDataUrl
+          : '';
+
+        if (!verificationToken) return sendJson(res, 401, { error: 'Phone verification required first.' });
+        if (!displayName || displayName.length < 2) {
+          return sendJson(res, 400, { error: 'Please enter your BTalk Display Name (min 2 chars).' });
+        }
+        if (!Array.isArray(store.db.otpCodes)) store.db.otpCodes = [];
+        const rec = store.db.otpCodes.find((o) => o.verifiedToken === verificationToken && Date.now() <= o.expiresAt);
+        if (!rec) {
+          return sendJson(res, 410, { error: 'Verification session expired. Please verify your phone number again.' });
+        }
+
+        const existing = store.db.users.find((u) => u.status !== 'deleted' && u.phone === rec.phone);
+        if (existing) {
+          existing.displayName = displayName;
+          existing.fullName = fullName;
+          if (avatarDataUrl) existing.avatarDataUrl = avatarDataUrl;
+          existing.speakLang = speakLang;
+          existing.listenLang = listenLang;
+          const token = crypto.randomBytes(32).toString('hex');
+          store.db.sessions.push({
+            token,
+            userId: existing.id,
+            createdAt: Date.now(),
+            expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+          });
+          store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
+          store.saveNow();
+          return sendJson(res, 200, { ok: true, token, user: sanitizePublicUser(existing, existing.id) });
+        }
+
+        const isFirstUser = store.db.users.filter((u) => u.status !== 'deleted').length === 0;
+        const { salt, hash } = store.hashSecret(crypto.randomBytes(16).toString('hex'));
+        const nowIso = new Date().toISOString();
+        const user = {
+          id: store.generateId('usr'),
+          btalkId: store.generateBTalkId(),
+          username: `bt_${rec.phone.slice(-4)}_${crypto.randomBytes(2).toString('hex')}`,
+          displayName,
+          fullName,
+          countryCode: rec.countryCode,
+          phone: rec.phone,
+          phoneVisible: false,
+          phoneVisibility: 'contacts',
+          profilePhotoVisibility: 'everyone',
+          onlineVisibility: 'everyone',
+          bioVisibility: 'everyone',
+          avatarDataUrl,
+          contactDiscoveryEnabled: true,
+          contactSyncEnabled: false,
+          contactSyncConsentAt: null,
+          email: '',
+          bio: 'Available on BTalk',
+          speakLang,
+          listenLang,
+          pinSalt: salt,
+          pinHash: hash,
+          verified: isFirstUser,
+          role: isFirstUser ? 'admin' : 'user',
+          plan: 'free',
+          translationUsedChars: 0,
+          translationBonusChars: 0,
+          translationConsent: body.translationConsent !== false,
+          smartNotesConsent: false,
+          accessibilityMode: false,
+          assistMode: 'standard',
+          dpdpConsentAt: nowIso,
+          status: 'active',
+          createdAt: nowIso,
+          lastSeenAt: nowIso
+        };
+        store.db.users.push(user);
+        const token = crypto.randomBytes(32).toString('hex');
+        store.db.sessions.push({
+          token,
+          userId: user.id,
+          createdAt: Date.now(),
+          expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+        });
+        store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
+        store.logAudit(user.id, 'user.otp_register', { countryCode: rec.countryCode });
+        store.saveNow();
+
+        return sendJson(res, 201, {
+          ok: true,
+          token,
+          user: sanitizePublicUser(user, user.id)
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message || 'Could not complete BTalk profile setup.' });
+      }
+    }
+
     // Public App Config & PWA Version (drives official B2B B2M branding, module toggles & automatic update checks)
     if (pathname === '/api/btalk/app-config' && req.method === 'GET') {
       return sendJson(res, 200, { ok: true, config: store.db.appConfig });
@@ -765,6 +981,9 @@ function createBTalkModule(deps) {
         const body = await readJsonBody(req);
         if (typeof body.displayName === 'string' && body.displayName.trim().length >= 2) {
           user.displayName = body.displayName.trim().slice(0, 60);
+        }
+        if (typeof body.fullName === 'string' && body.fullName.trim().length >= 2) {
+          user.fullName = body.fullName.trim().slice(0, 80);
         }
         if (typeof body.username === 'string') {
           const nextU = normalizeUsername(body.username);

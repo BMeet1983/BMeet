@@ -377,7 +377,7 @@ const BimiShell = {
     } else if (fl === 'btalk') {
       // Dedicated standalone BTalk App 5-Slot Bottom Navigation
       slots = [
-        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
+        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
         { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
         { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
         { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
@@ -396,7 +396,7 @@ const BimiShell = {
       // Dynamic BTalk 5-Slot Navigation
       slots = [
         { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
-        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
+        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
         { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
         { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
         { ico: '👤', lbl: 'Profile', active: false, fn: 'BTalkApp.openProfileModal()' }
@@ -405,7 +405,7 @@ const BimiShell = {
       // Main 5-Slot Navigation: 1. BMeet  2. BTalk  3. Contacts  4. Alerts  5. Profile
       slots = [
         { ico: '<img src="/icon.svg" alt="BMeet">', lbl: labels.bmit || 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.openModule('bmit')" },
-        { ico: '<img src="/bimi-btalk-logo.jpg" alt="BTalk">', lbl: labels.bitk || 'BTalk', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
+        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: labels.bitk || 'BTalk', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
         { ico: '📱', lbl: labels.contacts || 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'main'})" },
         { ico: '🔔', lbl: labels.notifications || 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'main'})" },
         { ico: '👤', lbl: labels.profile || 'Profile', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" }
@@ -702,6 +702,37 @@ const BimiShell = {
     }
     document.getElementById('waContactSearchClearBtn')?.classList.add('hidden');
     this.filterFullContactsLocal();
+  },
+
+  startVoiceContactSearch() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      return showToast('🎙️ Voice search works on Android Chrome / Edge / BTalk app.');
+    }
+    const langKey = document.getElementById('waContactSearchLang')?.value || BTalkApp.user?.speakLang || 'bn';
+    const bcp = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[langKey]?.bcp47) || 'bn-IN';
+    const btn = document.getElementById('waVoiceSearchBtn');
+    const rec = new SR();
+    rec.lang = bcp;
+    rec.interimResults = false;
+    btn?.classList.add('btn-danger');
+    rec.onresult = (ev) => {
+      const spoken = (ev.results?.[0]?.[0]?.transcript || '').trim();
+      const inp = document.getElementById('waContactSearchInput');
+      if (spoken && inp) {
+        inp.value = spoken;
+        this.filterFullContactsLocal();
+        showToast(`🎙️ Searching for "${spoken}"`);
+      }
+    };
+    rec.onerror = () => showToast('Could not hear voice clearly. Please try again.');
+    rec.onend = () => btn?.classList.remove('btn-danger');
+    try {
+      rec.start();
+      showToast(`🎙️ Listening (${bcp})... Say a contact name or phone number`);
+    } catch (_) {
+      btn?.classList.remove('btn-danger');
+    }
   },
 
   async renderFullContactsPage(skipNetworkFetch = false) {

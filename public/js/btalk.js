@@ -23,7 +23,8 @@ const BTalkApp = {
   activeConv: null,
   messages: [],
   translatedCache: {}, // messageId -> { text, target }
-  autoTranslateThread: false,
+  autoTranslateThread: true,
+  otpState: { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: false },
   replyToMsg: null,
   editingMsg: null,
   forwardMsg: null,
@@ -194,10 +195,219 @@ const BTalkApp = {
       ws.classList.remove('hidden');
       const idEl = document.getElementById('btMyIdBadge');
       if (idEl) idEl.textContent = this.user.btalkId;
+      this.autoTranslateThread = Boolean(this.user.translationConsent);
+      this.syncChatLangBar();
     } else {
       gate.classList.remove('hidden');
       ws.classList.add('hidden');
+      this.initOtpOnboarding();
     }
+  },
+
+  // ==================== PASSWORDLESS WHATSAPP-STYLE 5-STEP PHONE OTP ONBOARDING ====================
+  initOtpOnboarding() {
+    const fl = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getAppFlavor === 'function')
+      ? BMeetAndroid.getAppFlavor()
+      : (window.__APP_FLAVOR__ || 'unified');
+    const isBMeetOnly = fl === 'bmeet';
+    const otpWiz = document.getElementById('btOtpWizard');
+    const pwdBox = document.getElementById('btPasswordFormsBox');
+    const pwdWrap = document.getElementById('btPasswordAuthWrap');
+    const titleEl = document.getElementById('btAuthCardTitle');
+
+    if (isBMeetOnly) {
+      otpWiz?.classList.add('hidden');
+      pwdWrap?.classList.remove('hidden');
+      pwdBox?.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = '📹 BMeet Host & Customer Login';
+      return;
+    }
+
+    otpWiz?.classList.remove('hidden');
+    if (fl === 'btalk') {
+      pwdWrap?.classList.add('hidden');
+      if (titleEl) titleEl.textContent = '💬 BTalk — Phone Verification';
+    } else {
+      pwdWrap?.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = '💬 BTalk (Phone OTP) & BMeet';
+    }
+
+    if (!this.otpState.introShown) {
+      this.otpState.introShown = true;
+      this.showOtpStep('intro');
+      clearTimeout(this._otpIntroTimer);
+      this._otpIntroTimer = setTimeout(() => {
+        const introEl = document.getElementById('btOtpStepIntro');
+        if (introEl && !introEl.classList.contains('hidden')) {
+          this.showOtpStep('phone');
+        }
+      }, 1150);
+    } else {
+      this.showOtpStep(this.otpState.verificationToken ? 'names' : 'phone');
+    }
+  },
+
+  showOtpStep(step) {
+    this.showAuthError('');
+    const map = {
+      intro: 'btOtpStepIntro',
+      phone: 'btOtpStepPhone',
+      code: 'btOtpStepCode',
+      photo: 'btOtpStepPhoto',
+      names: 'btOtpStepNames'
+    };
+    Object.entries(map).forEach(([k, id]) => {
+      document.getElementById(id)?.classList.toggle('hidden', k !== step);
+    });
+    document.getElementById('btPasswordFormsBox')?.classList.add('hidden');
+    if (step === 'phone') setTimeout(() => document.getElementById('btOtpPhone')?.focus(), 80);
+    if (step === 'code') setTimeout(() => document.getElementById('btOtpCodeInput')?.focus(), 80);
+    if (step === 'names') setTimeout(() => document.getElementById('btOtpDisplayName')?.focus(), 80);
+  },
+
+  togglePasswordAuthMode() {
+    const pwdBox = document.getElementById('btPasswordFormsBox');
+    const otpWiz = document.getElementById('btOtpWizard');
+    const btn = document.getElementById('btTogglePwdAuthBtn');
+    if (!pwdBox) return;
+    const showingPwd = !pwdBox.classList.contains('hidden');
+    pwdBox.classList.toggle('hidden', showingPwd);
+    otpWiz?.classList.toggle('hidden', !showingPwd);
+    if (btn) {
+      btn.textContent = showingPwd
+        ? '🔑 Or Sign In with BMeet ID & Password'
+        : '📱 Back to BTalk Phone OTP Sign In';
+    }
+  },
+
+  async requestPhoneOtp(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    this.showAuthError('');
+    const countryCode = document.getElementById('btOtpCC')?.value || '+91';
+    const phone = (document.getElementById('btOtpPhone')?.value || this.otpState.phone || '').trim();
+    if (!phone || phone.replace(/[^0-9]/g, '').length < 7) {
+      return this.showAuthError('Please enter a valid mobile number (at least 7 digits).');
+    }
+    const { ok, data } = await this.api('/api/btalk/auth/otp-request', {
+      method: 'POST',
+      body: { countryCode, phone }
+    });
+    if (!ok) return this.showAuthError(data.error || 'Could not send OTP.');
+
+    this.otpState.otpId = data.otpId;
+    this.otpState.countryCode = data.countryCode;
+    this.otpState.phone = data.phone;
+
+    const infoEl = document.getElementById('btOtpSentInfo');
+    if (infoEl) infoEl.textContent = `Enter the 6-digit OTP sent to ${data.countryCode} ${data.phone}`;
+
+    const demoBanner = document.getElementById('btOtpDemoBanner');
+    if (demoBanner) {
+      if (data.demoOtp) {
+        demoBanner.innerHTML = `📲 <strong>SMS OTP Code:</strong> <span style="font-size:1.1rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">Tap to auto-fill or type above</small>`;
+        demoBanner.style.cursor = 'pointer';
+        demoBanner.onclick = () => {
+          const inp = document.getElementById('btOtpCodeInput');
+          if (inp) inp.value = data.demoOtp;
+        };
+        demoBanner.classList.remove('hidden');
+      } else {
+        demoBanner.classList.add('hidden');
+      }
+    }
+    const codeInp = document.getElementById('btOtpCodeInput');
+    if (codeInp) codeInp.value = '';
+    this.showOtpStep('code');
+    showToast(`📲 OTP sent to ${data.countryCode} ${data.phone}`);
+  },
+
+  async verifyPhoneOtp(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    this.showAuthError('');
+    const otp = (document.getElementById('btOtpCodeInput')?.value || '').trim();
+    const { ok, data } = await this.api('/api/btalk/auth/otp-verify', {
+      method: 'POST',
+      body: {
+        otpId: this.otpState.otpId,
+        countryCode: this.otpState.countryCode,
+        phone: this.otpState.phone,
+        otp
+      }
+    });
+    if (!ok) return this.showAuthError(data.error || 'Invalid OTP. Please try again.');
+
+    if (!data.isNewUser && data.token && data.user) {
+      this.otpState = { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
+      await this.onAuthSuccess(data.token, data.user);
+      showToast(`✅ Welcome back to BTalk, ${data.user.displayName}!`);
+      return;
+    }
+
+    this.otpState.verificationToken = data.verificationToken;
+    this.otpState.avatarDataUrl = '';
+    const prev = document.getElementById('btOtpPhotoPreview');
+    if (prev) prev.textContent = '📷';
+    this.showOtpStep('photo');
+    showToast('✅ Phone verified! Add your profile photo.');
+  },
+
+  handleOtpPhotoSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        this.otpState.avatarDataUrl = dataUrl;
+        const prev = document.getElementById('btOtpPhotoPreview');
+        if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="">`;
+        showToast('📷 Picture selected! Tap Next.');
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  },
+
+  async completeOtpProfile(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    this.showAuthError('');
+    const displayName = document.getElementById('btOtpDisplayName')?.value.trim();
+    const fullName = document.getElementById('btOtpFullName')?.value.trim() || displayName;
+    const speakLang = document.getElementById('btOtpSpeakLang')?.value || 'bn';
+    const listenLang = document.getElementById('btOtpListenLang')?.value || 'hi';
+    const dpdpConsent = Boolean(document.getElementById('btOtpDpdp')?.checked);
+    if (!displayName || displayName.length < 2) {
+      return this.showAuthError('Please enter your BTalk Display Name.');
+    }
+    const { ok, data } = await this.api('/api/btalk/auth/otp-complete', {
+      method: 'POST',
+      body: {
+        verificationToken: this.otpState.verificationToken,
+        displayName,
+        fullName,
+        avatarDataUrl: this.otpState.avatarDataUrl || '',
+        speakLang,
+        listenLang,
+        dpdpConsent,
+        translationConsent: true
+      }
+    });
+    if (!ok) return this.showAuthError(data.error || 'Could not finish profile setup.');
+
+    this.otpState = { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
+    await this.onAuthSuccess(data.token, data.user);
+    showToast(`🎉 Welcome to BTalk, ${data.user.displayName}!`);
   },
 
   // ==================== AUTH UI ====================
@@ -516,13 +726,18 @@ const BTalkApp = {
         )
       : this.conversations;
 
-    if (!list.length) {
+    const savedQuickList = (this.savedContacts || []).filter((sc) => {
+      if (!q) return true;
+      return String(sc.name || '').toLowerCase().includes(q) || String(sc.phone || '').includes(q);
+    });
+
+    if (!list.length && !savedQuickList.length) {
       el.innerHTML = `<div class="empty-state" style="padding:22px 14px;font-size:0.84rem;color:var(--muted);text-align:center;">
-        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'No chats yet.<br>Tap the <strong>💬</strong> button below or <strong>Contacts</strong> to start chatting!'}
+        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'No chats yet.<br>Tap <strong>Contacts</strong> or the <strong>💬</strong> button below to save contacts and start chatting!'}
       </div>`;
       return;
     }
-    el.innerHTML = list.map((c) => {
+    let html = list.map((c) => {
       const isActive = c.id === this.activeConvId;
       const isOnline = c.type === 'direct' && c.otherUser?.online;
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
@@ -546,6 +761,34 @@ const BTalkApp = {
         </div>
       `;
     }).join('');
+
+    // Show Saved Contacts right in Chats so every saved contact is 1 tap away!
+    const existingOtherIds = new Set(list.filter((c) => c.type === 'direct' && c.otherUser).map((c) => c.otherUser.id));
+    const extraSaved = savedQuickList.filter((sc) => !sc.user || !existingOtherIds.has(sc.user.id));
+    if (extraSaved.length) {
+      html += `<div class="bt-section-label" style="padding:10px 14px 4px;">Saved Contacts (${extraSaved.length})</div>`;
+      html += extraSaved.map((sc) => {
+        const avHtml = sc.user?.avatarDataUrl
+          ? `<img src="${escapeHtml(sc.user.avatarDataUrl)}" alt="">`
+          : escapeHtml(getInitials(sc.name));
+        const clickAction = sc.user
+          ? `BTalkApp.connectMatchedUser('${sc.user.id}')`
+          : `BimiShell.openContactProfileById('${sc.id}')`;
+        return `
+          <div class="bt-conv-item" onclick="${clickAction}">
+            <div class="bt-avatar">${avHtml}</div>
+            <div class="bt-conv-meta">
+              <div class="bt-conv-top">
+                <span class="bt-conv-name">${escapeHtml(sc.name)}</span>
+                <span class="bt-conv-time">${sc.user ? '💬 Chat' : '👤 Profile'}</span>
+              </div>
+              <div class="bt-conv-preview">${escapeHtml(sc.phone || sc.user?.btalkId || 'Saved Contact')}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    el.innerHTML = html;
   },
 
   async loadContacts() {
@@ -691,8 +934,26 @@ const BTalkApp = {
         <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Group Video Call</button>
       </div>
     `;
+    // Quick-Call strip for ALL Saved & Accepted Contacts directly inside Calls tab!
+    const callContacts = this.getCallableContactsPool();
+    if (callContacts.length) {
+      html += `<div class="bt-section-label">Quick Call Saved Contacts (${callContacts.length})</div>`;
+      html += callContacts.slice(0, 20).map((u) => `
+        <div class="bt-contact-card">
+          <div style="min-width:0;flex:1;cursor:pointer;" onclick="BimiShell.openContactProfileById('${u.id}')">
+            <div style="font-weight:700;font-size:0.84rem;">${u.online ? '🟢 ' : ''}${escapeHtml(u.displayName)}</div>
+            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(u.phone || u.btalkId)}</div>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.quickDirectCall('${u.id}','voice')" title="Audio Call">📞</button>
+            <button class="btn btn-blue btn-xxs" onclick="BTalkApp.quickDirectCall('${u.id}','video')" title="Video Call">📹</button>
+          </div>
+        </div>
+      `).join('');
+    }
+    html += `<div class="bt-section-label">Recent Call History (${this.calls.length})</div>`;
     if (!this.calls.length) {
-      el.innerHTML = html + `<div style="padding:18px;font-size:0.82rem;color:var(--muted);text-align:center;">No voice or video calls yet. Tap above to start a 1-on-1 or Group Call with live voice translation!</div>`;
+      el.innerHTML = html + `<div style="padding:14px;font-size:0.82rem;color:var(--muted);text-align:center;">No voice or video calls yet. Tap any contact above or New Group Call!</div>`;
       return;
     }
     html += this.calls.map((c) => {
@@ -728,9 +989,85 @@ const BTalkApp = {
     document.getElementById('btWorkspace')?.classList.add('mobile-chat-open');
 
     this.updateActiveChatHeader();
+    this.syncChatLangBar();
     this.renderMessages();
     this.renderConversationsList();
     this.markConversationRead(convId);
+  },
+
+  syncChatLangBar() {
+    const wEl = document.getElementById('btChatWriteLang');
+    const rEl = document.getElementById('btChatReadLang');
+    const aEl = document.getElementById('btChatAutoTrBtn');
+    const asEl = document.getElementById('btChatAssistMini');
+    if (wEl && this.user?.speakLang) wEl.value = this.user.speakLang;
+    if (rEl && this.user?.listenLang) rEl.value = this.user.listenLang;
+    if (aEl) {
+      aEl.textContent = this.autoTranslateThread ? '🌐 Translate: ON' : '🌐 Translate: OFF';
+      aEl.classList.toggle('btn-teal-soft', this.autoTranslateThread);
+      aEl.classList.toggle('btn-outline', !this.autoTranslateThread);
+    }
+    if (asEl && typeof AppState !== 'undefined') {
+      asEl.value = AppState.assistMode || 'standard';
+    }
+    this.renderSmartReplies();
+  },
+
+  async onChatLangChanged() {
+    const speakLang = document.getElementById('btChatWriteLang')?.value || 'bn';
+    const listenLang = document.getElementById('btChatReadLang')?.value || 'en';
+    if (this.user) {
+      this.user.speakLang = speakLang;
+      this.user.listenLang = listenLang;
+    }
+    this.translatedCache = {};
+    this.renderSmartReplies();
+    this.renderMessages();
+    await this.api('/api/btalk/me/update', {
+      method: 'POST',
+      body: { speakLang, listenLang, translationConsent: true }
+    });
+    if (this.user) this.user.translationConsent = true;
+    const sName = VOICE_LANGS[speakLang]?.name || speakLang;
+    const lName = VOICE_LANGS[listenLang]?.name || listenLang;
+    showToast(`🌐 Chat Language: Write ${sName} → Read/Hear ${lName}`);
+  },
+
+  renderSmartReplies() {
+    const row = document.getElementById('btSmartReplyRow');
+    if (!row) return;
+    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const presets = {
+      bn: ['নমস্কার 🙏', 'হ্যাঁ, ঠিক আছে', 'আমি এখনই কল করছি 📞', '৫ মিনিট পর কথা বলছি', 'ধন্যবাদ'],
+      hi: ['नमस्ते 🙏', 'हाँ, ठीक है', 'मैं अभी कॉल कर रहा हूँ 📞', '5 मिनट में बात करते हैं', 'धन्यवाद'],
+      en: ['Hello 🙏', 'Yes, sounds good', 'Calling you now 📞', 'Talk in 5 minutes', 'Thank you'],
+      te: ['నమస్కారం 🙏', 'అవును, సరే', 'ఇప్పుడే కాల్ చేస్తున్నాను 📞', '5 నిమిషాల్లో మాట్లాడుతాను', 'ధన్యవాదాలు'],
+      ta: ['வணக்கம் 🙏', 'ஆம், சரி', 'இப்போது அழைக்கிறேன் 📞', '5 நிமிடத்தில் பேசுகிறேன்', 'நன்றி'],
+      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद']
+    };
+    const items = presets[lang] || presets.en;
+    row.innerHTML = items.map((txt, idx) =>
+      `<button type="button" class="assist-phrase-chip" onclick="BTalkApp.sendSmartReply(${idx})">${escapeHtml(txt)}</button>`
+    ).join('');
+  },
+
+  async sendSmartReply(idx) {
+    if (!this.activeConvId) return;
+    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const presets = {
+      bn: ['নমস্কার 🙏', 'হ্যাঁ, ঠিক আছে', 'আমি এখনই কল করছি 📞', '৫ মিনিট পর কথা বলছি', 'ধন্যবাদ'],
+      hi: ['नमस्ते 🙏', 'हाँ, ठीक है', 'मैं अभी कॉल कर रहा हूँ 📞', '5 मिनट में बात करते हैं', 'धन्यवाद'],
+      en: ['Hello 🙏', 'Yes, sounds good', 'Calling you now 📞', 'Talk in 5 minutes', 'Thank you'],
+      te: ['నమస్కారం 🙏', 'అవును, సరే', 'ఇప్పుడే కాల్ చేస్తున్నాను 📞', '5 నిమిషాల్లో మాట్లాడుతాను', 'ధన్యవాదాలు'],
+      ta: ['வணக்கம் 🙏', 'ஆம், சரி', 'இப்போது அழைக்கிறேன் 📞', '5 நிமிடத்தில் பேசுகிறேன்', 'நன்றி'],
+      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद']
+    };
+    const text = (presets[lang] || presets.en)[idx];
+    if (!text) return;
+    await this.api('/api/btalk/messages/send', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, kind: 'text', text, lang }
+    });
   },
 
   closeMobileChat() {
@@ -1032,6 +1369,7 @@ const BTalkApp = {
     this.autoTranslateThread = !this.autoTranslateThread;
     const btn = document.getElementById('btAutoTrToggleBtn');
     btn?.classList.toggle('btn-teal-soft', this.autoTranslateThread);
+    this.syncChatLangBar();
     showToast(this.autoTranslateThread ? '🌐 Auto-translate ON for this chat' : 'Auto-translate OFF');
     this.renderMessages();
   },
@@ -2416,21 +2754,25 @@ const BTalkApp = {
 
       <div class="bt-grid-2" style="margin-top:10px;">
         <div class="bt-form-row">
-          <label>Display Name</label>
+          <label>BTalk Display Name (Chat Name)</label>
           <input type="text" id="profName" value="${escapeHtml(u.displayName)}">
+        </div>
+        <div class="bt-form-row">
+          <label>Your Own Full Name (Profile Name)</label>
+          <input type="text" id="profFullName" value="${escapeHtml(u.fullName || u.displayName)}">
         </div>
         <div class="bt-form-row">
           <label>Username</label>
           <input type="text" id="profUser" value="${escapeHtml(u.username)}">
         </div>
         <div class="bt-form-row">
-          <label>Default Speak Language</label>
+          <label>Default Write / Speak Language</label>
           <select id="profSpeak">${this.langOptionsHtml(u.speakLang)}</select>
         </div>
-        <div class="bt-form-row">
-          <label>Default Listen / Translate Language</label>
-          <select id="profListen">${this.langOptionsHtml(u.listenLang)}</select>
-        </div>
+      </div>
+      <div class="bt-form-row" style="margin-top:4px;">
+        <label>Default Read / Hear Language</label>
+        <select id="profListen">${this.langOptionsHtml(u.listenLang)}</select>
       </div>
 
       <div class="bt-form-row" style="margin-top:4px;">
@@ -2541,6 +2883,7 @@ const BTalkApp = {
     const phoneVisibility = document.getElementById('profPhoneVisSelect')?.value || 'nobody';
     const payload = {
       displayName: document.getElementById('profName')?.value.trim(),
+      fullName: document.getElementById('profFullName')?.value.trim(),
       username: document.getElementById('profUser')?.value.trim(),
       bio: document.getElementById('profBio')?.value.trim(),
       speakLang: document.getElementById('profSpeak')?.value,

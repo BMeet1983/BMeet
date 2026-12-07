@@ -764,7 +764,71 @@ async function run() {
     assert.strictEqual(remRel.json.removedRelation, true);
 
     console.log('PASS [12/12] Single & Group Calling, Mid-Call Add Participant, Block Enforcement & Two-Way Live Voice Translation (BN <-> HI)');
-    console.log('\nALL 12 END-TO-END SUITES PASSED SUCCESSFULLY!');
+
+    // ==================== 13. BTALK PASSWORDLESS PHONE OTP ONBOARDING, NEW LOGO & BMeet MULTI-SHARE ====================
+    const otpReq = await req('POST', '/api/btalk/auth/otp-request', {
+      countryCode: '+91',
+      phone: '9831122334'
+    });
+    assert.strictEqual(otpReq.status, 200);
+    assert.ok(otpReq.json.otpId && otpReq.json.demoOtp && otpReq.json.demoOtp.length === 6);
+
+    // Wrong OTP rejected
+    const badOtp = await req('POST', '/api/btalk/auth/otp-verify', {
+      otpId: otpReq.json.otpId,
+      countryCode: '+91',
+      phone: '9831122334',
+      otp: '000000'
+    });
+    assert.strictEqual(badOtp.status, 401);
+
+    // Valid OTP verifies new phone user and issues verificationToken
+    const goodOtp = await req('POST', '/api/btalk/auth/otp-verify', {
+      otpId: otpReq.json.otpId,
+      countryCode: '+91',
+      phone: '9831122334',
+      otp: otpReq.json.demoOtp
+    });
+    assert.strictEqual(goodOtp.status, 200);
+    assert.strictEqual(goodOtp.json.isNewUser, true);
+    assert.ok(goodOtp.json.verificationToken);
+
+    // Complete OTP onboarding with Profile Picture + BTalk Chat Name + Own Full Name
+    const otpDone = await req('POST', '/api/btalk/auth/otp-complete', {
+      verificationToken: goodOtp.json.verificationToken,
+      displayName: 'Suman BTalk',
+      fullName: 'Suman Chatterjee',
+      avatarDataUrl: tinyPng,
+      speakLang: 'bn',
+      listenLang: 'hi',
+      dpdpConsent: true
+    });
+    assert.strictEqual(otpDone.status, 201);
+    assert.ok(otpDone.json.token);
+    assert.strictEqual(otpDone.json.user.displayName, 'Suman BTalk');
+    assert.strictEqual(otpDone.json.user.fullName, 'Suman Chatterjee');
+    assert.strictEqual(otpDone.json.user.avatarDataUrl, tinyPng);
+
+    // Returning user logs in directly via Phone + OTP without password
+    const otpReq2 = await req('POST', '/api/btalk/auth/otp-request', { countryCode: '+91', phone: '9831122334' });
+    assert.strictEqual(otpReq2.json.existingUser, true);
+    const otpLogin2 = await req('POST', '/api/btalk/auth/otp-verify', {
+      otpId: otpReq2.json.otpId,
+      countryCode: '+91',
+      phone: '9831122334',
+      otp: otpReq2.json.demoOtp
+    });
+    assert.strictEqual(otpLogin2.status, 200);
+    assert.strictEqual(otpLogin2.json.isNewUser, false);
+    assert.ok(otpLogin2.json.token && otpLogin2.json.user.displayName === 'Suman BTalk');
+
+    // Verify new single-B BTalk logo & BMeet Share Sheet endpoints/assets are served
+    const btalkLogoRes = await req('GET', '/btalk-logo.png');
+    assert.strictEqual(btalkLogoRes.status, 200);
+    assert.ok(homeHtml.raw.includes('shareOnBTalk') && homeHtml.raw.includes('shareOnLinkedIn') && homeHtml.raw.includes('btChatLangBar') && homeHtml.raw.includes('btOtpWizard'));
+
+    console.log('PASS [13/13] BTalk Passwordless Phone OTP Onboarding (Intro -> Phone -> OTP -> Photo -> Names), Clean Single-B Logo & Multi-App Share Sheet');
+    console.log('\nALL 13 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();
     try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}

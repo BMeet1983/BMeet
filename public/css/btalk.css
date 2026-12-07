@@ -1423,3 +1423,47 @@ body.assist-text-mode #manualVoiceInput {
   border-radius: 12px;
   padding: 12px;
 }
+
+/* ==================== PER-CHAT TWO-WAY LIVE TRANSLATION BAR & OTP WIZARD ==================== */
+.bt-chat-lang-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border-bottom: 1px solid var(--bimi-line);
+  font-size: 0.76rem;
+}
+[data-theme="light"] .bt-chat-lang-bar {
+  background: #F1F5F9;
+}
+.bt-clb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bt-clb-item label {
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bt-clb-item select,
+.bt-clb-assist {
+  background: var(--bimi-card-2);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 8px;
+  padding: 3px 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: inherit;
+}
+.bt-auth-divider {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bimi-line);
+}
+.bt-otp-intro {
+  padding: 16px 6px;
+}

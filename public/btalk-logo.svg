@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="btGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="52%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <filter id="btShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#041226" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#0A1F44"/>
+  <!-- Single Modern Chat Bubble Shape (Original BTalk Brand — No BIMI, No Double Icon) -->
+  <path filter="url(#btShadow)" fill="url(#btGrad)"
+        d="M256 76C153.3 76 70 153.2 70 248.5c0 40.3 15 77.3 40.1 106.7l-24.2 69.1c-2.6 7.4 4.5 14.5 11.9 11.8l72.7-26.2c26.2 12.6 55.6 19.6 85.5 19.6 102.7 0 186-77.2 186-172.5S358.7 76 256 76z"/>
+  <!-- Bold Clean Letter B -->
+  <path fill="#FFFFFF"
+        d="M196 164h74c35 0 58 17.5 58 45.5 0 19.5-11.5 34-29.5 39.5 22.5 5.5 36.5 22 36.5 44.5 0 32.5-26 53.5-64 53.5h-75V164zm42 71h28c14.5 0 23.5-7 23.5-18.5S280.5 198 266 198h-28v37zm0 78h32c16.5 0 26.5-8 26.5-21s-10-20.5-26.5-20.5h-32v41.5z"/>
+</svg>

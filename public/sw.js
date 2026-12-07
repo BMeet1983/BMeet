@@ -1,7 +1,7 @@
 /* BMeet & BTalk Production Service Worker (v10)
    Instant-Refresh Network-First (no stale cache on refresh) + Offline Fallback + Auto-Update */
 
-const CACHE_NAME = 'bmeet-btalk-v10';
+const CACHE_NAME = 'bmeet-btalk-v11';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -13,7 +13,9 @@ const SHELL_ASSETS = [
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
-  '/bimi-btalk-logo.jpg',
+  '/btalk-logo.png',
+  '/btalk-logo.svg',
+  '/flavor.js',
   '/js/android-app.js',
   '/js/i18n.js',
   '/js/webrtc.js',

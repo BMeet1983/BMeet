@@ -26,7 +26,7 @@ function createDefaultAppConfig() {
     shortName: 'BMeet',
     tagline: 'One Unified App — HD Video Meetings, Business Chat, Contacts & Live Voice Translation',
     bmitLogo: '/icon.svg',
-    bitkLogo: '/bimi-btalk-logo.jpg',
+    bitkLogo: '/btalk-logo.png',
     modules: {
       bmitEnabled: true,
       bitkEnabled: true,
@@ -60,6 +60,7 @@ function createEmptyDb() {
     appConfig: createDefaultAppConfig(),
     users: [],
     sessions: [],
+    otpCodes: [],
     contacts: [],
     savedContacts: [],
     blocks: [],

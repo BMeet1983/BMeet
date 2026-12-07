@@ -1431,7 +1431,9 @@
 }
 .app-flavor-bmeet #navTabBTalk,
 .app-flavor-bmeet #navTabContacts,
-.app-flavor-btalk #navTabBMeet {
+.app-flavor-btalk #navTabBMeet,
+.app-flavor-btalk #btPasswordAuthWrap,
+.app-flavor-btalk .bt-auth-back-btn {
   display: none !important;
 }
 @media (max-width: 768px) {

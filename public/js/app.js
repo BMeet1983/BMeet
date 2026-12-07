@@ -375,7 +375,7 @@ function getShareableRoomUrl() {
 function copyMeetingLinkQuick() {
   const link = getShareableRoomUrl();
   copyTextFallback(link);
-  showToast(`🔗 Meeting link copied: ${link}`);
+  showToast(`🔗 Meeting link copied! Pick WhatsApp, BTalk, LinkedIn, or any app to share.`);
   const btn = document.getElementById('copyRoomLinkBtn');
   if (btn) {
     const old = btn.textContent;
@@ -383,6 +383,7 @@ function copyMeetingLinkQuick() {
     setTimeout(() => { btn.textContent = old; }, 1800);
   }
   closeMobileDockMore();
+  openShareModal();
 }
 
 function toggleMobileDockMore() {
@@ -1843,6 +1844,57 @@ function shareOnWhatsApp() {
   const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
   const text = `Join my live BMeet video meeting (with Live Multilingual Voice Translator) — Room ${AppState.roomCode}: ${url}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function shareOnBTalk() {
+  const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
+  const text = `📹 Join my live BMeet Video Meeting!\nRoom Code: ${AppState.roomCode}\nJoin Link: ${url}`;
+  if (typeof BTalkApp !== 'undefined' && BTalkApp.user && BTalkApp.conversations.length) {
+    closeShareModal();
+    BTalkApp.forwardMsg = { kind: 'text', text, lang: AppState.speakLang || 'en', senderName: AppState.displayName || 'BMeet Host' };
+    const prev = document.getElementById('btForwardPreview');
+    if (prev) prev.textContent = `Share BMeet Room ${AppState.roomCode} to a BTalk chat:`;
+    const list = document.getElementById('btForwardTargetList');
+    if (list) {
+      list.innerHTML = BTalkApp.conversations.map((conv) => `
+        <div class="bt-contact-card">
+          <strong>${escapeHtml(conv.title)}</strong>
+          <button class="btn btn-teal btn-xxs" onclick="BTalkApp.confirmForward('${conv.id}')">Send →</button>
+        </div>
+      `).join('');
+    }
+    document.getElementById('forwardModal')?.classList.remove('hidden');
+    return;
+  }
+  copyTextFallback(text);
+  showToast('💬 Meeting invite copied — open BTalk and paste in any chat!');
+  if (navigator.share) {
+    navigator.share({ title: `BMeet Room ${AppState.roomCode}`, text, url }).catch(() => {});
+  }
+}
+
+function shareOnLinkedIn() {
+  const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
+  window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank');
+}
+
+async function shareViaSystemApps() {
+  const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
+  const text = `Join my live BMeet video meeting — Room ${AppState.roomCode}: ${url}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `BMeet Room ${AppState.roomCode}`, text, url });
+      return;
+    } catch (_) {}
+  }
+  copyTextFallback(text);
+  showToast('📋 Meeting link copied! Paste into WhatsApp, BTalk, LinkedIn, or SMS.');
+}
+
+function shareViaEmailOrSms() {
+  const url = document.getElementById('sharePrimaryUrl')?.value || getShareableRoomUrl();
+  const text = `Join my live BMeet video meeting — Room ${AppState.roomCode}: ${url}`;
+  window.open(`sms:?body=${encodeURIComponent(text)}`, '_blank');
 }
 
 function startClock() {
