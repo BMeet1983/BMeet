@@ -875,7 +875,47 @@ async function run() {
     assert.ok(homeHtml.raw.includes('myProfileView') && homeHtml.raw.includes('btPinLockOverlay') && homeHtml.raw.includes('startScreenShareCall') && homeHtml.raw.includes('btChatTimerSelect'));
 
     console.log('PASS [14/14] BTalk Security PIN Lock, Profile Phone/Email, Disappearing Timer, AI Scam Shield, Pinned Messages, Screen Share & AI Chat Summary');
-    console.log('\nALL 14 END-TO-END SUITES PASSED SUCCESSFULLY!');
+
+    // ==================== 15. BTALK MULTILINGUAL AI ASSISTANT (WHATSAPP META AI STYLE) ====================
+    // Ask BTalk AI in Bengali
+    const aiBn = await req('POST', '/api/btalk/ai/chat', {
+      text: 'নমস্কার, BTalk অ্যাপে লাইভ অনুবাদ কীভাবে চালু করব?',
+      lang: 'bn'
+    }, tok1);
+    assert.strictEqual(aiBn.status, 200);
+    assert.strictEqual(aiBn.json.aiMessage.lang, 'bn');
+    assert.ok(aiBn.json.userMessage && aiBn.json.aiMessage && aiBn.json.aiMessage.text.length > 5);
+
+    // Ask BTalk AI in Hindi
+    const aiHi = await req('POST', '/api/btalk/ai/chat', {
+      text: 'मेरे लिए एक प्रोफेशनल मीटिंग इनवाइट मैसेज लिखो',
+      lang: 'hi'
+    }, tok1);
+    assert.strictEqual(aiHi.status, 200);
+    assert.strictEqual(aiHi.json.aiMessage.lang, 'hi');
+    assert.ok(aiHi.json.aiMessage && aiHi.json.aiMessage.text.length > 5);
+
+    // Owner history returns all 4 messages (2 user + 2 assistant)
+    const aiHist1 = await req('GET', '/api/btalk/ai/history', null, tok1);
+    assert.strictEqual(aiHist1.status, 200);
+    assert.ok(Array.isArray(aiHist1.json.messages) && aiHist1.json.messages.length >= 4);
+
+    // Strict per-user privacy isolation: another user (tok3) sees 0 of User 1's AI messages
+    const aiHistOther = await req('GET', '/api/btalk/ai/history', null, tok3);
+    assert.strictEqual(aiHistOther.status, 200);
+    assert.strictEqual(aiHistOther.json.messages.length, 0);
+
+    // Clear AI history cleanly for User 1
+    const aiClear = await req('DELETE', '/api/btalk/ai/history', null, tok1);
+    assert.strictEqual(aiClear.status, 200);
+    const aiHistAfter = await req('GET', '/api/btalk/ai/history', null, tok1);
+    assert.strictEqual(aiHistAfter.json.messages.length, 0);
+
+    // Verify AI chat panel, 6-language chooser & floating AI button in HTML
+    assert.ok(homeHtml.raw.includes('btAiChatPanel') && homeHtml.raw.includes('btAiLangChooser') && homeHtml.raw.includes('wa-ai-fab'));
+
+    console.log('PASS [15/15] BTalk Multilingual AI Assistant (BN/HI/EN/TE/TA/MR, Per-User History Isolation, Clear History & Language Chooser UI)');
+    console.log('\nALL 15 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();
     try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}

@@ -2489,6 +2489,152 @@ function createBTalkModule(deps) {
       }
     }
 
+    // ==================== 5b. WHATSAPP-STYLE MULTILINGUAL BTalk AI ASSISTANT ====================
+    function ensureAiChats() {
+      if (!Array.isArray(store.db.aiChats)) store.db.aiChats = [];
+      return store.db.aiChats;
+    }
+
+    async function generateBTalkAiReply(promptText, lang, history = []) {
+      const targetLang = SUPPORTED_LANGS.includes(lang) ? lang : 'bn';
+      const langNames = {
+        bn: 'Bengali (বাংলা)',
+        hi: 'Hindi (हिन्दी)',
+        en: 'English',
+        te: 'Telugu (తెలుగు)',
+        ta: 'Tamil (தமிழ்)',
+        mr: 'Marathi (मराठी)'
+      };
+      const langLabel = langNames[targetLang] || 'English';
+
+      // 1. Live Gemini AI when GEMINI_API_KEY is configured
+      const geminiKey = process.env.GEMINI_API_KEY || '';
+      if (geminiKey) {
+        try {
+          const histText = history.slice(-6).map((h) => `${h.role === 'user' ? 'User' : 'BTalk AI'}: ${h.text}`).join('\n');
+          const sysPrompt = `You are BTalk AI, a friendly, helpful, smart personal AI assistant inside the BTalk messaging app (by Bright Career Technology). ALWAYS answer naturally, clearly, and concisely strictly in ${langLabel}.`;
+          const fullPrompt = histText ? `${sysPrompt}\n\nRecent chat:\n${histText}\nUser: ${promptText}\nBTalk AI:` : `${sysPrompt}\n\nUser: ${promptText}\nBTalk AI:`;
+          const r = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] })
+            }
+          );
+          if (r.ok) {
+            const d = await r.json();
+            const out = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (out) return { reply: out, engine: 'gemini-2.5-flash' };
+          }
+        } catch (_) {}
+      }
+
+      // 2. Smart Built-In Multilingual Assistant Engine (Zero-dependency, always works offline/local + live translation!)
+      const q = String(promptText || '').trim();
+      const qLow = q.toLowerCase();
+      let enReply = '';
+
+      // Safe arithmetic calculator (e.g. "25 * 14" or "1200 + 450")
+      const mathMatch = q.match(/^[\s]*(?:calculate|calc|what is|কত|कितना)?[\s]*([0-9]+(?:\.[0-9]+)?)\s*([+\-*/x×÷])\s*([0-9]+(?:\.[0-9]+)?)[\s?=]*$/i);
+      if (mathMatch) {
+        const a = Number(mathMatch[1]);
+        const op = mathMatch[2];
+        const b = Number(mathMatch[3]);
+        let ans = 0;
+        if (op === '+') ans = a + b;
+        else if (op === '-') ans = a - b;
+        else if (op === '*' || op.toLowerCase() === 'x' || op === '×') ans = a * b;
+        else if ((op === '/' || op === '÷') && b !== 0) ans = Number((a / b).toFixed(4));
+        enReply = `The answer to ${a} ${op} ${b} is ${ans}.`;
+      } else if (/^(hi|hello|hey|namaste|nomoshkar|নমস্কার|হ্যালো|হাই|नमस्ते|हेलो|வணக்கம்|నమస్కారం)\b/i.test(q)) {
+        const greetMap = {
+          bn: 'নমস্কার! আমি BTalk AI ✨। আপনি বাংলায় যা খুশি জিজ্ঞাসা করুন — মেসেজ লেখা, অনুবাদ, হিসাব, ব্যবসা বা সাধারণ প্রশ্ন — আমি সাথে সাথে বাংলায় উত্তর দেব!',
+          hi: 'नमस्ते! मैं BTalk AI ✨ हूँ। आप हिन्दी में कुछ भी पूछ सकते हैं — मैसेज लिखना, अनुवाद, गणित, बिज़नेस या कोई भी सवाल — मैं तुरंत हिन्दी में जवाब दूँगा!',
+          en: 'Hello! I am BTalk AI ✨. Ask me anything in English — write messages, translate, calculate, business ideas, or daily questions — I will answer right away!',
+          te: 'నమస్కారం! నేను BTalk AI ✨. తెలుగులో ఏదైనా అడగండి — మెసేజ్ రాయడం, అనువాదం, లెక్కలు లేదా ఏ ప్రశ్నకైనా వెంటనే తెలుగులో సమాధానం ఇస్తాను!',
+          ta: 'வணக்கம்! நான் BTalk AI ✨. தமிழில் எதை வேண்டுமானாலும் கேளுங்கள் — செய்தி எழுதுவது, மொழிபெயர்ப்பு, கணக்கு அல்லது எந்த கேள்விக்கும் உடனே தமிழில் பதிலளிப்பேன்!',
+          mr: 'नमस्कार! मी BTalk AI ✨ आहे. मराठीत काहीही विचारा — मेसेज लिहिणे, भाषांतर, गणित किंवा कोणताही प्रश्न — मी लगेच मराठीत उत्तर देईन!'
+        };
+        return { reply: greetMap[targetLang] || greetMap.en, engine: 'btalk-ai-native' };
+      } else if (/\b(time|date|today|সময়|তারিখ|আজ|समय|तारीख|आज)\b/i.test(qLow)) {
+        const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
+        enReply = `Today's date and current time is ${nowStr}.`;
+      } else if (/\b(translate|অনুবাদ|अनुवाद)\b/i.test(qLow)) {
+        const cleanToTr = q.replace(/^(translate|অনুবাদ কর|অনুবাদ|अनुवाद करो|अनुवाद)\s*:?\s*/i, '').trim() || q;
+        const tr = await translateTextServer(cleanToTr, 'auto', targetLang);
+        return { reply: `🌐 ${tr.translated}`, engine: tr.engine };
+      } else if (/\b(email|letter|message|leave|application|মেসেজ|চিঠি|ইমেইল|मैसेज|ईमेल|छुट्टी)\b/i.test(qLow)) {
+        enReply = `Here is a clean message draft for you:\n\n"Hello, thank you for connecting on BTalk. Regarding your request (${q.slice(0, 80)}), please let me know a convenient time to discuss further. Best regards!"\n\nTell me if you want it more formal or shorter.`;
+      } else if (/\b(bmeet|btalk|call|screen\s*share|contact|pin|privacy|translate)\b/i.test(qLow)) {
+        enReply = `In BTalk, you can chat with automatic 2-way translation across 6 languages, make 1-on-1 or Group Audio/Video calls with Screen Share, save private contacts, set a Security PIN in Profile, turn on Disappearing Messages, and stay protected with AI Anti-Scam alerts!`;
+      } else if (/\b(business|sales|marketing|idea|customer|ব্যবসা|কাস্টমার|बिज़नेस|ग्राहक)\b/i.test(qLow)) {
+        enReply = `Great business question! Three quick steps to grow faster: 1) Respond to customer inquiries within 2 minutes using BTalk Quick Replies & Live Translation. 2) Share clear product/service details and follow up with scheduled BMeet video demos. 3) Keep regular clients organized in your private BTalk Saved Contacts with custom notes.`;
+      } else {
+        enReply = `I understood your question: "${q.slice(0, 140)}". Here is a helpful response from BTalk AI: You can ask me to write WhatsApp/BTalk messages, translate text into 6 languages, solve math calculations, draft business replies, or summarize ideas — and you can switch my response language anytime above!`;
+      }
+
+      if (targetLang === 'en') {
+        return { reply: enReply, engine: 'btalk-ai-smart' };
+      }
+      const tr = await translateTextServer(enReply, 'en', targetLang);
+      return { reply: tr.translated || enReply, engine: `btalk-ai-${tr.engine || 'translated'}` };
+    }
+
+    if (pathname === '/api/btalk/ai/history' && req.method === 'GET') {
+      const msgs = ensureAiChats()
+        .filter((m) => m.ownerUserId === user.id)
+        .slice(-60);
+      return sendJson(res, 200, { ok: true, messages: msgs, defaultLang: user.listenLang || user.speakLang || 'bn' });
+    }
+
+    if (pathname === '/api/btalk/ai/history' && req.method === 'DELETE') {
+      store.db.aiChats = ensureAiChats().filter((m) => m.ownerUserId !== user.id);
+      store.saveNow();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/btalk/ai/chat' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const promptText = String(body.text || '').trim().slice(0, 1500);
+        if (!promptText) return sendJson(res, 400, { error: 'Please ask a question to BTalk AI.' });
+        const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : (user.listenLang || user.speakLang || 'bn');
+
+        const list = ensureAiChats();
+        const myHist = list.filter((m) => m.ownerUserId === user.id);
+        const nowIso = new Date().toISOString();
+        const userMsg = {
+          id: store.generateId('aiu'),
+          ownerUserId: user.id,
+          role: 'user',
+          lang,
+          text: promptText,
+          createdAt: nowIso
+        };
+        list.push(userMsg);
+
+        const { reply, engine } = await generateBTalkAiReply(promptText, lang, myHist);
+        const aiMsg = {
+          id: store.generateId('aib'),
+          ownerUserId: user.id,
+          role: 'assistant',
+          lang,
+          text: reply,
+          engine,
+          createdAt: new Date().toISOString()
+        };
+        list.push(aiMsg);
+
+        if (list.length > 2000) list.splice(0, list.length - 2000);
+        store.logAudit(user.id, 'btalk.ai_chat', { lang, engine });
+        store.saveNow();
+        return sendJson(res, 200, { ok: true, userMessage: userMsg, aiMessage: aiMsg });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message || 'BTalk AI could not reply right now.' });
+      }
+    }
+
     // ==================== 6. SINGLE & GROUP CALLING, MID-CALL ADD PARTICIPANT & TWO-WAY CALL TRANSLATION ====================
     function serializeCallForViewer(call, viewerId) {
       const allIds = Array.from(new Set([call.callerId, ...(call.calleeIds || [])]));

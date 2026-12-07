@@ -1491,3 +1491,65 @@ body.assist-text-mode #manualVoiceInput {
 [data-theme="light"] .bt-scam-alert {
   color: #991B1B;
 }
+
+/* ==================== WHATSAPP-STYLE BTalk AI RING, FAB & LANGUAGE CHOOSER ==================== */
+.bt-ai-ring-avatar {
+  background: linear-gradient(135deg, #06B6D4, #3B82F6, #8B5CF6, #10B981) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+.bt-ai-conv-item {
+  background: linear-gradient(90deg, rgba(6, 182, 212, 0.1), rgba(139, 92, 246, 0.08));
+}
+.bt-ai-lang-chooser {
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.6);
+  border-bottom: 1px solid var(--bimi-line);
+}
+[data-theme="light"] .bt-ai-lang-chooser {
+  background: #EFF6FF;
+}
+.bt-ai-lang-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bt-ai-chip {
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bt-ai-chip.active {
+  background: linear-gradient(135deg, #0D9488, #2563EB);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+.wa-ai-fab {
+  display: none;
+}
+@media (max-width: 768px) {
+  .wa-ai-fab {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 20px;
+    bottom: 82px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    background: linear-gradient(135deg, #06B6D4, #3B82F6, #8B5CF6);
+    color: #FFFFFF;
+    font-size: 1.25rem;
+    box-shadow: 0 8px 20px rgba(59, 130, 246, 0.45);
+    cursor: pointer;
+    z-index: 21;
+  }
+}

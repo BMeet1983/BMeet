@@ -67,6 +67,7 @@ function createEmptyDb() {
     invitations: [],
     conversations: [],
     messages: [],
+    aiChats: [],
     callSessions: [],
     scheduledMeetings: [],
     translationUsage: [],

@@ -24,6 +24,9 @@ const BTalkApp = {
   messages: [],
   translatedCache: {}, // messageId -> { text, target }
   autoTranslateThread: true,
+  aiMessages: [],
+  aiLang: 'bn',
+  aiOpen: false,
   otpState: { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: false },
   replyToMsg: null,
   editingMsg: null,
@@ -742,13 +745,27 @@ const BTalkApp = {
       return String(sc.name || '').toLowerCase().includes(q) || String(sc.phone || '').includes(q);
     });
 
+    // Always show WhatsApp Meta AI–style "BTalk AI" pinned at the top of Chats!
+    let html = `
+      <div class="bt-conv-item bt-ai-conv-item ${this.aiOpen ? 'active' : ''}" onclick="BTalkApp.openBTalkAiChat()">
+        <div class="bt-avatar bt-ai-ring-avatar">✨</div>
+        <div class="bt-conv-meta">
+          <div class="bt-conv-top">
+            <span class="bt-conv-name">BTalk AI <span class="badge-mini" style="margin-left:4px;">AI</span></span>
+            <span class="bt-conv-time">6 Langs</span>
+          </div>
+          <div class="bt-conv-preview">Ask anything in বাংলা, हिन्दी, English, తెలుగు, தமிழ், मराठी</div>
+        </div>
+      </div>
+    `;
+
     if (!list.length && !savedQuickList.length) {
-      el.innerHTML = `<div class="empty-state" style="padding:22px 14px;font-size:0.84rem;color:var(--muted);text-align:center;">
-        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'No chats yet.<br>Tap <strong>Contacts</strong> or the <strong>💬</strong> button below to save contacts and start chatting!'}
+      el.innerHTML = html + `<div class="empty-state" style="padding:18px 14px;font-size:0.84rem;color:var(--muted);text-align:center;">
+        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'Tap <strong>BTalk AI ✨</strong> above to ask anything, or tap <strong>Contacts</strong> to start chatting!'}
       </div>`;
       return;
     }
-    let html = list.map((c) => {
+    html += list.map((c) => {
       const isActive = c.id === this.activeConvId;
       const isOnline = c.type === 'direct' && c.otherUser?.online;
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
@@ -988,6 +1005,7 @@ const BTalkApp = {
 
   // ==================== CHAT THREAD & MESSAGING ====================
   async openConversation(convId) {
+    this.aiOpen = false;
     this.activeConvId = convId;
     this.clearComposerMode();
     const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(convId)}/messages`);
@@ -996,6 +1014,7 @@ const BTalkApp = {
     this.messages = data.messages || [];
 
     document.getElementById('btChatEmpty')?.classList.add('hidden');
+    document.getElementById('btAiChatPanel')?.classList.add('hidden');
     document.getElementById('btChatActive')?.classList.remove('hidden');
     document.getElementById('btWorkspace')?.classList.add('mobile-chat-open');
 
@@ -1177,7 +1196,171 @@ const BTalkApp = {
   },
 
   closeMobileChat() {
+    this.aiOpen = false;
     document.getElementById('btWorkspace')?.classList.remove('mobile-chat-open');
+    this.renderConversationsList();
+  },
+
+  // ==================== WHATSAPP-STYLE MULTILINGUAL BTalk AI CHAT ====================
+  async openBTalkAiChat() {
+    if (!this.user) {
+      showToast('Please sign in to BTalk first to chat with BTalk AI.');
+      return;
+    }
+    this.aiOpen = true;
+    this.activeConvId = null;
+    this.aiLang = localStorage.getItem('btalk_ai_lang') || this.user.listenLang || this.user.speakLang || 'bn';
+
+    document.getElementById('btChatEmpty')?.classList.add('hidden');
+    document.getElementById('btChatActive')?.classList.add('hidden');
+    document.getElementById('btAiChatPanel')?.classList.remove('hidden');
+    document.getElementById('btWorkspace')?.classList.add('mobile-chat-open');
+    this.renderConversationsList();
+
+    const { ok, data } = await this.api('/api/btalk/ai/history');
+    if (ok) {
+      this.aiMessages = data.messages || [];
+    }
+    this.chooseAiLanguage(this.aiLang, true);
+    this.renderAiMessages();
+    setTimeout(() => document.getElementById('btAiInput')?.focus(), 80);
+  },
+
+  chooseAiLanguage(lang, silent = false) {
+    this.aiLang = lang || 'bn';
+    try { localStorage.setItem('btalk_ai_lang', this.aiLang); } catch (_) {}
+    const sel = document.getElementById('btAiLangSelect');
+    if (sel) sel.value = this.aiLang;
+    document.querySelectorAll('#btAiLangChips .bt-ai-chip').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ailang === this.aiLang);
+    });
+    const langLabels = { bn: 'বাংলা (Bengali)', hi: 'हिन्दी (Hindi)', en: 'English', te: 'తెలుగు (Telugu)', ta: 'தமிழ் (Tamil)', mr: 'मराठी (Marathi)' };
+    const sub = document.getElementById('btAiStatusSub');
+    if (sub) sub.textContent = `Replying in ${langLabels[this.aiLang] || this.aiLang}`;
+    const inp = document.getElementById('btAiInput');
+    if (inp) inp.placeholder = `Ask BTalk AI in ${langLabels[this.aiLang] || this.aiLang}...`;
+    this.renderAiPromptChips();
+    if (!silent) showToast(`✨ BTalk AI language set to ${langLabels[this.aiLang] || this.aiLang}`);
+  },
+
+  renderAiPromptChips() {
+    const row = document.getElementById('btAiPromptChips');
+    if (!row) return;
+    const prompts = {
+      bn: ['নমস্কার, তুমি কী করতে পারো?', 'কাস্টমারের জন্য একটি মেসেজ লিখে দাও', 'ব্যবসা বাড়ানোর ৩টি আইডিয়া বলো', '250 * 18 কত হয়?'],
+      hi: ['नमस्ते, आप क्या कर सकते हैं?', 'कस्टमर के लिए एक मैसेज लिखो', 'बिज़नेस बढ़ाने के 3 आइडिया बताओ', '250 * 18 कितना होता है?'],
+      en: ['Hello, what can you help with?', 'Write a polite message to a client', 'Give me 3 business growth tips', 'What is 250 * 18?'],
+      te: ['నమస్కారం, మీరు ఏమి చేయగలరు?', 'కస్టమర్ కోసం మెసేజ్ రాయండి', 'వ్యాపార చిట్కాలు చెప్పండి'],
+      ta: ['வணக்கம், நீங்கள் என்ன செய்யலாம்?', 'வாடிக்கையாளருக்கு செய்தி எழுதுங்கள்', 'வணிக ஆலோசனை சொல்லுங்கள்'],
+      mr: ['नमस्कार, तुम्ही काय मदत करू शकता?', 'ग्राहकासाठी मेसेज लिहा', 'व्यवसाय वाढवण्याचे उपाय सांगा']
+    };
+    const items = prompts[this.aiLang] || prompts.en;
+    this._aiQuickPrompts = items;
+    row.innerHTML = items.map((p, idx) =>
+      `<button type="button" class="assist-phrase-chip" onclick="BTalkApp.sendAiMessage(BTalkApp._aiQuickPrompts[${idx}])">${escapeHtml(p)}</button>`
+    ).join('');
+  },
+
+  renderAiMessages() {
+    const feed = document.getElementById('btAiMessagesFeed');
+    if (!feed) return;
+    if (!this.aiMessages.length) {
+      feed.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:0.84rem;margin:auto;padding:18px;">
+        ✨ Choose your preferred language above, then type or tap <strong>🎙️</strong> to ask <strong>BTalk AI</strong> anything!
+      </div>`;
+      return;
+    }
+    feed.innerHTML = this.aiMessages.map((m, idx) => {
+      const mine = m.role === 'user';
+      const time = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      return `
+        <div class="bt-msg-row ${mine ? 'mine' : ''}">
+          <div class="bt-msg-bubble">
+            ${!mine ? `<div class="bt-msg-sender">✨ BTalk AI (${escapeHtml(String(m.lang || 'bn').toUpperCase())})</div>` : ''}
+            <div style="white-space:pre-line;">${escapeHtml(m.text)}</div>
+            <div class="bt-msg-meta"><span>${escapeHtml(time)}</span></div>
+          </div>
+          ${!mine ? `
+            <div class="bt-msg-actions">
+              <button class="bt-msg-act-btn" onclick="BTalkApp.speakAiMessage(${idx})">🔊 Listen</button>
+              <button class="bt-msg-act-btn" onclick="BTalkApp.copyAiMessage(${idx})">📋 Copy</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+    feed.scrollTop = feed.scrollHeight;
+  },
+
+  async sendAiMessage(customText = null) {
+    const inp = document.getElementById('btAiInput');
+    const text = (customText !== null ? String(customText) : (inp?.value || '')).trim();
+    if (!text) return;
+    if (customText === null && inp) inp.value = '';
+
+    // Optimistic local echo + thinking indicator
+    this.aiMessages.push({ role: 'user', lang: this.aiLang, text, createdAt: new Date().toISOString() });
+    this.renderAiMessages();
+
+    const { ok, data } = await this.api('/api/btalk/ai/chat', {
+      method: 'POST',
+      body: { text, lang: this.aiLang }
+    });
+    if (!ok) {
+      showToast(data?.error || 'BTalk AI could not respond.');
+      return;
+    }
+    this.aiMessages.pop();
+    if (data.userMessage) this.aiMessages.push(data.userMessage);
+    if (data.aiMessage) this.aiMessages.push(data.aiMessage);
+    this.renderAiMessages();
+
+    if (typeof AppState !== 'undefined' && AppState.assistMode === 'voice-assist' && data.aiMessage && typeof VoiceAI !== 'undefined') {
+      VoiceAI.speakTranslated(data.aiMessage.text, this.aiLang, null, true);
+    }
+  },
+
+  dictateAiPrompt() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return showToast('🎙️ Voice input requires Chrome / Edge / BTalk Android app.');
+    const bcp = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[this.aiLang]?.bcp47) || 'bn-IN';
+    const btn = document.getElementById('btAiVoiceBtn');
+    const rec = new SR();
+    rec.lang = bcp;
+    rec.interimResults = false;
+    btn?.classList.add('recording');
+    rec.onresult = (ev) => {
+      const spoken = (ev.results?.[0]?.[0]?.transcript || '').trim();
+      if (spoken) this.sendAiMessage(spoken);
+    };
+    rec.onend = () => btn?.classList.remove('recording');
+    try {
+      rec.start();
+      showToast(`🎙️ Listening (${bcp})... Ask BTalk AI now!`);
+    } catch (_) {
+      btn?.classList.remove('recording');
+    }
+  },
+
+  speakAiMessage(idx) {
+    const m = this.aiMessages[idx];
+    if (!m?.text || typeof VoiceAI === 'undefined') return;
+    VoiceAI.speakTranslated(m.text, m.lang || this.aiLang || 'bn', null, true);
+  },
+
+  copyAiMessage(idx) {
+    const m = this.aiMessages[idx];
+    if (!m?.text) return;
+    if (typeof copyTextFallback === 'function') copyTextFallback(m.text);
+    showToast('📋 AI answer copied!');
+  },
+
+  async clearAiChat() {
+    if (!confirm('Clear your BTalk AI conversation history?')) return;
+    await this.api('/api/btalk/ai/history', { method: 'DELETE' });
+    this.aiMessages = [];
+    this.renderAiMessages();
+    showToast('🗑️ BTalk AI chat cleared');
   },
 
   updateActiveChatHeader() {
