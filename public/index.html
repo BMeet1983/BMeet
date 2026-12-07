@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.2">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.2">
-  <link rel="stylesheet" href="/css/shell.css?v=2.2">
+  <link rel="stylesheet" href="/styles.css?v=2.3">
+  <link rel="stylesheet" href="/css/btalk.css?v=2.3">
+  <link rel="stylesheet" href="/css/shell.css?v=2.3">
 </head>
 <body>
 
@@ -1017,7 +1017,7 @@
       <div class="bt-side-head">
         <div class="bt-side-title-row">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-            <button class="app-back-btn bt-desktop-back" style="padding:5px 9px;font-size:0.76rem;" onclick="BimiShell.goBack()" title="Go Back">←</button>
+            <button type="button" class="bt-left-ai-btn" onclick="BTalkApp.openBTalkAiChat()" title="Open BTalk AI" aria-label="BTalk AI">🤖 <span>AI</span></button>
             <h2 style="margin:0;font-size:1.15rem;letter-spacing:-0.2px;">BTalk</h2>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -1231,8 +1231,8 @@
         <!-- Clean 1-Line Clickable Send & Receive Language Strip directly at top of Chat Box -->
         <div id="btChatLangBar" class="bt-chat-lang-bar">
           <div class="bt-clb-item">
-            <label for="btChatWriteLang">🗣️</label>
-            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged()" aria-label="Send Language">
+            <label for="btChatWriteLang">🗣️ Send</label>
+            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged('send')" aria-label="Send Language">
               <option value="bn">বাংলা</option>
               <option value="hi">हिन्दी</option>
               <option value="en">English</option>
@@ -1251,8 +1251,8 @@
           </div>
           <span style="opacity:0.55;font-size:0.78rem;">⇄</span>
           <div class="bt-clb-item">
-            <label for="btChatReadLang">🎧</label>
-            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged()" aria-label="Receive Language">
+            <label for="btChatReadLang">🎧 Recv</label>
+            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged('receive')" aria-label="Receive Language">
               <option value="en">English</option>
               <option value="bn">বাংলা</option>
               <option value="hi">हिन्दी</option>
@@ -1949,14 +1949,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.2"></script>
-<script src="/js/android-app.js?v=2.2"></script>
-<script src="/js/i18n.js?v=2.2"></script>
-<script src="/js/webrtc.js?v=2.2"></script>
-<script src="/js/voice-ai.js?v=2.2"></script>
-<script src="/js/native-contacts.js?v=2.2"></script>
-<script src="/js/app.js?v=2.2"></script>
-<script src="/js/btalk.js?v=2.2"></script>
-<script src="/js/shell.js?v=2.2"></script>
+<script src="/flavor.js?v=2.3"></script>
+<script src="/js/android-app.js?v=2.3"></script>
+<script src="/js/i18n.js?v=2.3"></script>
+<script src="/js/webrtc.js?v=2.3"></script>
+<script src="/js/voice-ai.js?v=2.3"></script>
+<script src="/js/native-contacts.js?v=2.3"></script>
+<script src="/js/app.js?v=2.3"></script>
+<script src="/js/btalk.js?v=2.3"></script>
+<script src="/js/shell.js?v=2.3"></script>
 </body>
 </html>

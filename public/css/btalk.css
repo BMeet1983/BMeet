@@ -1990,3 +1990,26 @@ body.assist-text-mode #manualVoiceInput {
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+/* Prominent Top-Left BTalk AI Orb Button on Main BTalk Header */
+.bt-left-ai-btn {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+  color: #FFFFFF;
+  font-size: 0.85rem;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 5px 14px rgba(79, 70, 229, 0.38);
+  flex-shrink: 0;
+}
+.bt-left-ai-btn span {
+  font-size: 0.78rem;
+  letter-spacing: 0.3px;
+}

@@ -204,20 +204,36 @@ const BimiShell = {
   },
 
   goBack() {
-    // If Green Room is open, close it cleanly back to current view
+    // 1. Close any open dropdown menu first
+    const openMenu = document.querySelector('.bt-dd-menu:not(.hidden)');
+    if (openMenu && typeof BTalkApp !== 'undefined') {
+      BTalkApp.closeAllMenus();
+      return;
+    }
+
+    // 2. Close topmost open modal (except PIN security lock)
+    const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'))
+      .filter((m) => m.id !== 'btPinLockOverlay');
+    if (openModals.length) {
+      openModals[openModals.length - 1].classList.add('hidden');
+      return;
+    }
+
+    // 3. If Green Room is open, close it cleanly back to current view
     const gr = document.getElementById('greenRoomView');
     if (gr && !gr.classList.contains('hidden')) {
       if (typeof closeGreenRoom === 'function') closeGreenRoom();
       return;
     }
 
-    // If inside an active mobile BTalk chat conversation, close chat thread first
+    // 4. If inside an active mobile BTalk chat or BTalk AI screen, close ONLY the chat back to Chats list
     const ws = document.getElementById('btWorkspace');
-    if (this.currentRoute === 'bitk-chats' && ws && ws.classList.contains('mobile-chat-open')) {
+    if ((this.currentRoute === 'bitk-chats' || this.currentRoute === 'bitk-calls') && ws && ws.classList.contains('mobile-chat-open')) {
       BTalkApp.closeMobileChat();
       return;
     }
 
+    // 5. Step back ONE page at a time through navigation history stack
     if (this.historyStack.length > 0) {
       const prev = this.historyStack.pop();
       this.applyView(prev.route, prev.navCtx, false);
@@ -225,18 +241,26 @@ const BimiShell = {
       return;
     }
 
-    // If inside a module submenu, return to Main Navigation cleanly
+    // 6. If on any BTalk sub-page (Calls, Alerts, Profile, Contacts, Contact Profile), step back to BTalk Chats
+    const fl = this.getFlavor();
+    if (this.currentRoute !== 'bitk-chats' && (fl === 'btalk' || this.navCtx === 'bitk')) {
+      this.applyView('bitk-chats', 'bitk', false);
+      try { window.history.replaceState({ route: 'bitk-chats', navCtx: 'bitk' }, '', '/btalk'); } catch (_) {}
+      return;
+    }
+
+    // 7. Standalone BTalk stays on BTalk Chats; unified web steps back to main home
+    if (fl === 'btalk') {
+      showToast('Already on BTalk Home');
+      return;
+    }
     if (this.navCtx !== 'main') {
       this.applyView('bmit-home', 'main', false);
       try { window.history.replaceState({ route: 'bmit-home', navCtx: 'main' }, '', '/'); } catch (_) {}
       return;
     }
 
-    if (window.history.length > 1 && window.location.pathname !== '/') {
-      window.history.back();
-    } else {
-      this.applyView('bmit-home', 'main', false);
-    }
+    this.applyView('bmit-home', 'main', false);
   },
 
   routeToPath(route) {
@@ -372,50 +396,50 @@ const BimiShell = {
     let slots = [];
     const fl = this.getFlavor();
 
+    const icoChats = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.5-5.3A8.5 8.5 0 1 1 21 12z"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="14.5" x2="13" y2="14.5"/></svg>';
+    const icoCalls = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+    const icoAlerts = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+    const icoProfile = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.8 4.8-5.5 8-5.5s6.5 1.7 8 5.5"/></svg>';
+    const icoBack = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>';
+    const icoSettings = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
     if (fl === 'bmeet') {
       // Dedicated standalone BMeet App 5-Slot Bottom Navigation
       slots = [
         { ico: '<img src="/icon.svg" alt="BMeet">', lbl: 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.navigate('bmit-home',{navCtx:'bmit'})" },
         { ico: '📅', lbl: 'Schedule', active: false, fn: 'BTalkApp.openScheduleModal()' },
         { ico: '🎙️', lbl: 'Voice AI', active: false, fn: 'startFourLanguageDemo()' },
-        { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bmit'})" },
-        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
+        { ico: icoAlerts, lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bmit'})" },
+        { ico: icoSettings, lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
       ];
-    } else if (fl === 'btalk') {
-      // Dedicated standalone BTalk App Clean 4-Slot Bottom Navigation (Contacts accessed via 💬 New Chat inside Chats)
+    } else if (fl === 'btalk' || this.navCtx === 'bitk') {
+      // Full-Width 5-Slot BTalk Bottom Dock: Chats | Calls | Alerts | Profile | Step-by-Step Back (Zero empty right space!)
       slots = [
-        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
-        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
-        { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
-        { ico: '👤', lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" }
+        { ico: icoChats, lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
+        { ico: icoCalls, lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
+        { ico: icoAlerts, lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
+        { ico: icoProfile, lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" },
+        { ico: icoBack, lbl: 'Back', cls: 'back-slot', fn: 'BimiShell.goBack()' }
       ];
     } else if (this.navCtx === 'bmit') {
-      // Dynamic BMeet 5-Slot Navigation
       slots = [
-        { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
         { ico: '<img src="/icon.svg" alt="BMeet">', lbl: 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.navigate('bmit-home',{navCtx:'bmit'})" },
         { ico: '📅', lbl: 'Schedule', active: false, fn: 'BTalkApp.openScheduleModal()' },
-        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bmit'})" },
-        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
-      ];
-    } else if (this.navCtx === 'bitk') {
-      // Dynamic BTalk Clean 4-Slot Navigation (No redundant Contacts tab in bottom bar)
-      slots = [
-        { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
-        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
-        { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
-        { ico: '👤', lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" }
+        { ico: icoCalls, lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bmit'})" },
+        { ico: icoSettings, lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" },
+        { ico: icoBack, lbl: 'Back', cls: 'back-slot', fn: 'BimiShell.goBack()' }
       ];
     } else {
-      // Main 4-Slot Navigation: 1. BMeet  2. BTalk  3. Alerts  4. Settings (Contacts accessed inside BTalk Chats)
       slots = [
         { ico: '<img src="/icon.svg" alt="BMeet">', lbl: labels.bmit || 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.openModule('bmit')" },
-        { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: labels.bitk || 'BTalk', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
-        { ico: '🔔', lbl: labels.notifications || 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'main'})" },
-        { ico: '⚙️', lbl: labels.profile || 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" }
+        { ico: icoChats, lbl: labels.bitk || 'BTalk', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
+        { ico: icoAlerts, lbl: labels.notifications || 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'main'})" },
+        { ico: icoSettings, lbl: labels.profile || 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" },
+        { ico: icoBack, lbl: 'Back', cls: 'back-slot', fn: 'BimiShell.goBack()' }
       ];
     }
 
+    bar.style.setProperty('--nav-cols', String(slots.length));
     bar.innerHTML = slots.map((s) => `
       <button class="mdn-btn ${s.active ? 'active' : ''} ${s.cls || ''}" onclick="${s.fn}">
         <span class="mdn-ico">${s.ico}</span>

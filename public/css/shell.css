@@ -579,11 +579,19 @@
     overflow: hidden;
     z-index: 60;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    background: var(--bimi-card);
-    border-top: 1px solid var(--bimi-line);
-    padding: 6px 3px calc(6px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.32);
+    grid-template-columns: repeat(var(--nav-cols, 5), minmax(0, 1fr));
+    gap: 5px;
+    background: rgba(15, 23, 42, 0.97);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(129, 140, 248, 0.28);
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(2, 6, 23, 0.42);
+  }
+  [data-theme="light"] .mobile-dyn-nav {
+    background: rgba(255, 255, 255, 0.98);
+    border-top-color: #E0E7FF;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.09);
   }
   .mdn-btn {
     position: relative;
@@ -591,42 +599,48 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     border: none;
     background: transparent;
     color: var(--muted);
     font-family: inherit;
-    padding: 5px 2px;
-    border-radius: 10px;
+    padding: 7px 4px;
+    border-radius: 14px;
     cursor: pointer;
     min-width: 0;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  }
+  .mdn-btn:active {
+    transform: scale(0.95);
   }
   .mdn-btn.active {
-    color: var(--bimi-blue);
-    background: rgba(37, 99, 235, 0.14);
+    color: #FFFFFF;
+    background: linear-gradient(135deg, #4F46E5, #7C3AED);
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.36);
   }
   [data-theme="dark"] .mdn-btn.active {
-    color: #60A5FA;
+    color: #FFFFFF;
   }
   .mdn-btn.back-slot {
-    color: var(--bimi-orange);
+    color: #F59E0B;
+    background: rgba(245, 158, 11, 0.12);
   }
   .mdn-ico {
-    font-size: 1.12rem;
+    font-size: 1.25rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 22px;
+    height: 24px;
   }
   .mdn-ico img {
-    width: 21px;
-    height: 21px;
-    border-radius: 5px;
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
     object-fit: cover;
   }
   .mdn-lbl {
-    font-size: 0.63rem;
+    font-size: 0.72rem;
     font-weight: 800;
     white-space: nowrap;
     overflow: hidden;
@@ -635,16 +649,16 @@
   }
   .mdn-badge {
     position: absolute;
-    top: 1px;
+    top: 2px;
     right: 12%;
-    min-width: 16px;
-    height: 16px;
+    min-width: 17px;
+    height: 17px;
     padding: 0 4px;
     border-radius: 99px;
-    background: var(--bimi-orange);
-    color: #FFFFFF;
-    font-size: 0.6rem;
-    font-weight: 800;
+    background: #F59E0B;
+    color: #0F172A;
+    font-size: 0.62rem;
+    font-weight: 900;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -653,7 +667,11 @@
     border-top: 2px solid #14B8A6;
   }
   .mobile-dyn-nav.ctx-bitk {
-    border-top: 2px solid #2563EB;
+    border-top: 2px solid #6366F1;
+  }
+  /* Bottom-right Back handles step-by-step Back everywhere on mobile — hide duplicate header back buttons */
+  .app-page-header .app-back-btn {
+    display: none !important;
   }
 }
 

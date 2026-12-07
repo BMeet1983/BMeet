@@ -198,7 +198,8 @@ const BTalkApp = {
       ws.classList.remove('hidden');
       const idEl = document.getElementById('btMyIdBadge');
       if (idEl) idEl.textContent = this.user.btalkId;
-      this.autoTranslateThread = Boolean(this.user.translationConsent);
+      this.autoTranslateThread = this.user.translationConsent !== false;
+      this.syncGlobalLangBar();
       this.syncChatLangBar();
       if (this.user.appLockEnabled && sessionStorage.getItem('btalk_pin_unlocked') !== '1') {
         this.lockAppWithPin();
@@ -1017,12 +1018,17 @@ const BTalkApp = {
     const cr = document.getElementById('btChatReadLang');
     if (cw) cw.value = speakLang;
     if (cr) cr.value = listenLang;
+    this.autoTranslateThread = true;
     this.translatedCache = {};
-    if (this.activeConvId) this.renderMessages();
     await this.api('/api/btalk/me/update', {
       method: 'POST',
       body: { speakLang, listenLang, translationConsent: true }
     });
+    if (this.activeConvId) {
+      this.syncChatLangBar();
+      this.renderMessages();
+      await this.retranslateActiveChatMessages('both');
+    }
     const sName = VOICE_LANGS[speakLang]?.name || speakLang;
     const lName = VOICE_LANGS[listenLang]?.name || listenLang;
     showToast(`🌐 Send: ${sName} ⇄ Receive: ${lName}`);
@@ -1330,25 +1336,68 @@ const BTalkApp = {
     }
   },
 
-  async onChatLangChanged() {
+  async onChatLangChanged(which = 'both') {
     const speakLang = document.getElementById('btChatWriteLang')?.value || 'bn';
     const listenLang = document.getElementById('btChatReadLang')?.value || 'en';
     if (this.user) {
       this.user.speakLang = speakLang;
       this.user.listenLang = listenLang;
+      this.user.translationConsent = true;
     }
+    this.autoTranslateThread = true;
     this.syncGlobalLangBar();
-    this.translatedCache = {};
-    this.renderSmartReplies();
-    this.renderMessages();
+    this.syncChatLangBar();
     await this.api('/api/btalk/me/update', {
       method: 'POST',
       body: { speakLang, listenLang, translationConsent: true }
     });
-    if (this.user) this.user.translationConsent = true;
+    await this.retranslateActiveChatMessages(which);
     const sName = VOICE_LANGS[speakLang]?.name || speakLang;
     const lName = VOICE_LANGS[listenLang]?.name || listenLang;
-    showToast(`🌐 Chat Language: Write ${sName} → Read/Hear ${lName}`);
+    showToast(
+      which === 'send'
+        ? `🗣️ Send language changed to ${sName}`
+        : which === 'receive'
+          ? `🎧 Receive language changed to ${lName}`
+          : `🌐 Send: ${sName} ⇄ Receive: ${lName}`
+    );
+  },
+
+  detectQuickTextScript(text) {
+    const t = String(text || '');
+    if (/[\u0980-\u09FF]/.test(t)) return 'bn';
+    if (/[\u0900-\u097F]/.test(t)) return 'hi';
+    if (/[\u0C00-\u0C7F]/.test(t)) return 'te';
+    if (/[\u0B80-\u0BFF]/.test(t)) return 'ta';
+    if (/[\u0A80-\u0AFF]/.test(t)) return 'gu';
+    if (/[\u0C80-\u0CFF]/.test(t)) return 'kn';
+    if (/[\u0D00-\u0D7F]/.test(t)) return 'ml';
+    if (/[\u0A00-\u0A7F]/.test(t)) return 'pa';
+    if (/[\u0600-\u06FF]/.test(t)) return 'ar';
+    if (/[A-Za-z]/.test(t)) return 'en';
+    return 'auto';
+  },
+
+  async retranslateActiveChatMessages(which = 'both') {
+    if (!this.activeConvId || !this.messages.length) return;
+    const myId = this.user?.id;
+    const sendTarget = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const recvTarget = document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en';
+    const recent = this.messages.slice(-15);
+    const jobs = [];
+    for (const m of recent) {
+      if (m.deletedAt || !m.text) continue;
+      const isMine = m.senderId === myId;
+      if (isMine && (which === 'send' || which === 'both')) {
+        delete this.translatedCache[m.id];
+        jobs.push(this.translateMessage(m.id, true, sendTarget));
+      } else if (!isMine && (which === 'receive' || which === 'both')) {
+        delete this.translatedCache[m.id];
+        jobs.push(this.translateMessage(m.id, true, recvTarget));
+      }
+    }
+    this.renderMessages();
+    if (jobs.length) await Promise.allSettled(jobs);
   },
 
   renderSmartReplies() {
@@ -1777,11 +1826,28 @@ const BTalkApp = {
     }
 
     inp.value = '';
+    const speakLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    let finalText = text;
+    const detected = this.detectQuickTextScript(text);
+
+    // If user typed in a different language than their selected Send language (e.g., typed English while Send = বাংলা/हिन्दी),
+    // automatically translate before sending so it arrives & displays in their chosen Send language!
+    if (this.autoTranslateThread && detected !== speakLang) {
+      const trRes = await this.api('/api/btalk/translate', {
+        method: 'POST',
+        body: { text, source: detected, target: speakLang, feature: 'btalk-send', grantConsent: true }
+      });
+      if (trRes.ok && trRes.data?.translated) {
+        finalText = trRes.data.translated;
+        if (this.user) this.user.translationConsent = true;
+      }
+    }
+
     const payload = {
       conversationId: this.activeConvId,
       kind: 'text',
-      text,
-      lang: this.user?.speakLang || 'bn',
+      text: finalText,
+      lang: speakLang,
       replyToId: this.replyToMsg?.id || null
     };
     this.clearComposerMode();
@@ -1894,33 +1960,35 @@ const BTalkApp = {
     this.renderMessages();
   },
 
-  async translateMessage(msgId, silent = false) {
+  async translateMessage(msgId, silent = false, explicitTarget = null) {
     const m = this.messages.find((x) => x.id === msgId);
     if (!m || !m.text) return;
-    const target = this.user?.listenLang || 'en';
-    let grantConsent = false;
+    const isMine = m.senderId === this.user?.id;
+    const target = explicitTarget || (isMine
+      ? (document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn')
+      : (document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en'));
+    const source = this.detectQuickTextScript(m.text);
 
-    if (!this.user?.translationConsent) {
-      if (silent) return;
-      const okConsent = confirm(
-        'Bimi Language Bridge Consent:\n\nTo translate this message, its text will be sent to our secure translation gateway (not end-to-end encrypted). Continue and enable opt-in AI translation?'
-      );
-      if (!okConsent) return;
-      grantConsent = true;
-    }
+    // Skip if already written in the exact target script (only when silent auto-pass)
+    if (silent && source === target && !explicitTarget) return;
 
     const { ok, data } = await this.api('/api/btalk/translate', {
       method: 'POST',
-      body: { text: m.text, source: m.lang || 'auto', target, feature: 'btalk-msg', grantConsent }
+      body: { text: m.text, source, target, feature: 'btalk-msg', grantConsent: true }
     });
     if (!ok) {
       if (!silent) showToast(data.error || 'Translation unavailable');
       return;
     }
-    if (grantConsent) this.user.translationConsent = true;
+    if (this.user) this.user.translationConsent = true;
     if (data.usage) this.user.translationUsedChars = data.usage.usedChars;
-    this.translatedCache[msgId] = { text: data.translated, target };
-    this.renderMessages();
+    if (data.translated && data.translated.trim() && data.translated.trim() !== m.text.trim()) {
+      this.translatedCache[msgId] = { text: data.translated, target };
+      this.renderMessages();
+    } else if (!silent) {
+      this.translatedCache[msgId] = { text: data.translated || m.text, target };
+      this.renderMessages();
+    }
   },
 
   // ==================== ONE-TAP CHAT-TO-MEET & CALLING ====================
