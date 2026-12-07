@@ -1026,6 +1026,7 @@ const BTalkApp = {
     });
     if (this.activeConvId) {
       this.syncChatLangBar();
+      this.renderSmartReplies();
       this.renderMessages();
       await this.retranslateActiveChatMessages('both');
     }
@@ -1111,15 +1112,43 @@ const BTalkApp = {
     return Array.from(byKey.values()).sort((a, b) => a.displayName.localeCompare(b.displayName));
   },
 
-  async callSavedContact(savedContactId, targetUserId, mode = 'voice') {
+  openCallChoiceModal(savedContactId, targetUserId, name, phone, avatarDataUrl = '') {
+    this._pendingCallChoice = {
+      savedContactId: savedContactId || null,
+      targetUserId: targetUserId || null,
+      name: name || 'Contact',
+      phone: phone || ''
+    };
+    const av = document.getElementById('btCallChoiceAvatar');
+    if (av) {
+      av.innerHTML = avatarDataUrl
+        ? `<img src="${escapeHtml(avatarDataUrl)}" alt="">`
+        : escapeHtml(getInitials(name || 'BT'));
+    }
+    const nm = document.getElementById('btCallChoiceName');
+    if (nm) nm.textContent = name || 'Contact';
+    const ph = document.getElementById('btCallChoicePhone');
+    if (ph) ph.textContent = phone || 'Select Audio or Video Call';
+    document.getElementById('btCallChoiceModal')?.classList.remove('hidden');
+  },
+
+  async confirmCallChoice(mode = 'voice') {
+    const p = this._pendingCallChoice;
+    this.closeModal('btCallChoiceModal');
+    if (!p) return;
+    await this.callSavedContact(p.savedContactId, p.targetUserId, mode, p.name, p.phone);
+  },
+
+  async callSavedContact(savedContactId, targetUserId, mode = 'voice', contactName = '', contactPhone = '') {
     if (targetUserId) {
       return this.quickDirectCall(targetUserId, mode);
     }
-    // Saved phone contact not yet registered on BTalk: open their chat box & offer instant invite/call
-    await this.openChatForSavedContact(savedContactId, null);
+    // Saved phone contact not yet registered on BTalk: start a live BTalk Audio/Video call room directly (DO NOT jump back to Chats!)
+    const roomCode = 'BTK-' + Math.random().toString(36).slice(2, 8).toUpperCase();
     showToast(mode === 'video'
-      ? '📹 Contact is not on BTalk yet — share an invite link from their profile to video call!'
-      : '📞 Contact is not on BTalk yet — share an invite link or tap their profile photo to call!');
+      ? `📹 Starting Video Call room for ${contactName || 'Contact'}...`
+      : `📞 Starting Audio Call room for ${contactName || 'Contact'}...`);
+    this.joinCallRoom(roomCode, mode, null, true);
   },
 
   async loadCallHistory() {
@@ -1139,6 +1168,7 @@ const BTalkApp = {
       if (!q) return true;
       return c.displayName.toLowerCase().includes(q) || String(c.phone || '').toLowerCase().includes(q);
     });
+    this._callTabContacts = callContacts;
 
     let html = `
       <div class="bt-call-top-bar">
@@ -1148,7 +1178,7 @@ const BTalkApp = {
     `;
 
     if (callContacts.length) {
-      html += callContacts.map((u) => {
+      html += callContacts.map((u, idx) => {
         const av = u.avatarDataUrl
           ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">`
           : escapeHtml(getInitials(u.displayName));
@@ -1156,19 +1186,19 @@ const BTalkApp = {
         const uidArg = u.userId ? `'${u.userId}'` : 'null';
         return `
           <div class="bt-clean-call-row">
-            <div class="bt-clean-call-left" onclick="BTalkApp.openChatForSavedContact(${scArg}, ${uidArg})">
+            <div class="bt-clean-call-left" onclick="BTalkApp.openCallChoiceByIndex(${idx})">
               <div class="bt-avatar">
                 ${av}
                 ${u.online ? '<span class="bt-online-dot"></span>' : ''}
               </div>
               <div style="min-width:0;flex:1;">
                 <div class="bt-conv-name">${escapeHtml(u.displayName)}</div>
-                <div class="bt-conv-preview">${escapeHtml(u.phone || 'BTalk Contact')}</div>
+                <div class="bt-conv-preview">${escapeHtml(u.phone || 'Tap to Audio or Video Call')}</div>
               </div>
             </div>
             <div class="bt-clean-call-btns">
-              <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContact(${scArg}, ${uidArg}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
-              <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContact(${scArg}, ${uidArg}, 'video')" title="Video Call" aria-label="Video Call">📹</button>
+              <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
+              <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'video')" title="Video Call" aria-label="Video Call">📹</button>
             </div>
           </div>
         `;
@@ -1186,7 +1216,7 @@ const BTalkApp = {
         const names = (c.participants || []).filter((p) => p.id !== this.user?.id).map((p) => p.displayName).join(', ');
         return `
           <div class="bt-clean-call-row">
-            <div class="bt-clean-call-left">
+            <div class="bt-clean-call-left" onclick="BTalkApp.joinCallRoom('${escapeHtml(c.roomCode)}', '${isVid ? 'video' : 'voice'}', '${escapeHtml(c.id)}', ${c.translationEnabled !== false})">
               <div class="bt-avatar">${ico}</div>
               <div style="min-width:0;flex:1;">
                 <div class="bt-conv-name">${escapeHtml(c.title || names || c.roomCode)}</div>
@@ -1199,6 +1229,18 @@ const BTalkApp = {
       }).join('');
     }
     el.innerHTML = html;
+  },
+
+  openCallChoiceByIndex(idx) {
+    const u = (this._callTabContacts || [])[idx];
+    if (!u) return;
+    this.openCallChoiceModal(u.savedContactId, u.userId, u.displayName, u.phone, u.avatarDataUrl);
+  },
+
+  callSavedContactByIndex(idx, mode = 'voice') {
+    const u = (this._callTabContacts || [])[idx];
+    if (!u) return;
+    this.callSavedContact(u.savedContactId, u.userId, mode, u.displayName, u.phone);
   },
 
   // ==================== CHAT THREAD & MESSAGING ====================
@@ -1347,6 +1389,7 @@ const BTalkApp = {
     this.autoTranslateThread = true;
     this.syncGlobalLangBar();
     this.syncChatLangBar();
+    this.renderSmartReplies();
     await this.api('/api/btalk/me/update', {
       method: 'POST',
       body: { speakLang, listenLang, translationConsent: true }
@@ -1400,41 +1443,58 @@ const BTalkApp = {
     if (jobs.length) await Promise.allSettled(jobs);
   },
 
-  renderSmartReplies() {
-    const row = document.getElementById('btSmartReplyRow');
-    if (!row) return;
-    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+  getSmartReplyPresets(lang) {
     const presets = {
       bn: ['নমস্কার 🙏', 'হ্যাঁ, ঠিক আছে', 'আমি এখনই কল করছি 📞', '৫ মিনিট পর কথা বলছি', 'ধন্যবাদ'],
       hi: ['नमस्ते 🙏', 'हाँ, ठीक है', 'मैं अभी कॉल कर रहा हूँ 📞', '5 मिनट में बात करते हैं', 'धन्यवाद'],
       en: ['Hello 🙏', 'Yes, sounds good', 'Calling you now 📞', 'Talk in 5 minutes', 'Thank you'],
       te: ['నమస్కారం 🙏', 'అవును, సరే', 'ఇప్పుడే కాల్ చేస్తున్నాను 📞', '5 నిమిషాల్లో మాట్లాడుతాను', 'ధన్యవాదాలు'],
       ta: ['வணக்கம் 🙏', 'ஆம், சரி', 'இப்போது அழைக்கிறேன் 📞', '5 நிமிடத்தில் பேசுகிறேன்', 'நன்றி'],
-      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद']
+      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद'],
+      gu: ['નમસ્તે 🙏', 'હા, બરાબર છે', 'હું હમણાં કોલ કરું છું 📞', '5 મિનિટમાં વાત કરીએ', 'આભાર'],
+      kn: ['ನಮಸ್ಕಾರ 🙏', 'ಹೌದು, ಸರಿ', 'ಈಗಲೇ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ 📞', '5 ನಿಮಿಷದಲ್ಲಿ ಮಾತನಾಡೋಣ', 'ಧನ್ಯವಾದಗಳು'],
+      ml: ['നമസ്കാരം 🙏', 'ശരി, അങ്ങനെ ആകട്ടെ', 'ഇപ്പോൾ വിളിക്കാം 📞', '5 മിനിറ്റിനുള്ളിൽ സംസാരിക്കാം', 'നന്ദി'],
+      pa: ['ਸਤ ਸ੍ਰੀ ਅਕਾਲ 🙏', 'ਹਾਂ, ਠੀਕ ਹੈ', 'ਮੈਂ ਹੁਣੇ ਕਾਲ ਕਰ ਰਿਹਾ ਹਾਂ 📞', '5 ਮਿੰਟ ਬਾਅਦ ਗੱਲ ਕਰਦੇ ਹਾਂ', 'ਧੰਨਵਾਦ'],
+      ur: ['السلام علیکم 🙏', 'جی بالکل ٹھیک ہے', 'میں ابھی کال کر رہا ہوں 📞', '5 منٹ میں بات کرتے ہیں', 'شکریہ'],
+      es: ['Hola 🙏', 'Sí, perfecto', 'Te llamo ahora 📞', 'Hablamos en 5 minutos', 'Gracias'],
+      fr: ['Bonjour 🙏', 'Oui, très bien', 'Je vous appelle maintenant 📞', 'On se parle dans 5 min', 'Merci'],
+      ar: ['مرحباً 🙏', 'نعم، حسناً', 'سأتصل بك الآن 📞', 'نتحدث بعد 5 دقائق', 'شكراً لك']
     };
-    const items = presets[lang] || presets.en;
+    return presets[lang] || presets.en;
+  },
+
+  toggleSmartRepliesBar(forceState) {
+    const row = document.getElementById('btSmartReplyRow');
+    if (!row) return;
+    this.renderSmartReplies();
+    if (typeof forceState === 'boolean') {
+      row.classList.toggle('hidden', !forceState);
+    } else {
+      row.classList.toggle('hidden');
+    }
+  },
+
+  renderSmartReplies() {
+    const row = document.getElementById('btSmartReplyRow');
+    if (!row) return;
+    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const items = this.getSmartReplyPresets(lang);
     row.innerHTML = items.map((txt, idx) =>
       `<button type="button" class="assist-phrase-chip" onclick="BTalkApp.sendSmartReply(${idx})">${escapeHtml(txt)}</button>`
-    ).join('');
+    ).join('') + `<button type="button" class="assist-phrase-chip" style="opacity:0.75;" onclick="BTalkApp.toggleSmartRepliesBar(false)">✕</button>`;
   },
 
   async sendSmartReply(idx) {
     if (!this.activeConvId) return;
     const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
-    const presets = {
-      bn: ['নমস্কার 🙏', 'হ্যাঁ, ঠিক আছে', 'আমি এখনই কল করছি 📞', '৫ মিনিট পর কথা বলছি', 'ধন্যবাদ'],
-      hi: ['नमस्ते 🙏', 'हाँ, ठीक है', 'मैं अभी कॉल कर रहा हूँ 📞', '5 मिनट में बात करते हैं', 'धन्यवाद'],
-      en: ['Hello 🙏', 'Yes, sounds good', 'Calling you now 📞', 'Talk in 5 minutes', 'Thank you'],
-      te: ['నమస్కారం 🙏', 'అవును, సరే', 'ఇప్పుడే కాల్ చేస్తున్నాను 📞', '5 నిమిషాల్లో మాట్లాడుతాను', 'ధన్యవాదాలు'],
-      ta: ['வணக்கம் 🙏', 'ஆம், சரி', 'இப்போது அழைக்கிறேன் 📞', '5 நிமிடத்தில் பேசுகிறேன்', 'நன்றி'],
-      mr: ['नमस्कार 🙏', 'हो, ठीक आहे', 'मी आत्ता कॉल करतो 📞', '5 मिनिटांनी बोलूया', 'धन्यवाद']
-    };
-    const text = (presets[lang] || presets.en)[idx];
+    const text = this.getSmartReplyPresets(lang)[idx];
     if (!text) return;
-    await this.api('/api/btalk/messages/send', {
+    document.getElementById('btSmartReplyRow')?.classList.add('hidden');
+    const { ok, data } = await this.api('/api/btalk/messages/send', {
       method: 'POST',
       body: { conversationId: this.activeConvId, kind: 'text', text, lang }
     });
+    if (!ok) showToast(data?.error || 'Could not send message');
   },
 
   closeMobileChat() {
@@ -1730,19 +1790,6 @@ const BTalkApp = {
         }
       }
 
-      const actionsHtml = isDeleted ? '' : `
-        <div class="bt-msg-actions">
-          <button class="bt-msg-act-btn" onclick="BTalkApp.setReplyTo('${m.id}')">Reply</button>
-          <button class="bt-msg-act-btn" onclick="BTalkApp.pinMessage('${m.id}')">📌 Pin</button>
-          ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.speakMessageAloud('${m.id}')">🔊 Listen</button>` : ''}
-          ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.translateMessage('${m.id}')">🌐 Translate</button>` : ''}
-          ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.copyMessageText('${m.id}')">📋 Copy</button>` : ''}
-          <button class="bt-msg-act-btn" onclick="BTalkApp.openForwardModal('${m.id}')">Forward</button>
-          ${mine && m.kind === 'text' ? `<button class="bt-msg-act-btn" onclick="BTalkApp.startEditMessage('${m.id}')">Edit</button>` : ''}
-          ${mine ? `<button class="bt-msg-act-btn" onclick="BTalkApp.deleteMessage('${m.id}')">Delete</button>` : ''}
-        </div>
-      `;
-
       return `
         <div class="bt-msg-row ${mine ? 'mine' : ''}">
           <div class="bt-msg-bubble">
@@ -1752,9 +1799,9 @@ const BTalkApp = {
               ${m.editedAt ? '<span>edited</span>' : ''}
               <span>${escapeHtml(time)}</span>
               <span>${readTicks}</span>
+              ${!isDeleted ? `<button type="button" class="bt-msg-more-btn" onclick="BTalkApp.openMsgOptionsMenu('${m.id}', event)" title="Message Options" aria-label="Message Options">⋯ ▾</button>` : ''}
             </div>
           </div>
-          ${actionsHtml}
         </div>
       `;
     }).join('');
@@ -1768,6 +1815,31 @@ const BTalkApp = {
         }
       });
     }
+  },
+
+  openMsgOptionsMenu(msgId, ev) {
+    if (ev) ev.stopPropagation();
+    const m = this.messages.find((x) => x.id === msgId);
+    if (!m || m.deletedAt) return;
+    const mine = m.senderId === this.user?.id;
+    const prev = document.getElementById('btMsgOptionsPreview');
+    if (prev) prev.textContent = m.text || `[${m.kind}]`;
+    const list = document.getElementById('btMsgOptionsList');
+    if (!list) return;
+    const rows = [
+      { ico: '↩️', lbl: 'Reply', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.setReplyTo('${m.id}')` },
+      m.text ? { ico: '🔊', lbl: 'Listen', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.speakMessageAloud('${m.id}')` } : null,
+      m.text ? { ico: '🌐', lbl: 'Translate', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.translateMessage('${m.id}')` } : null,
+      m.text ? { ico: '📋', lbl: 'Copy', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.copyMessageText('${m.id}')` } : null,
+      { ico: '📌', lbl: 'Pin Message', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.pinMessage('${m.id}')` },
+      { ico: '↪️', lbl: 'Forward', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openForwardModal('${m.id}')` },
+      (mine && m.kind === 'text') ? { ico: '✏️', lbl: 'Edit', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.startEditMessage('${m.id}')` } : null,
+      mine ? { ico: '🗑️', lbl: 'Delete', danger: true, fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.deleteMessage('${m.id}')` } : null
+    ].filter(Boolean);
+    list.innerHTML = rows.map((r) =>
+      `<button type="button" class="${r.danger ? 'danger' : ''}" onclick="${r.fn}"><span>${r.ico}</span><span>${r.lbl}</span></button>`
+    ).join('');
+    document.getElementById('btMsgOptionsModal')?.classList.remove('hidden');
   },
 
   onTypingInput() {

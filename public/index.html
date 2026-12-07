@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.3">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.3">
-  <link rel="stylesheet" href="/css/shell.css?v=2.3">
+  <link rel="stylesheet" href="/styles.css?v=2.4">
+  <link rel="stylesheet" href="/css/btalk.css?v=2.4">
+  <link rel="stylesheet" href="/css/shell.css?v=2.4">
 </head>
 <body>
 
@@ -1022,9 +1022,8 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <button type="button" class="bt-assist-pill" id="btTopAssistBtn" onclick="BTalkApp.openAssistModeModal()" title="Assistive Mode (Speech, Hearing &amp; Vision Care)">♿ Assist</button>
-            <button type="button" class="bt-icon-circle" onclick="BTalkApp.openGroupCallModal()" title="New Call" aria-label="New Call">📞</button>
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" title="More Options" aria-label="More Options">⋮</button>
+              <button type="button" class="bt-icon-circle" id="btSideMoreBtn" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" title="Menu" aria-label="Menu">⋮</button>
               <div id="btSideMoreMenu" class="bt-dd-menu hidden">
                 <button type="button" onclick="BTalkApp.closeAllMenus();BimiShell.openManualAddContactModal()">➕ Save New Contact</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openNewGroupModal()">👥 New Group</button>
@@ -1289,8 +1288,9 @@
           <div class="bt-composer">
             <input type="file" id="btFileInput" class="hidden" accept="image/*,.pdf,.txt,.doc,.docx,.csv,.md" onchange="BTalkApp.handleFileSelected(event)">
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="Attach or Dictate" aria-label="Attach">➕</button>
+              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="More &amp; Automatic Messages" aria-label="Attach or Quick Messages">➕</button>
               <div id="btAttachMenu" class="bt-dd-menu bt-dd-up hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleSmartRepliesBar()">⚡ Automatic Messages</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📎 Photo / Document</button>
                 <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 Share Contact</button>
                 <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>
@@ -1845,6 +1845,38 @@
   <div id="myProfilePageBody" class="wa-contacts-card"></div>
 </main>
 
+<!-- Call Type Choice Modal (Opens when tapping any contact in Calls: Audio Call vs Video Call) -->
+<div id="btCallChoiceModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('btCallChoiceModal')">
+  <div class="modal-box center-text" style="max-width:340px;">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('btCallChoiceModal')">✕</button>
+    <div id="btCallChoiceAvatar" class="big-avatar" style="width:64px;height:64px;margin:0 auto 10px;">BT</div>
+    <h3 id="btCallChoiceName" style="margin:0 0 2px;">Contact</h3>
+    <div id="btCallChoicePhone" class="small-muted" style="margin-bottom:14px;">Choose call type</div>
+    <div class="bt-call-choice-grid">
+      <button type="button" class="bt-call-choice-btn audio" onclick="BTalkApp.confirmCallChoice('voice')">
+        <span style="font-size:1.55rem;">📞</span>
+        <strong>Audio Call</strong>
+      </button>
+      <button type="button" class="bt-call-choice-btn video" onclick="BTalkApp.confirmCallChoice('video')">
+        <span style="font-size:1.55rem;">📹</span>
+        <strong>Video Call</strong>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Clean Per-Message Actions Dropdown Sheet (Reply, Listen, Translate, Copy, Pin, Forward, Edit, Delete) -->
+<div id="btMsgOptionsModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('btMsgOptionsModal')">
+  <div class="modal-box bt-msg-sheet">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:0.88rem;">Message Options</strong>
+      <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.closeModal('btMsgOptionsModal')">✕</button>
+    </div>
+    <div id="btMsgOptionsPreview" class="small-muted" style="margin:0 0 10px;max-height:46px;overflow:hidden;text-overflow:ellipsis;"></div>
+    <div id="btMsgOptionsList" class="bt-msg-sheet-list"></div>
+  </div>
+</div>
+
 <!-- Respectful Inclusive Assist Care Modal (For Non-Speaking / Deaf & Visually Impaired Users) -->
 <div id="assistModeModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('assistModeModal')">
   <div class="modal-box" style="max-width:420px;">
@@ -1949,14 +1981,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.3"></script>
-<script src="/js/android-app.js?v=2.3"></script>
-<script src="/js/i18n.js?v=2.3"></script>
-<script src="/js/webrtc.js?v=2.3"></script>
-<script src="/js/voice-ai.js?v=2.3"></script>
-<script src="/js/native-contacts.js?v=2.3"></script>
-<script src="/js/app.js?v=2.3"></script>
-<script src="/js/btalk.js?v=2.3"></script>
-<script src="/js/shell.js?v=2.3"></script>
+<script src="/flavor.js?v=2.4"></script>
+<script src="/js/android-app.js?v=2.4"></script>
+<script src="/js/i18n.js?v=2.4"></script>
+<script src="/js/webrtc.js?v=2.4"></script>
+<script src="/js/voice-ai.js?v=2.4"></script>
+<script src="/js/native-contacts.js?v=2.4"></script>
+<script src="/js/app.js?v=2.4"></script>
+<script src="/js/btalk.js?v=2.4"></script>
+<script src="/js/shell.js?v=2.4"></script>
 </body>
 </html>
