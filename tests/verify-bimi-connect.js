@@ -911,10 +911,35 @@ async function run() {
     const aiHistAfter = await req('GET', '/api/btalk/ai/history', null, tok1);
     assert.strictEqual(aiHistAfter.json.messages.length, 0);
 
-    // Verify AI chat panel, 6-language chooser & floating AI button in HTML
-    assert.ok(homeHtml.raw.includes('btAiChatPanel') && homeHtml.raw.includes('btAiLangChooser') && homeHtml.raw.includes('wa-ai-fab'));
+    // Verify AI math & Bengali response + Saved-Contact Direct Chat (opens chat box directly without Profile)
+    const aiMath = await req('POST', '/api/btalk/ai/chat', { text: '250 * 18 কত?', lang: 'bn' }, tok1);
+    assert.strictEqual(aiMath.status, 200);
+    assert.ok(aiMath.json.aiMessage.text.includes('4500'));
 
-    console.log('PASS [15/15] BTalk Multilingual AI Assistant (BN/HI/EN/TE/TA/MR, Per-User History Isolation, Clear History & Language Chooser UI)');
+    const savedOnly = await req('POST', '/api/btalk/saved-contacts', {
+      name: 'Ramesh Vendor',
+      countryCode: '+91',
+      phone: '9123456780',
+      source: 'manual'
+    }, tok1);
+    assert.strictEqual(savedOnly.status, 201);
+    const savedDirect = await req('POST', '/api/btalk/conversations/saved-direct', {
+      savedContactId: savedOnly.json.contact.id
+    }, tok1);
+    assert.strictEqual(savedDirect.status, 200);
+    assert.strictEqual(savedDirect.json.conversation.savedContactId, savedOnly.json.contact.id);
+    assert.strictEqual(savedDirect.json.conversation.title, 'Ramesh Vendor');
+
+    // Verify AI chat panel, 6-language chooser, floating AI button & clean Call/More dropdowns in HTML
+    assert.ok(
+      homeHtml.raw.includes('btAiChatPanel') &&
+      homeHtml.raw.includes('btAiLangChooser') &&
+      homeHtml.raw.includes('wa-ai-fab') &&
+      homeHtml.raw.includes('btCallDropdownMenu') &&
+      homeHtml.raw.includes('btChatMoreMenu')
+    );
+
+    console.log('PASS [15/15] BTalk Multilingual AI Assistant, Saved-Contact Direct Chat & Clean WhatsApp Dropdown UI');
     console.log('\nALL 15 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();

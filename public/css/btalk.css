@@ -1553,3 +1553,123 @@ body.assist-text-mode #manualVoiceInput {
     z-index: 21;
   }
 }
+
+/* ==================== CLEAN WHATSAPP-STYLE DROPDOWNS & CALM MINIMAL CONTROLS ==================== */
+.bt-icon-circle,
+.bt-call-dd-btn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-family: inherit;
+  transition: background 0.15s ease;
+}
+.bt-icon-circle:hover,
+.bt-call-dd-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+}
+.bt-clean-select {
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bt-dd-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.bt-dd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 205px;
+  max-width: calc(100vw - 24px);
+  background: var(--bimi-card);
+  border: 1px solid var(--bimi-line);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.48);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bt-dd-menu.bt-dd-up {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: auto;
+}
+.bt-dd-menu button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bt-dd-menu button:hover {
+  background: var(--bimi-card-2);
+}
+.bt-dd-menu button.bt-dd-danger {
+  color: #F87171;
+}
+.bt-dd-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.bt-dd-inline-row select {
+  background: var(--bimi-card-2);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 8px;
+  padding: 3px 6px;
+  font-size: 0.76rem;
+  font-family: inherit;
+}
+/* Ensure clean 2-tab sidebar and crisp calm message bubbles */
+.bt-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bt-msg-row.mine .bt-msg-bubble {
+  background: #0F766E;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+[data-theme="light"] .bt-msg-row.mine .bt-msg-bubble {
+  background: #0D9488;
+  color: #FFFFFF;
+}

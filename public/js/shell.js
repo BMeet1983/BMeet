@@ -382,10 +382,9 @@ const BimiShell = {
         { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
       ];
     } else if (fl === 'btalk') {
-      // Dedicated standalone BTalk App 5-Slot Bottom Navigation
+      // Dedicated standalone BTalk App Clean 4-Slot Bottom Navigation (Contacts accessed via 💬 New Chat inside Chats)
       slots = [
         { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
-        { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
         { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
         { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
         { ico: '👤', lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" }
@@ -400,22 +399,20 @@ const BimiShell = {
         { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bmit'})" }
       ];
     } else if (this.navCtx === 'bitk') {
-      // Dynamic BTalk 5-Slot Navigation
+      // Dynamic BTalk Clean 4-Slot Navigation (No redundant Contacts tab in bottom bar)
       slots = [
         { ico: '←', lbl: 'Main', cls: 'back-slot', fn: 'BimiShell.returnToMainNav()' },
         { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: 'Chats', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})" },
-        { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
         { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
-        { ico: '👤', lbl: 'Profile', active: false, fn: 'BTalkApp.openProfileModal()' }
+        { ico: '👤', lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" }
       ];
     } else {
-      // Main 5-Slot Navigation: 1. BMeet  2. BTalk  3. Contacts  4. Alerts  5. Profile
+      // Main 4-Slot Navigation: 1. BMeet  2. BTalk  3. Alerts  4. Settings (Contacts accessed inside BTalk Chats)
       slots = [
         { ico: '<img src="/icon.svg" alt="BMeet">', lbl: labels.bmit || 'BMeet', active: this.currentRoute === 'bmit-home', fn: "BimiShell.openModule('bmit')" },
         { ico: '<img src="/btalk-logo.png" alt="BTalk">', lbl: labels.bitk || 'BTalk', badge: unreadChat, active: this.currentRoute === 'bitk-chats', fn: "BimiShell.openModule('bitk')" },
-        { ico: '📱', lbl: labels.contacts || 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'main'})" },
         { ico: '🔔', lbl: labels.notifications || 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'main'})" },
-        { ico: '👤', lbl: labels.profile || 'Profile', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" }
+        { ico: '⚙️', lbl: labels.profile || 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'main'})" }
       ];
     }
 
@@ -519,7 +516,9 @@ const BimiShell = {
     BTalkApp.closeModal('manualAddContactModal');
     await BTalkApp.loadContacts();
     this.filterFullContactsLocal();
-    showToast(`💾 "${data.contact.name}" permanently saved in BTalk Contacts!`);
+    showToast(`💾 "${data.contact.name}" saved! Opening chat...`);
+    // WhatsApp-style flow: after saving a contact, go directly to their Chat Box (not Profile!)
+    await BTalkApp.openChatForSavedContact(data.contact.id, data.contact.linkedUserId || data.contact.user?.id || null);
   },
 
   async toggleContactSyncPref() {
@@ -630,9 +629,10 @@ const BimiShell = {
       }
     });
     if (!ok) return showToast(data.error || 'Could not save contact');
-    showToast(`💾 Permanently saved "${data.contact.name}" to your BTalk Contacts!`);
+    showToast(`💾 "${data.contact.name}" saved! Opening chat...`);
     await BTalkApp.loadContacts();
     this.filterFullContactsLocal();
+    await BTalkApp.openChatForSavedContact(data.contact.id, data.contact.linkedUserId || data.contact.user?.id || null);
   },
 
   handleFullContactsVcf(e) {
@@ -904,7 +904,7 @@ const BimiShell = {
           : escapeHtml(getInitials(item.name));
         const subTag = item.source === 'manual' ? ' • Saved' : item.source === 'phone-sync' ? ' • Synced' : '';
         return `
-          <div class="wa-contact-row" onclick="BimiShell.openContactProfile(${idx})">
+          <div class="wa-contact-row" onclick="BimiShell.openChatFromContactRow(${idx})">
             <div class="wa-contact-left">
               <div class="bt-avatar">
                 ${avatarInner}
@@ -918,10 +918,9 @@ const BimiShell = {
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-              ${item.registered
-                ? `<span class="wa-status-chip registered">Profile</span>`
-                : `<button class="btn ${item.savedContactId ? 'btn-teal' : 'btn-outline'} btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">${item.savedContactId ? '✓ Saved' : '+ Save'}</button>
-                   <button class="btn btn-orange-soft btn-xxs" onclick="event.stopPropagation();BimiShell.openContactProfile(${idx})">Profile</button>`
+              ${!item.registered && !item.savedContactId
+                ? `<button class="btn btn-teal btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">+ Save</button>`
+                : ''
               }
             </div>
           </div>
@@ -929,6 +928,27 @@ const BimiShell = {
       }).join('');
     }
     box.innerHTML = html;
+  },
+
+  async openChatFromContactRow(idx) {
+    const item = (this._renderedContactsIndex || [])[idx];
+    if (!item || !BTalkApp.user) return;
+    if (item.user?.id) {
+      await BTalkApp.openChatForSavedContact(item.savedContactId || null, item.user.id);
+      return;
+    }
+    if (item.savedContactId) {
+      await BTalkApp.openChatForSavedContact(item.savedContactId, null);
+      return;
+    }
+    // Unsaved phone contact tapped: save privately first, then open directly into Chat Box
+    const { ok, data } = await BTalkApp.api('/api/btalk/saved-contacts', {
+      method: 'POST',
+      body: { name: item.name, phone: item.e164 || item.phone || '', source: 'manual' }
+    });
+    if (!ok) return showToast(data?.error || 'Could not open chat');
+    await BTalkApp.loadContacts();
+    await BTalkApp.openChatForSavedContact(data.contact.id, data.contact.linkedUserId || data.contact.user?.id || null);
   },
 
   async openContactProfile(idx) {

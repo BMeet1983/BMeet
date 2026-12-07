@@ -371,7 +371,13 @@ function createBTalkModule(deps) {
       .filter(Boolean)
       .map((u) => sanitizePublicUser(u, viewerId));
 
-    const other = conv.type === 'direct' ? members.find((m) => m.id !== viewerId) || members[0] : null;
+    const isSavedPhoneChat = Boolean(conv.type === 'direct' && conv.savedContactId && conv.memberIds.length === 1);
+    const savedSc = isSavedPhoneChat
+      ? (store.db.savedContacts || []).find((x) => x.id === conv.savedContactId && x.ownerUserId === viewerId)
+      : null;
+    const other = (conv.type === 'direct' && !isSavedPhoneChat)
+      ? (members.find((m) => m.id !== viewerId) || members[0])
+      : null;
     const nowMs = Date.now();
     const msgs = store.db.messages.filter((m) => m.conversationId === conv.id && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs));
     const last = msgs.length ? msgs[msgs.length - 1] : null;
@@ -383,10 +389,19 @@ function createBTalkModule(deps) {
     return {
       id: conv.id,
       type: conv.type,
-      title: conv.type === 'group' ? conv.title : (other?.displayName || 'BTalk Chat'),
+      isSavedPhoneChat,
+      savedContactId: isSavedPhoneChat ? (savedSc?.id || conv.savedContactId) : (other?.savedContactId || null),
+      savedPhone: isSavedPhoneChat ? (savedSc?.phone || conv.phone || '') : '',
+      title: conv.type === 'group'
+        ? conv.title
+        : isSavedPhoneChat
+          ? (savedSc?.name || conv.title || 'Saved Contact')
+          : (other?.displayName || 'BTalk Chat'),
       subtitle: conv.type === 'group'
         ? `${members.length} members`
-        : (other ? `${other.btalkId}${other.username ? ' • @' + other.username : ''}` : ''),
+        : isSavedPhoneChat
+          ? (savedSc?.phone || conv.phone || 'Saved Contact')
+          : (other ? `${other.online ? 'Online' : (other.phone ? `${other.countryCode || ''} ${other.phone}`.trim() : other.btalkId)}` : ''),
       otherUser: other,
       members,
       disappearSec: Number(conv.disappearSec || 0),
@@ -1724,6 +1739,82 @@ function createBTalkModule(deps) {
       }
     }
 
+    // Open or create a direct chat for ANY saved contact (registered BTalk user OR phone-only saved contact)
+    if (pathname === '/api/btalk/conversations/saved-direct' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const scId = String(body.savedContactId || '').trim();
+        let targetUserId = String(body.targetUserId || '').trim();
+        let sc = null;
+        if (scId) {
+          sc = ensureSavedContactsArray().find((x) => x.id === scId && x.ownerUserId === user.id);
+          if (sc) {
+            if (!targetUserId && sc.linkedUserId) targetUserId = sc.linkedUserId;
+            if (!targetUserId && sc.phoneKey) {
+              const matched = store.db.users.find(
+                (u) => u.status === 'active' && u.id !== user.id && normalizePhoneKey(`${u.countryCode || ''}${u.phone || ''}`) === sc.phoneKey
+              );
+              if (matched) {
+                sc.linkedUserId = matched.id;
+                targetUserId = matched.id;
+              }
+            }
+          }
+        }
+        if (targetUserId && targetUserId !== user.id) {
+          const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+          if (target) {
+            if (isBlocked(user.id, target.id)) {
+              return sendJson(res, 403, { error: 'Cannot message this user due to block settings.' });
+            }
+            const existingRel = getContactRelation(user.id, target.id);
+            if (!existingRel) {
+              store.db.contacts.push({
+                id: store.generateId('cnt'),
+                userA: user.id,
+                userB: target.id,
+                requestedBy: user.id,
+                status: 'accepted',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+            } else if (existingRel.status !== 'accepted') {
+              existingRel.status = 'accepted';
+              existingRel.updatedAt = new Date().toISOString();
+            }
+            const conv = getOrCreateDirectConversation(user.id, target.id);
+            store.saveNow();
+            return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+          }
+        }
+        if (!sc) {
+          return sendJson(res, 404, { error: 'Contact not found.' });
+        }
+        let conv = store.db.conversations.find(
+          (c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.length === 1 && c.memberIds[0] === user.id
+        );
+        if (!conv) {
+          conv = {
+            id: store.generateId('conv'),
+            type: 'direct',
+            savedContactId: sc.id,
+            title: sc.name,
+            phone: sc.phone || '',
+            memberIds: [user.id],
+            adminIds: [user.id],
+            createdBy: user.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          store.db.conversations.push(conv);
+          store.saveNow();
+        }
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
     // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
     if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
       try {
@@ -1797,6 +1888,82 @@ function createBTalkModule(deps) {
         store.db.blocks = store.db.blocks.filter((b) => !(b.blockerId === user.id && b.blockedId === targetId));
         store.saveNow();
         return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Open or create a direct chat for ANY saved contact (registered BTalk user OR phone-only saved contact)
+    if (pathname === '/api/btalk/conversations/saved-direct' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const scId = String(body.savedContactId || '').trim();
+        let targetUserId = String(body.targetUserId || '').trim();
+        let sc = null;
+        if (scId) {
+          sc = ensureSavedContactsArray().find((x) => x.id === scId && x.ownerUserId === user.id);
+          if (sc) {
+            if (!targetUserId && sc.linkedUserId) targetUserId = sc.linkedUserId;
+            if (!targetUserId && sc.phoneKey) {
+              const matched = store.db.users.find(
+                (u) => u.status === 'active' && u.id !== user.id && normalizePhoneKey(`${u.countryCode || ''}${u.phone || ''}`) === sc.phoneKey
+              );
+              if (matched) {
+                sc.linkedUserId = matched.id;
+                targetUserId = matched.id;
+              }
+            }
+          }
+        }
+        if (targetUserId && targetUserId !== user.id) {
+          const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+          if (target) {
+            if (isBlocked(user.id, target.id)) {
+              return sendJson(res, 403, { error: 'Cannot message this user due to block settings.' });
+            }
+            const existingRel = getContactRelation(user.id, target.id);
+            if (!existingRel) {
+              store.db.contacts.push({
+                id: store.generateId('cnt'),
+                userA: user.id,
+                userB: target.id,
+                requestedBy: user.id,
+                status: 'accepted',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+            } else if (existingRel.status !== 'accepted') {
+              existingRel.status = 'accepted';
+              existingRel.updatedAt = new Date().toISOString();
+            }
+            const conv = getOrCreateDirectConversation(user.id, target.id);
+            store.saveNow();
+            return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+          }
+        }
+        if (!sc) {
+          return sendJson(res, 404, { error: 'Contact not found.' });
+        }
+        let conv = store.db.conversations.find(
+          (c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.length === 1 && c.memberIds[0] === user.id
+        );
+        if (!conv) {
+          conv = {
+            id: store.generateId('conv'),
+            type: 'direct',
+            savedContactId: sc.id,
+            title: sc.name,
+            phone: sc.phone || '',
+            memberIds: [user.id],
+            adminIds: [user.id],
+            createdBy: user.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          store.db.conversations.push(conv);
+          store.saveNow();
+        }
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -2354,6 +2521,82 @@ function createBTalkModule(deps) {
       }
     }
 
+    // Open or create a direct chat for ANY saved contact (registered BTalk user OR phone-only saved contact)
+    if (pathname === '/api/btalk/conversations/saved-direct' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const scId = String(body.savedContactId || '').trim();
+        let targetUserId = String(body.targetUserId || '').trim();
+        let sc = null;
+        if (scId) {
+          sc = ensureSavedContactsArray().find((x) => x.id === scId && x.ownerUserId === user.id);
+          if (sc) {
+            if (!targetUserId && sc.linkedUserId) targetUserId = sc.linkedUserId;
+            if (!targetUserId && sc.phoneKey) {
+              const matched = store.db.users.find(
+                (u) => u.status === 'active' && u.id !== user.id && normalizePhoneKey(`${u.countryCode || ''}${u.phone || ''}`) === sc.phoneKey
+              );
+              if (matched) {
+                sc.linkedUserId = matched.id;
+                targetUserId = matched.id;
+              }
+            }
+          }
+        }
+        if (targetUserId && targetUserId !== user.id) {
+          const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+          if (target) {
+            if (isBlocked(user.id, target.id)) {
+              return sendJson(res, 403, { error: 'Cannot message this user due to block settings.' });
+            }
+            const existingRel = getContactRelation(user.id, target.id);
+            if (!existingRel) {
+              store.db.contacts.push({
+                id: store.generateId('cnt'),
+                userA: user.id,
+                userB: target.id,
+                requestedBy: user.id,
+                status: 'accepted',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+            } else if (existingRel.status !== 'accepted') {
+              existingRel.status = 'accepted';
+              existingRel.updatedAt = new Date().toISOString();
+            }
+            const conv = getOrCreateDirectConversation(user.id, target.id);
+            store.saveNow();
+            return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+          }
+        }
+        if (!sc) {
+          return sendJson(res, 404, { error: 'Contact not found.' });
+        }
+        let conv = store.db.conversations.find(
+          (c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.length === 1 && c.memberIds[0] === user.id
+        );
+        if (!conv) {
+          conv = {
+            id: store.generateId('conv'),
+            type: 'direct',
+            savedContactId: sc.id,
+            title: sc.name,
+            phone: sc.phone || '',
+            memberIds: [user.id],
+            adminIds: [user.id],
+            createdBy: user.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          store.db.conversations.push(conv);
+          store.saveNow();
+        }
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
     // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
     if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
       try {
@@ -2495,6 +2738,45 @@ function createBTalkModule(deps) {
       return store.db.aiChats;
     }
 
+    async function fetchQuickKnowledgeSummary(queryText, targetLang) {
+      try {
+        // Pick native Wikipedia for bn/hi/en/te/ta/mr when query uses native script, else English Wikipedia
+        const wikiLang = ['bn', 'hi', 'en', 'te', 'ta', 'mr'].includes(targetLang) && /[^\x00-\x7F]/.test(queryText)
+          ? targetLang
+          : 'en';
+        const cleaned = String(queryText || '')
+          .replace(/[?!।؟]/g, ' ')
+          .replace(/\b(what is|who is|tell me about|explain|define|about|meaning of|please|can you|কী|কি|কে|বলো|সম্পর্কে|মানে|কীভাবে|क्या है|कौन है|बताओ|के बारे में)\b/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 100);
+        if (!cleaned || cleaned.length < 2) return null;
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3500);
+        try {
+          const searchUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleaned)}&srlimit=1&format=json&utf8=1`;
+          const sRes = await fetch(searchUrl, { signal: ctrl.signal, headers: { 'User-Agent': 'BTalkAI/2.0 (BMeet)' } });
+          if (!sRes.ok) return null;
+          const sJson = await sRes.json();
+          const topTitle = sJson?.query?.search?.[0]?.title;
+          if (!topTitle) return null;
+
+          const sumUrl = `https://${wikiLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topTitle.replace(/ /g, '_'))}`;
+          const sumRes = await fetch(sumUrl, { signal: ctrl.signal, headers: { 'User-Agent': 'BTalkAI/2.0 (BMeet)' } });
+          if (!sumRes.ok) return null;
+          const sumJson = await sumRes.json();
+          const extract = String(sumJson?.extract || '').trim();
+          if (!extract || extract.length < 25) return null;
+          return { text: extract.slice(0, 520), lang: wikiLang };
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (_) {
+        return null;
+      }
+    }
+
     async function generateBTalkAiReply(promptText, lang, history = []) {
       const targetLang = SUPPORTED_LANGS.includes(lang) ? lang : 'bn';
       const langNames = {
@@ -2514,30 +2796,54 @@ function createBTalkModule(deps) {
           const histText = history.slice(-6).map((h) => `${h.role === 'user' ? 'User' : 'BTalk AI'}: ${h.text}`).join('\n');
           const sysPrompt = `You are BTalk AI, a friendly, helpful, smart personal AI assistant inside the BTalk messaging app (by Bright Career Technology). ALWAYS answer naturally, clearly, and concisely strictly in ${langLabel}.`;
           const fullPrompt = histText ? `${sysPrompt}\n\nRecent chat:\n${histText}\nUser: ${promptText}\nBTalk AI:` : `${sysPrompt}\n\nUser: ${promptText}\nBTalk AI:`;
-          const r = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] })
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 8000);
+          try {
+            const r = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+              {
+                method: 'POST',
+                signal: ctrl.signal,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] })
+              }
+            );
+            if (r.ok) {
+              const d = await r.json();
+              const out = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+              if (out) return { reply: out, engine: 'gemini-2.5-flash' };
             }
-          );
-          if (r.ok) {
-            const d = await r.json();
-            const out = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-            if (out) return { reply: out, engine: 'gemini-2.5-flash' };
+          } finally {
+            clearTimeout(t);
           }
         } catch (_) {}
       }
 
-      // 2. Smart Built-In Multilingual Assistant Engine (Zero-dependency, always works offline/local + live translation!)
-      const q = String(promptText || '').trim();
-      const qLow = q.toLowerCase();
+      // 2. Smart Built-In Multilingual Assistant Engine (Always responds fast, supports Bengali/Hindi digits & live knowledge!)
+      const rawQ = String(promptText || '').trim();
+      // Normalize Bengali (০-৯) and Devanagari (०-९) digits for math
+      const qNorm = rawQ
+        .replace(/[০-৯]/g, (ch) => String(ch.charCodeAt(0) - 0x09E6))
+        .replace(/[०-९]/g, (ch) => String(ch.charCodeAt(0) - 0x0966));
+      const qLow = qNorm.toLowerCase();
       let enReply = '';
 
-      // Safe arithmetic calculator (e.g. "25 * 14" or "1200 + 450")
-      const mathMatch = q.match(/^[\s]*(?:calculate|calc|what is|কত|कितना)?[\s]*([0-9]+(?:\.[0-9]+)?)\s*([+\-*/x×÷])\s*([0-9]+(?:\.[0-9]+)?)[\s?=]*$/i);
-      if (mathMatch) {
+      // Percentage calculator (e.g. "15% of 2000")
+      const pctMatch = qNorm.match(/([0-9]+(?:\.[0-9]+)?)\s*%\s*(?:of|এর|का)\s*([0-9]+(?:\.[0-9]+)?)/i);
+      const mathMatch = qNorm.match(/([0-9]+(?:\.[0-9]+)?)\s*([+\-*/x×÷])\s*([0-9]+(?:\.[0-9]+)?)/i);
+
+      if (pctMatch) {
+        const pct = Number(pctMatch[1]);
+        const baseVal = Number(pctMatch[2]);
+        const ans = Number(((pct / 100) * baseVal).toFixed(4));
+        const ansMap = {
+          bn: `${baseVal}-এর ${pct}% হলো ${ans}।`,
+          hi: `${baseVal} का ${pct}% = ${ans} होता है।`,
+          en: `${pct}% of ${baseVal} is ${ans}.`
+        };
+        if (ansMap[targetLang]) return { reply: ansMap[targetLang], engine: 'btalk-ai-calc' };
+        enReply = ansMap.en;
+      } else if (mathMatch && qNorm.length < 48) {
         const a = Number(mathMatch[1]);
         const op = mathMatch[2];
         const b = Number(mathMatch[3]);
@@ -2546,32 +2852,78 @@ function createBTalkModule(deps) {
         else if (op === '-') ans = a - b;
         else if (op === '*' || op.toLowerCase() === 'x' || op === '×') ans = a * b;
         else if ((op === '/' || op === '÷') && b !== 0) ans = Number((a / b).toFixed(4));
-        enReply = `The answer to ${a} ${op} ${b} is ${ans}.`;
-      } else if (/^(hi|hello|hey|namaste|nomoshkar|নমস্কার|হ্যালো|হাই|नमस्ते|हेलो|வணக்கம்|నమస్కారం)\b/i.test(q)) {
+        const ansMap = {
+          bn: `${a} ${op} ${b} = ${ans}।`,
+          hi: `${a} ${op} ${b} = ${ans}।`,
+          en: `${a} ${op} ${b} = ${ans}.`
+        };
+        if (ansMap[targetLang]) return { reply: ansMap[targetLang], engine: 'btalk-ai-calc' };
+        enReply = ansMap.en;
+      } else if (/^(hi|hello|hey|namaste|nomoshkar|নমস্কার|হ্যালো|হাই|কেমন আছ|তুমি কে|नमस्ते|हेलो|कैसे हो|வணக்கம்|నమస్కారం)/i.test(rawQ)) {
         const greetMap = {
-          bn: 'নমস্কার! আমি BTalk AI ✨। আপনি বাংলায় যা খুশি জিজ্ঞাসা করুন — মেসেজ লেখা, অনুবাদ, হিসাব, ব্যবসা বা সাধারণ প্রশ্ন — আমি সাথে সাথে বাংলায় উত্তর দেব!',
-          hi: 'नमस्ते! मैं BTalk AI ✨ हूँ। आप हिन्दी में कुछ भी पूछ सकते हैं — मैसेज लिखना, अनुवाद, गणित, बिज़नेस या कोई भी सवाल — मैं तुरंत हिन्दी में जवाब दूँगा!',
-          en: 'Hello! I am BTalk AI ✨. Ask me anything in English — write messages, translate, calculate, business ideas, or daily questions — I will answer right away!',
-          te: 'నమస్కారం! నేను BTalk AI ✨. తెలుగులో ఏదైనా అడగండి — మెసేజ్ రాయడం, అనువాదం, లెక్కలు లేదా ఏ ప్రశ్నకైనా వెంటనే తెలుగులో సమాధానం ఇస్తాను!',
-          ta: 'வணக்கம்! நான் BTalk AI ✨. தமிழில் எதை வேண்டுமானாலும் கேளுங்கள் — செய்தி எழுதுவது, மொழிபெயர்ப்பு, கணக்கு அல்லது எந்த கேள்விக்கும் உடனே தமிழில் பதிலளிப்பேன்!',
-          mr: 'नमस्कार! मी BTalk AI ✨ आहे. मराठीत काहीही विचारा — मेसेज लिहिणे, भाषांतर, गणित किंवा कोणताही प्रश्न — मी लगेच मराठीत उत्तर देईन!'
+          bn: 'নমস্কার! আমি BTalk AI ✨। বাংলায় যেকোনো প্রশ্ন করুন — সাধারণ জ্ঞান, মেসেজ লেখা, অনুবাদ, হিসাব বা ব্যবসার পরামর্শ — আমি সাথে সাথে উত্তর দেব!',
+          hi: 'नमस्ते! मैं BTalk AI ✨ हूँ। हिन्दी में कुछ भी पूछें — सामान्य ज्ञान, मैसेज लिखना, अनुवाद, गणित या बिज़नेस टिप्स — मैं तुरंत जवाब दूँगा!',
+          en: 'Hello! I am BTalk AI ✨. Ask me anything — general knowledge, drafting messages, translation, math, or business advice — I will answer right away!',
+          te: 'నమస్కారం! నేను BTalk AI ✨. తెలుగులో ఏదైనా అడగండి — సాధారణ జ్ఞానం, మెసేజ్ రాయడం, అనువాదం లేదా లెక్కలు — వెంటనే సమాధానం ఇస్తాను!',
+          ta: 'வணக்கம்! நான் BTalk AI ✨. தமிழில் எதை வேண்டுமானாலும் கேளுங்கள் — பொது அறிவு, செய்தி எழுதுவது, மொழிபெயர்ப்பு அல்லது கணக்கு — உடனே பதிலளிப்பேன்!',
+          mr: 'नमस्कार! मी BTalk AI ✨ आहे. मराठीत काहीही विचारा — सामान्य ज्ञान, मेसेज लिहिणे, भाषांतर किंवा गणित — लगेच उत्तर देईन!'
         };
         return { reply: greetMap[targetLang] || greetMap.en, engine: 'btalk-ai-native' };
-      } else if (/\b(time|date|today|সময়|তারিখ|আজ|समय|तारीख|आज)\b/i.test(qLow)) {
-        const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
-        enReply = `Today's date and current time is ${nowStr}.`;
-      } else if (/\b(translate|অনুবাদ|अनुवाद)\b/i.test(qLow)) {
-        const cleanToTr = q.replace(/^(translate|অনুবাদ কর|অনুবাদ|अनुवाद करो|अनुवाद)\s*:?\s*/i, '').trim() || q;
+      } else if (/(time|date|today|সময়|কটা বাজে|তারিখ|আজকে|আজকের তারিখ|समय|तारीख|आज)/i.test(rawQ)) {
+        const nowStr = new Date().toLocaleString(targetLang === 'bn' ? 'bn-IN' : targetLang === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'full', timeStyle: 'short' });
+        const dtMap = {
+          bn: `আজকের তারিখ ও এখনকার সময়: ${nowStr}।`,
+          hi: `आज की तारीख और वर्तमान समय: ${nowStr}।`,
+          en: `Today's date and current time: ${nowStr}.`
+        };
+        if (dtMap[targetLang]) return { reply: dtMap[targetLang], engine: 'btalk-ai-native' };
+        enReply = dtMap.en;
+      } else if (/(translate|অনুবাদ|अनुवाद|মানে কী|अर्थ क्या)/i.test(rawQ)) {
+        const cleanToTr = rawQ.replace(/(translate|অনুবাদ কর|অনুবাদ|अनुवाद करो|अनुवाद|মানে কী|अर्थ क्या)\s*:?\s*/gi, '').trim() || rawQ;
         const tr = await translateTextServer(cleanToTr, 'auto', targetLang);
         return { reply: `🌐 ${tr.translated}`, engine: tr.engine };
-      } else if (/\b(email|letter|message|leave|application|মেসেজ|চিঠি|ইমেইল|मैसेज|ईमेल|छुट्टी)\b/i.test(qLow)) {
-        enReply = `Here is a clean message draft for you:\n\n"Hello, thank you for connecting on BTalk. Regarding your request (${q.slice(0, 80)}), please let me know a convenient time to discuss further. Best regards!"\n\nTell me if you want it more formal or shorter.`;
-      } else if (/\b(bmeet|btalk|call|screen\s*share|contact|pin|privacy|translate)\b/i.test(qLow)) {
-        enReply = `In BTalk, you can chat with automatic 2-way translation across 6 languages, make 1-on-1 or Group Audio/Video calls with Screen Share, save private contacts, set a Security PIN in Profile, turn on Disappearing Messages, and stay protected with AI Anti-Scam alerts!`;
-      } else if (/\b(business|sales|marketing|idea|customer|ব্যবসা|কাস্টমার|बिज़नेस|ग्राहक)\b/i.test(qLow)) {
-        enReply = `Great business question! Three quick steps to grow faster: 1) Respond to customer inquiries within 2 minutes using BTalk Quick Replies & Live Translation. 2) Share clear product/service details and follow up with scheduled BMeet video demos. 3) Keep regular clients organized in your private BTalk Saved Contacts with custom notes.`;
+      } else if (/(email|letter|message|leave|application|wish|birthday|মেসেজ|চিঠি|ইমেইল|দরখাস্ত|শুভেচ্ছা|জন্মদিন|मैसेज|ईमेल|छुट्टी|बधाई)/i.test(rawQ)) {
+        const draftMap = {
+          bn: `আপনার জন্য একটি সুন্দর মেসেজ ড্রাফট:\n\n"নমস্কার, আশা করি আপনি ভালো আছেন। ${rawQ.slice(0, 70)} — এই বিষয়ে আপনার সাথে একটু কথা বলতে চাই। আপনার সুবিধামতো সময় জানালে উপকৃত হব। ধন্যবাদ!"\n\nচাইলে এটিকে আরও ছোট বা ফরমাল করে দিতে পারি।`,
+          hi: `आपके लिए एक साफ मैसेज ड्राफ्ट:\n\n"नमस्ते, आशा है आप कुशल होंगे। ${rawQ.slice(0, 70)} — इस विषय पर आपसे बात करनी है। कृपया अपना सुविधाजनक समय बताएं। धन्यवाद!"\n\nअगर इसे और छोटा या फॉर्मल बनाना हो तो बताएं।`,
+          en: `Here is a clean message draft:\n\n"Hello, hope you are doing well. Regarding ${rawQ.slice(0, 70)}, please let me know a convenient time to connect. Thank you!"\n\nLet me know if you want it shorter or more formal.`
+        };
+        if (draftMap[targetLang]) return { reply: draftMap[targetLang], engine: 'btalk-ai-native' };
+        enReply = draftMap.en;
+      } else if (/(bmeet|btalk|screen\s*share|contact|pin|privacy|বিটক|বিমিট)/i.test(rawQ)) {
+        const appMap = {
+          bn: 'BTalk-এ আপনি যেকোনো কন্টাক্ট সেভ করে সরাসরি চ্যাট করতে পারবেন, চ্যাটের উপরের বাঁ দিকের ছবিতে ক্লিক করে প্রোফাইল দেখতে পারবেন, উপরের 📞 ড্রপডাউন থেকে অডিও/ভিডিও/স্ক্রিন-শেয়ার কল করতে পারবেন এবং ⋮ মেনু থেকে লাইভ অনুবাদ ও টাইমার চালু করতে পারবেন।',
+          hi: 'BTalk में आप कोई भी कॉन्टैक्ट सेव करके सीधे चैट कर सकते हैं, चैट में ऊपर बाईं फोटो पर क्लिक करके प्रोफाइल देख सकते हैं, 📞 ड्रॉपडाउन से ऑडियो/वीडियो/स्क्रीन-शेयर कॉल कर सकते हैं और ⋮ मेनू से लाइव अनुवाद चालू कर सकते हैं।',
+          en: 'In BTalk, save any contact to chat immediately, tap the top-left profile photo inside a chat to view their full profile, use the top 📞 dropdown for Audio/Video/Screen Share calls, and use the ⋮ menu for Live Translation, Disappearing Timer & AI Summary.'
+        };
+        if (appMap[targetLang]) return { reply: appMap[targetLang], engine: 'btalk-ai-native' };
+        enReply = appMap.en;
+      } else if (/(business|sales|marketing|idea|customer|ব্যবসা|কাস্টমার|বিক্রি|মার্কেটিং|बिज़नेस|ग्राहक)/i.test(rawQ)) {
+        const bizMap = {
+          bn: 'ব্যবসা বাড়ানোর ৩টি কার্যকর উপায়:\n১) কাস্টমারের মেসেজে ২ মিনিটের মধ্যে উত্তর দিন — BTalk-এ কুইক রিপ্লাই ও লাইভ অনুবাদ ব্যবহার করুন।\n২) নিয়মিত কাস্টমারদের নাম ও নোটসহ BTalk-এ সেভ রাখুন এবং নতুন অফার পাঠান।\n৩) বড় ক্লায়েন্টদের সাথে BMeet-এ ভিডিও ডেমো মিটিং করুন।',
+          hi: 'बिज़नेस बढ़ाने के 3 असरदार तरीके:\n1) ग्राहक के मैसेज का 2 मिनट में जवाब दें — BTalk में लाइव अनुवाद का उपयोग करें।\n2) नियमित ग्राहकों को नोट्स के साथ BTalk कॉन्टैक्ट्स में सेव रखें।\n3) बड़े क्लाइंट्स के साथ BMeet पर वीडियो डेमो मीटिंग करें।',
+          en: '3 practical steps to grow your business:\n1) Reply to customer inquiries within 2 minutes using BTalk & Live Translation.\n2) Save regular clients with private notes in BTalk for timely follow-ups.\n3) Host quick BMeet video demos for high-value clients.'
+        };
+        if (bizMap[targetLang]) return { reply: bizMap[targetLang], engine: 'btalk-ai-native' };
+        enReply = bizMap.en;
       } else {
-        enReply = `I understood your question: "${q.slice(0, 140)}". Here is a helpful response from BTalk AI: You can ask me to write WhatsApp/BTalk messages, translate text into 6 languages, solve math calculations, draft business replies, or summarize ideas — and you can switch my response language anytime above!`;
+        // 3. Try Real Live Knowledge Answer via Wikipedia (Native language first, then English -> translated)
+        const wiki = await fetchQuickKnowledgeSummary(rawQ, targetLang);
+        if (wiki && wiki.text) {
+          if (wiki.lang === targetLang) {
+            return { reply: wiki.text, engine: `btalk-ai-wiki-${wiki.lang}` };
+          }
+          const trWiki = await translateTextServer(wiki.text, wiki.lang, targetLang);
+          return { reply: trWiki.translated || wiki.text, engine: 'btalk-ai-wiki-tr' };
+        }
+        // Fallback helpful response in user's exact language (no slow external dependency needed for bn/hi/en!)
+        const fallbackMap = {
+          bn: `আপনার প্রশ্নটি পেয়েছি: "${rawQ.slice(0, 120)}"।\n\nআমি এখনই আপনাকে সাহায্য করতে পারি:\n• যেকোনো বিষয় জানতে পরিষ্কার কীওয়ার্ড লিখুন (যেমন: "কলকাতা", "রবীন্দ্রনাথ ঠাকুর", "কম্পিউটার")\n• হিসাব করতে লিখুন: যেমন "250 * 18" বা "15% of 2000"\n• মেসেজ বা ইমেইল ড্রাফট লিখতে বলুন\n• যেকোনো বাক্য অনুবাদ করতে "অনুবাদ: ..." লিখুন।`,
+          hi: `आपका सवाल मिल गया: "${rawQ.slice(0, 120)}"।\n\nमैं अभी आपकी मदद कर सकता हूँ:\n• किसी विषय की जानकारी के लिए उसका नाम लिखें (जैसे: "भारत", "कोलकाता", "कंप्यूटर")\n• गणित के लिए लिखें: "250 * 18" या "15% of 2000"\n• किसी मैसेज या ईमेल का ड्राफ्ट बनवाएं\n• अनुवाद के लिए लिखें: "अनुवाद: ..."।`,
+          en: `Got your question: "${rawQ.slice(0, 120)}".\n\nI can help right now with:\n• Quick facts on any topic (e.g., "Kolkata", "Artificial Intelligence", "Solar System")\n• Math & percentages (e.g., "250 * 18" or "15% of 2000")\n• Drafting messages, emails & business tips\n• Instant translation across 6 languages (e.g., "Translate: Good morning").`
+        };
+        if (fallbackMap[targetLang]) return { reply: fallbackMap[targetLang], engine: 'btalk-ai-native' };
+        enReply = fallbackMap.en;
       }
 
       if (targetLang === 'en') {
@@ -3088,6 +3440,82 @@ function createBTalkModule(deps) {
         );
         if (store.db.scheduledMeetings.length !== before) store.saveNow();
         return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Open or create a direct chat for ANY saved contact (registered BTalk user OR phone-only saved contact)
+    if (pathname === '/api/btalk/conversations/saved-direct' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const scId = String(body.savedContactId || '').trim();
+        let targetUserId = String(body.targetUserId || '').trim();
+        let sc = null;
+        if (scId) {
+          sc = ensureSavedContactsArray().find((x) => x.id === scId && x.ownerUserId === user.id);
+          if (sc) {
+            if (!targetUserId && sc.linkedUserId) targetUserId = sc.linkedUserId;
+            if (!targetUserId && sc.phoneKey) {
+              const matched = store.db.users.find(
+                (u) => u.status === 'active' && u.id !== user.id && normalizePhoneKey(`${u.countryCode || ''}${u.phone || ''}`) === sc.phoneKey
+              );
+              if (matched) {
+                sc.linkedUserId = matched.id;
+                targetUserId = matched.id;
+              }
+            }
+          }
+        }
+        if (targetUserId && targetUserId !== user.id) {
+          const target = store.db.users.find((u) => u.id === targetUserId && u.status === 'active');
+          if (target) {
+            if (isBlocked(user.id, target.id)) {
+              return sendJson(res, 403, { error: 'Cannot message this user due to block settings.' });
+            }
+            const existingRel = getContactRelation(user.id, target.id);
+            if (!existingRel) {
+              store.db.contacts.push({
+                id: store.generateId('cnt'),
+                userA: user.id,
+                userB: target.id,
+                requestedBy: user.id,
+                status: 'accepted',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+            } else if (existingRel.status !== 'accepted') {
+              existingRel.status = 'accepted';
+              existingRel.updatedAt = new Date().toISOString();
+            }
+            const conv = getOrCreateDirectConversation(user.id, target.id);
+            store.saveNow();
+            return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+          }
+        }
+        if (!sc) {
+          return sendJson(res, 404, { error: 'Contact not found.' });
+        }
+        let conv = store.db.conversations.find(
+          (c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.length === 1 && c.memberIds[0] === user.id
+        );
+        if (!conv) {
+          conv = {
+            id: store.generateId('conv'),
+            type: 'direct',
+            savedContactId: sc.id,
+            title: sc.name,
+            phone: sc.phone || '',
+            memberIds: [user.id],
+            adminIds: [user.id],
+            createdBy: user.id,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          store.db.conversations.push(conv);
+          store.saveNow();
+        }
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }

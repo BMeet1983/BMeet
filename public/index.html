@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.0">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.0">
-  <link rel="stylesheet" href="/css/shell.css?v=2.0">
+  <link rel="stylesheet" href="/styles.css?v=2.1">
+  <link rel="stylesheet" href="/css/btalk.css?v=2.1">
+  <link rel="stylesheet" href="/css/shell.css?v=2.1">
 </head>
 <body>
 
@@ -1018,27 +1018,31 @@
         <div class="bt-side-title-row">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;">
             <button class="app-back-btn bt-desktop-back" style="padding:5px 9px;font-size:0.76rem;" onclick="BimiShell.goBack()" title="Go Back">←</button>
-            <h2 style="margin:0;">BTalk <span class="bt-id-pill" id="btMyIdBadge" onclick="BTalkApp.copyMyId()" title="Click to copy your BTalk ID">BIMI-1001</span></h2>
+            <h2 style="margin:0;font-size:1.12rem;">BTalk</h2>
           </div>
-          <div style="display:flex;align-items:center;gap:5px;">
-            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.openGroupCallModal()" title="New Audio/Video or Group Call">📞 Call</button>
-            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openNewGroupModal()" title="New Group">+ Group</button>
-            <button class="btn btn-outline btn-xxs" onclick="BTalkApp.openInviteModal()">🔗 Invite</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="bt-icon-circle" onclick="BTalkApp.openGroupCallModal()" title="New Call" aria-label="New Call">📞</button>
+            <div class="bt-dd-wrap">
+              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" title="More Options" aria-label="More Options">⋮</button>
+              <div id="btSideMoreMenu" class="bt-dd-menu hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();BimiShell.openManualAddContactModal()">➕ Save New Contact</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openNewGroupModal()">👥 New Group</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openGroupCallModal()">📹 Group Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAddContactModal()">🔍 Find User by ID</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 Copy ID (<span id="btMyIdBadge">BIMI-1001</span>)</button>
+              </div>
+            </div>
           </div>
         </div>
-        <!-- WhatsApp-Style Chat Search Bar -->
+        <!-- Clean WhatsApp-Style Search Bar -->
         <div class="contact-search-field wa-chat-search-pill">
           <span class="contact-search-ico" aria-hidden="true">🔍</span>
           <input type="search" id="btChatListSearch" placeholder="Search chats or contacts..." autocomplete="off" oninput="BTalkApp.filterConversationsLocal()">
         </div>
-        <div class="bt-side-actions">
-          <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="Open Mobile Phone Contacts like WhatsApp">📱 Contacts</button>
-          <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openAddContactModal()">+ Find User</button>
-        </div>
         <div class="bt-side-tabs">
-          <button class="bt-side-tab active" data-tab="chats" onclick="BTalkApp.switchSideTab('chats')">All Chats</button>
-          <button class="bt-side-tab" data-tab="contacts" onclick="BTalkApp.switchSideTab('contacts')">Contacts <span id="btReqCountBadge" class="nav-unread-pill hidden">0</span></button>
-          <button class="bt-side-tab" data-tab="calls" onclick="BTalkApp.switchSideTab('calls')">Calls</button>
+          <button class="bt-side-tab active" data-tab="chats" onclick="BTalkApp.switchSideTab('chats')">Chats</button>
+          <button class="bt-side-tab" data-tab="calls" onclick="BTalkApp.switchSideTab('calls')">Calls <span id="btReqCountBadge" class="nav-unread-pill hidden">0</span></button>
         </div>
       </div>
 
@@ -1046,9 +1050,9 @@
       <div id="btSideContacts" class="bt-side-list hidden"></div>
       <div id="btSideCalls" class="bt-side-list hidden"></div>
 
-      <!-- WhatsApp-Style Floating AI Assistant Ring + New Chat FAB -->
-      <button type="button" class="wa-ai-fab" onclick="BTalkApp.openBTalkAiChat()" title="Ask BTalk AI in your language" aria-label="Ask BTalk AI">✨</button>
-      <button type="button" class="wa-fab-btn" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="New Chat from Contacts" aria-label="New Chat from Contacts">💬</button>
+      <!-- WhatsApp-Style Floating AI Assistant Ring + New Chat (Contacts) FAB -->
+      <button type="button" class="wa-ai-fab" onclick="BTalkApp.openBTalkAiChat()" title="Ask BTalk AI" aria-label="Ask BTalk AI">✨</button>
+      <button type="button" class="wa-fab-btn" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="New Chat / Contacts" aria-label="New Chat">💬</button>
     </aside>
 
     <!-- Right Chat Panel -->
@@ -1056,89 +1060,130 @@
       <div id="btChatEmpty" class="bt-chat-empty">
         <img src="/btalk-logo.png" alt="BTalk">
         <h3 style="margin:0 0 6px;color:var(--text);">Welcome to BTalk</h3>
-        <p style="max-width:390px;font-size:0.86rem;margin:0 0 16px;">Select mobile contacts directly like WhatsApp to find people already on BMeet &amp; BTalk, or ask BTalk AI anything in your language.</p>
+        <p style="max-width:360px;font-size:0.85rem;margin:0 0 16px;">Tap any chat on the left, press <strong>💬</strong> to start a new chat, or ask <strong>BTalk AI ✨</strong> in your language.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn btn-teal btn-sm" onclick="BTalkApp.openBTalkAiChat()">✨ Ask BTalk AI</button>
-          <button class="btn btn-blue btn-sm" onclick="BTalkApp.openSyncContactsModal()">📱 Phone Contacts</button>
-          <button class="btn btn-outline btn-sm" onclick="BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
+          <button class="btn btn-teal btn-sm" onclick="BTalkApp.openBTalkAiChat()">✨ BTalk AI</button>
+          <button class="btn btn-outline btn-sm" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })">💬 New Chat</button>
         </div>
       </div>
 
-      <!-- WhatsApp Meta AI–Style Dedicated BTalk AI Assistant Chat -->
+      <!-- Clean WhatsApp Meta AI–Style BTalk AI Chat -->
       <div id="btAiChatPanel" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
         <div class="bt-chat-header">
           <div class="bt-chat-head-left">
-            <button class="btn btn-outline btn-xs bt-back-btn" onclick="BTalkApp.closeMobileChat()">←</button>
+            <button class="bt-icon-circle bt-back-btn" onclick="BTalkApp.closeMobileChat()" aria-label="Back">←</button>
             <div class="bt-avatar bt-ai-ring-avatar">✨</div>
-            <div>
-              <div class="bt-chat-head-title">BTalk AI <span class="badge-mini" style="margin-left:4px;">6 Languages</span></div>
-              <div class="bt-chat-head-sub" id="btAiStatusSub">Ask anything by text or voice</div>
+            <div style="min-width:0;">
+              <div class="bt-chat-head-title">BTalk AI</div>
+              <div class="bt-chat-head-sub" id="btAiStatusSub">বাংলা</div>
             </div>
           </div>
           <div class="bt-chat-head-actions">
-            <select id="btAiLangSelect" class="bt-clb-assist" onchange="BTalkApp.chooseAiLanguage(this.value)" aria-label="AI Reply Language" title="Choose AI Language">
-              <option value="bn">🌐 বাংলা</option>
-              <option value="hi">🌐 हिन्दी</option>
-              <option value="en">🌐 English</option>
-              <option value="te">🌐 తెలుగు</option>
-              <option value="ta">🌐 தமிழ்</option>
-              <option value="mr">🌐 मराठी</option>
+            <select id="btAiLangSelect" class="bt-clean-select" onchange="BTalkApp.chooseAiLanguage(this.value)" aria-label="AI Language" title="Choose Language">
+              <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
+              <option value="en">English</option>
+              <option value="te">తెలుగు</option>
+              <option value="ta">தமிழ்</option>
+              <option value="mr">मराठी</option>
             </select>
-            <button type="button" class="btn btn-outline btn-xs" onclick="BTalkApp.clearAiChat()" title="Clear AI Chat">🗑️</button>
+            <div class="bt-dd-wrap">
+              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btAiMoreMenu', event)" title="AI Options" aria-label="AI Options">⋮</button>
+              <div id="btAiMoreMenu" class="bt-dd-menu hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleAiLangChooser()">🌐 Change Language</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.clearAiChat()">🗑️ Clear Chat</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Language Choice Bar (Shown prominently so user selects AI language right after clicking AI) -->
-        <div id="btAiLangChooser" class="bt-ai-lang-chooser">
-          <div style="font-weight:800;font-size:0.8rem;margin-bottom:6px;">🌐 আপনি কোন ভাষায় BTalk AI-এর সাথে কথা বলতে ও উত্তর পেতে চান? (Choose AI Language)</div>
+        <!-- Compact Language Chooser (Auto-hides once language chosen or chat starts so screen stays clean!) -->
+        <div id="btAiLangChooser" class="bt-ai-lang-chooser hidden">
+          <div style="font-weight:700;font-size:0.78rem;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+            <span>🌐 ভাষা বেছে নিন (Choose Language)</span>
+            <button type="button" class="btn btn-ghost btn-xxs" onclick="document.getElementById('btAiLangChooser').classList.add('hidden')">✕</button>
+          </div>
           <div class="bt-ai-lang-chips" id="btAiLangChips">
-            <button type="button" class="bt-ai-chip" data-ailang="bn" onclick="BTalkApp.chooseAiLanguage('bn')">বাংলা (Bengali)</button>
-            <button type="button" class="bt-ai-chip" data-ailang="hi" onclick="BTalkApp.chooseAiLanguage('hi')">हिन्दी (Hindi)</button>
+            <button type="button" class="bt-ai-chip" data-ailang="bn" onclick="BTalkApp.chooseAiLanguage('bn')">বাংলা</button>
+            <button type="button" class="bt-ai-chip" data-ailang="hi" onclick="BTalkApp.chooseAiLanguage('hi')">हिन्दी</button>
             <button type="button" class="bt-ai-chip" data-ailang="en" onclick="BTalkApp.chooseAiLanguage('en')">English</button>
-            <button type="button" class="bt-ai-chip" data-ailang="te" onclick="BTalkApp.chooseAiLanguage('te')">తెలుగు (Telugu)</button>
-            <button type="button" class="bt-ai-chip" data-ailang="ta" onclick="BTalkApp.chooseAiLanguage('ta')">தமிழ் (Tamil)</button>
-            <button type="button" class="bt-ai-chip" data-ailang="mr" onclick="BTalkApp.chooseAiLanguage('mr')">मराठी (Marathi)</button>
+            <button type="button" class="bt-ai-chip" data-ailang="te" onclick="BTalkApp.chooseAiLanguage('te')">తెలుగు</button>
+            <button type="button" class="bt-ai-chip" data-ailang="ta" onclick="BTalkApp.chooseAiLanguage('ta')">தமிழ்</button>
+            <button type="button" class="bt-ai-chip" data-ailang="mr" onclick="BTalkApp.chooseAiLanguage('mr')">मराठी</button>
           </div>
         </div>
 
         <div id="btAiMessagesFeed" class="bt-messages"></div>
 
         <div class="bt-composer-wrap">
-          <div id="btAiPromptChips" class="assist-phrases-row"></div>
+          <div id="btAiPromptChips" class="assist-phrases-row hidden"></div>
           <div class="bt-composer">
             <button type="button" class="bt-icon-btn" id="btAiVoiceBtn" onclick="BTalkApp.dictateAiPrompt()" title="Speak to BTalk AI">🎙️</button>
-            <input type="text" id="btAiInput" placeholder="Ask BTalk AI anything in your chosen language..." onkeydown="if(event.key==='Enter') BTalkApp.sendAiMessage()">
+            <input type="text" id="btAiInput" placeholder="Ask BTalk AI..." onkeydown="if(event.key==='Enter') BTalkApp.sendAiMessage()">
             <button type="button" class="btn btn-teal btn-sm wa-send-btn" onclick="BTalkApp.sendAiMessage()" aria-label="Send to AI">➤</button>
           </div>
         </div>
       </div>
 
+      <!-- Clean WhatsApp-Style Active Chat Panel -->
       <div id="btChatActive" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
         <div class="bt-chat-header">
-          <div class="bt-chat-head-left" style="cursor:pointer;" onclick="BTalkApp.openActiveChatContactProfile()" title="View Contact Profile">
-            <button class="btn btn-outline btn-xs bt-back-btn" onclick="event.stopPropagation();BTalkApp.closeMobileChat()">←</button>
+          <!-- Top-Left: Profile Photo + Name ONLY (Clicking opens full WhatsApp-style Contact Profile!) -->
+          <div class="bt-chat-head-left" style="cursor:pointer;" onclick="BTalkApp.openActiveChatContactProfile()" title="Tap photo for Contact Profile">
+            <button class="bt-icon-circle bt-back-btn" onclick="event.stopPropagation();BTalkApp.closeMobileChat()" aria-label="Back">←</button>
             <div class="bt-avatar" id="btActiveAvatar">BM</div>
-            <div>
+            <div style="min-width:0;">
               <div class="bt-chat-head-title" id="btActiveTitle">Conversation</div>
               <div class="bt-chat-head-sub" id="btActiveSub">Online</div>
             </div>
           </div>
 
-          <!-- One-Tap Chat-to-Meet & Screen Share Escalation Controls -->
+          <!-- Top-Right: ONLY 2 Clean Controls — Single Call Dropdown + Single ⋮ More Menu -->
           <div class="bt-chat-head-actions">
-            <button class="btn btn-outline btn-xs" onclick="BTalkApp.startChatToMeet('voice')" title="Start Voice Call">📞 Voice</button>
-            <button class="btn btn-blue btn-xs" onclick="BTalkApp.startChatToMeet('video')" title="Start Video Call">📹 Video</button>
-            <button class="btn btn-teal-soft btn-xs" onclick="BTalkApp.startScreenShareCall()" title="Start Video Call with Screen Share">🖥️ Screen</button>
-            <button class="btn btn-outline btn-xs" onclick="BTalkApp.startChatToMeet('text-voice')" title="Start Text-to-Voice Assist Call (Non-Speaking / Deaf)">✍️ Text</button>
-            <button class="btn btn-orange-soft btn-xs" onclick="BTalkApp.startChatToMeet('group-meet')" title="Upgrade to BMeet Group Call">👥 Group</button>
-            <button class="btn btn-outline btn-xs" onclick="BTalkApp.reportActiveChat()" title="Report or Block">🛡️</button>
+            <div class="bt-dd-wrap">
+              <button type="button" class="bt-call-dd-btn" onclick="BTalkApp.toggleMenu('btCallDropdownMenu', event)" title="Call Options" aria-label="Call Options">📞 <span style="font-size:0.68rem;">▾</span></button>
+              <div id="btCallDropdownMenu" class="bt-dd-menu hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 Audio Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 Video Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ Screen Share Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('text-voice')">✍️ Text-to-Voice Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('group-meet')">👥 Group Call / BMeet</button>
+              </div>
+            </div>
+
+            <div class="bt-dd-wrap">
+              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" title="Chat Options" aria-label="Chat Options">⋮</button>
+              <div id="btChatMoreMenu" class="bt-dd-menu hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 Contact Profile</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleChatToolsBar()">🌐 Live Translation &amp; Tools</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.summarizeActiveChat()">✨ AI Chat Summary</button>
+                <div class="bt-dd-inline-row">
+                  <span>⏱️ Timer</span>
+                  <select id="btChatTimerSelect" onchange="BTalkApp.setChatDisappearTimer(this.value);BTalkApp.closeAllMenus()">
+                    <option value="0">Off</option>
+                    <option value="30">30 sec</option>
+                    <option value="300">5 min</option>
+                    <option value="86400">24 hr</option>
+                  </select>
+                </div>
+                <div class="bt-dd-inline-row">
+                  <span>♿ Assist</span>
+                  <select id="btChatAssistMini" onchange="setAssistMode(this.value);BTalkApp.closeAllMenus()">
+                    <option value="standard">Standard</option>
+                    <option value="text-assist">Mute/Deaf</option>
+                    <option value="voice-assist">Blind</option>
+                  </select>
+                </div>
+                <button type="button" class="bt-dd-danger" onclick="BTalkApp.closeAllMenus();BTalkApp.reportActiveChat()">🛡️ Report / Block</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Per-Chat Live Two-Way Translation, Disappearing Timer, AI Summary & Universal Accessibility Bar -->
-        <div id="btChatLangBar" class="bt-chat-lang-bar">
+        <!-- Optional Live Translation Bar (HIDDEN by default — opened cleanly via ⋮ → Live Translation & Tools) -->
+        <div id="btChatLangBar" class="bt-chat-lang-bar hidden">
           <div class="bt-clb-item">
-            <label for="btChatWriteLang">✍️ Write:</label>
+            <label for="btChatWriteLang">Write:</label>
             <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged()">
               <option value="bn">বাংলা</option>
               <option value="en">English</option>
@@ -1149,7 +1194,7 @@
             </select>
           </div>
           <div class="bt-clb-item">
-            <label for="btChatReadLang">🔊 Read:</label>
+            <label for="btChatReadLang">Read:</label>
             <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged()">
               <option value="en">English</option>
               <option value="bn">বাংলা</option>
@@ -1159,19 +1204,8 @@
               <option value="mr">मराठी</option>
             </select>
           </div>
-          <button type="button" class="btn btn-teal-soft btn-xxs" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 Translate: ON</button>
-          <select id="btChatTimerSelect" class="bt-clb-assist" onchange="BTalkApp.setChatDisappearTimer(this.value)" title="Disappearing Secret Message Timer">
-            <option value="0">⏱️ Timer: Off</option>
-            <option value="30">⏱️ 30 sec</option>
-            <option value="300">⏱️ 5 min</option>
-            <option value="86400">⏱️ 24 hr</option>
-          </select>
-          <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.summarizeActiveChat()" title="1-Tap AI Chat Summary in your language">✨ Summary</button>
-          <select id="btChatAssistMini" class="bt-clb-assist" onchange="setAssistMode(this.value)" title="Accessibility Mode (Deaf/Mute or Blind)">
-            <option value="standard">♿ All</option>
-            <option value="text-assist">✍️ Mute/Deaf</option>
-            <option value="voice-assist">🔊 Blind</option>
-          </select>
+          <button type="button" class="btn btn-teal-soft btn-xxs" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 ON</button>
+          <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.toggleChatToolsBar(false)" title="Hide bar">✕</button>
         </div>
 
         <!-- Pinned Message & AI Summary Strip -->
@@ -1180,8 +1214,9 @@
 
         <div id="btMessagesFeed" class="bt-messages"></div>
 
+        <!-- Clean WhatsApp-Style Composer (Single + Attach Dropdown, Clean Input, Voice Note, Send) -->
         <div class="bt-composer-wrap">
-          <div id="btSmartReplyRow" class="assist-phrases-row"></div>
+          <div id="btSmartReplyRow" class="assist-phrases-row hidden"></div>
           <div id="btQuickPhrasesBar" class="assist-phrases-row hidden"></div>
           <div id="btReplyBanner" class="bt-reply-bar hidden">
             <span id="btReplyBannerText"></span>
@@ -1189,12 +1224,17 @@
           </div>
           <div class="bt-composer">
             <input type="file" id="btFileInput" class="hidden" accept="image/*,.pdf,.txt,.doc,.docx,.csv,.md" onchange="BTalkApp.handleFileSelected(event)">
-            <button class="bt-icon-btn" onclick="document.getElementById('btFileInput').click()" title="Attach Image or Document (max 1 MB)">📎</button>
-            <button class="bt-icon-btn" id="btShareContactBtn" onclick="BTalkApp.openShareContactInChatModal()" title="Send Contact Name, Number &amp; ID in Chat">👤</button>
-            <button class="bt-icon-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Note">🎙️</button>
-            <button class="bt-icon-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" title="Voice-to-Text Dictation">📝</button>
-            <input type="text" id="btMsgInput" placeholder="Message..." oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
-            <button class="btn btn-blue btn-sm wa-send-btn" onclick="BTalkApp.sendMessage()" aria-label="Send">➤</button>
+            <div class="bt-dd-wrap">
+              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="Attach or Dictate" aria-label="Attach">➕</button>
+              <div id="btAttachMenu" class="bt-dd-menu bt-dd-up hidden">
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📎 Photo / Document</button>
+                <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 Share Contact</button>
+                <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>
+              </div>
+            </div>
+            <input type="text" id="btMsgInput" placeholder="Message" oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
+            <button type="button" class="bt-icon-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Note">🎙️</button>
+            <button type="button" class="btn btn-teal btn-sm wa-send-btn" onclick="BTalkApp.sendMessage()" aria-label="Send">➤</button>
           </div>
         </div>
       </div>
@@ -1821,14 +1861,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.0"></script>
-<script src="/js/android-app.js?v=2.0"></script>
-<script src="/js/i18n.js?v=2.0"></script>
-<script src="/js/webrtc.js?v=2.0"></script>
-<script src="/js/voice-ai.js?v=2.0"></script>
-<script src="/js/native-contacts.js?v=2.0"></script>
-<script src="/js/app.js?v=2.0"></script>
-<script src="/js/btalk.js?v=2.0"></script>
-<script src="/js/shell.js?v=2.0"></script>
+<script src="/flavor.js?v=2.1"></script>
+<script src="/js/android-app.js?v=2.1"></script>
+<script src="/js/i18n.js?v=2.1"></script>
+<script src="/js/webrtc.js?v=2.1"></script>
+<script src="/js/voice-ai.js?v=2.1"></script>
+<script src="/js/native-contacts.js?v=2.1"></script>
+<script src="/js/app.js?v=2.1"></script>
+<script src="/js/btalk.js?v=2.1"></script>
+<script src="/js/shell.js?v=2.1"></script>
 </body>
 </html>
