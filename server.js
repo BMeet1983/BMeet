@@ -471,12 +471,12 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, getIceServers());
   }
 
-  // 1c. Direct Latest Android APK Downloads (Separate BMeet APK & BTalk APK + legacy /download/bmeet-latest.apk)
+  // 1c. Direct Latest Android APK Downloads (Unique versioned filename prevents Android Downloads mixing old & new APKs!)
   if (
-    (pathname === '/download/bmeet-latest.apk' || pathname === '/download/bmeet.apk' || pathname === '/download/btalk.apk') &&
+    (/^\/download\/(bmeet|btalk)(?:-latest|-v[0-9.]+)?\.apk$/i.test(pathname)) &&
     (req.method === 'GET' || req.method === 'HEAD')
   ) {
-    const isBTalk = pathname === '/download/btalk.apk';
+    const isBTalk = /^\/download\/btalk/i.test(pathname);
     const apkCandidates = isBTalk
       ? [
           path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'btalk', 'debug', 'app-btalk-debug.apk'),
@@ -491,8 +491,14 @@ const server = http.createServer(async (req, res) => {
     if (!apkFile) {
       return sendJson(res, 404, { error: 'Android APK not built on this server yet.' });
     }
+    let verTag = 'latest';
+    try {
+      const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
+      const m = gradleTxt.match(/versionName\s+"([^"]+)"/);
+      if (m && m[1]) verTag = `v${m[1]}`;
+    } catch (_) {}
     const stat = fs.statSync(apkFile);
-    const outName = isBTalk ? 'BTalk-latest.apk' : 'BMeet-latest.apk';
+    const outName = isBTalk ? `BTalk-${verTag}.apk` : `BMeet-${verTag}.apk`;
     res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'application/vnd.android.package-archive',
       'Content-Disposition': `attachment; filename="${outName}"`,
