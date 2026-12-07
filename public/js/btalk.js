@@ -703,6 +703,7 @@ const BTalkApp = {
     const { ok, data } = await this.api('/api/btalk/conversations');
     if (!ok) return;
     this.conversations = data.conversations || [];
+    this.syncGlobalLangBar();
     this.renderConversationsList();
     this.updateUnreadBadge();
   },
@@ -721,6 +722,7 @@ const BTalkApp = {
 
   filterConversationsLocal() {
     this.renderConversationsList();
+    if (this.sideTab === 'calls') this.loadCallHistory();
   },
 
   renderConversationsList() {
@@ -745,10 +747,10 @@ const BTalkApp = {
       return String(sc.name || '').toLowerCase().includes(q) || String(sc.phone || '').includes(q);
     });
 
-    // Show WhatsApp Meta AI–style "BTalk AI" pinned cleanly at the top of Chats
+    // Show BTalk AI pinned cleanly at the top of Chats with larger luminous AI avatar
     let html = `
       <div class="bt-conv-item bt-ai-conv-item ${this.aiOpen ? 'active' : ''}" onclick="BTalkApp.openBTalkAiChat()">
-        <div class="bt-avatar bt-ai-ring-avatar">✨</div>
+        <div class="bt-avatar bt-ai-ring-avatar bt-ai-avatar-lg">🤖</div>
         <div class="bt-conv-meta">
           <div class="bt-conv-top">
             <span class="bt-conv-name">BTalk AI</span>
@@ -992,57 +994,204 @@ const BTalkApp = {
     el.innerHTML = html;
   },
 
+  syncGlobalLangBar() {
+    const sp = document.getElementById('btGlobalSpeakLang');
+    const ls = document.getElementById('btGlobalListenLang');
+    if (sp && this.user?.speakLang) sp.value = this.user.speakLang;
+    if (ls && this.user?.listenLang) ls.value = this.user.listenLang;
+    const cw = document.getElementById('btChatWriteLang');
+    const cr = document.getElementById('btChatReadLang');
+    if (cw && this.user?.speakLang) cw.value = this.user.speakLang;
+    if (cr && this.user?.listenLang) cr.value = this.user.listenLang;
+  },
+
+  async onGlobalLangChanged() {
+    const speakLang = document.getElementById('btGlobalSpeakLang')?.value || 'bn';
+    const listenLang = document.getElementById('btGlobalListenLang')?.value || 'en';
+    if (this.user) {
+      this.user.speakLang = speakLang;
+      this.user.listenLang = listenLang;
+      this.user.translationConsent = true;
+    }
+    const cw = document.getElementById('btChatWriteLang');
+    const cr = document.getElementById('btChatReadLang');
+    if (cw) cw.value = speakLang;
+    if (cr) cr.value = listenLang;
+    this.translatedCache = {};
+    if (this.activeConvId) this.renderMessages();
+    await this.api('/api/btalk/me/update', {
+      method: 'POST',
+      body: { speakLang, listenLang, translationConsent: true }
+    });
+    const sName = VOICE_LANGS[speakLang]?.name || speakLang;
+    const lName = VOICE_LANGS[listenLang]?.name || listenLang;
+    showToast(`🌐 Send: ${sName} ⇄ Receive: ${lName}`);
+  },
+
+  openAssistModeModal() {
+    const cur = (typeof AppState !== 'undefined' && AppState.assistMode) || this.user?.assistMode || 'standard';
+    document.querySelectorAll('#assistModeModal .bt-assist-choice').forEach((b) => {
+      b.classList.toggle('active', b.dataset.amode === cur);
+    });
+    document.getElementById('assistModeModal')?.classList.remove('hidden');
+  },
+
+  selectAssistMode(mode) {
+    if (typeof setAssistMode === 'function') setAssistMode(mode);
+    this.closeModal('assistModeModal');
+    const btn = document.getElementById('btTopAssistBtn');
+    if (btn) {
+      btn.textContent = mode === 'text-assist' ? '✍️ Assist' : mode === 'voice-assist' ? '🔊 Assist' : '♿ Assist';
+    }
+  },
+
+  getAllCallTabContacts() {
+    const byKey = new Map();
+    // 1. ALL Saved Contacts (including phone-only contacts saved from Chats!)
+    for (const sc of this.savedContacts || []) {
+      const k = sc.user?.id ? `u:${sc.user.id}` : `sc:${sc.id}`;
+      byKey.set(k, {
+        savedContactId: sc.id,
+        userId: sc.user?.id || null,
+        displayName: sc.name || sc.user?.displayName || 'Saved Contact',
+        phone: sc.phone || (sc.user?.phone ? `${sc.user.countryCode || ''} ${sc.user.phone}`.trim() : (sc.user?.btalkId || '')),
+        avatarDataUrl: sc.user?.avatarDataUrl || '',
+        online: Boolean(sc.user?.online)
+      });
+    }
+    // 2. Accepted BTalk Contacts
+    for (const c of this.contacts?.accepted || []) {
+      const k = `u:${c.user.id}`;
+      if (!byKey.has(k)) {
+        byKey.set(k, {
+          savedContactId: c.user.savedContactId || null,
+          userId: c.user.id,
+          displayName: c.user.displayName,
+          phone: c.user.phone ? `${c.user.countryCode || ''} ${c.user.phone}`.trim() : c.user.btalkId,
+          avatarDataUrl: c.user.avatarDataUrl || '',
+          online: Boolean(c.user.online)
+        });
+      }
+    }
+    // 3. Direct Conversation Contacts (guarantees anything shown in Chats is ALWAYS in Calls!)
+    for (const conv of this.conversations || []) {
+      if (conv.type !== 'direct') continue;
+      if (conv.otherUser?.id) {
+        const k = `u:${conv.otherUser.id}`;
+        if (!byKey.has(k)) {
+          byKey.set(k, {
+            savedContactId: conv.savedContactId || null,
+            userId: conv.otherUser.id,
+            displayName: conv.title || conv.otherUser.displayName,
+            phone: conv.otherUser.phone ? `${conv.otherUser.countryCode || ''} ${conv.otherUser.phone}`.trim() : conv.otherUser.btalkId,
+            avatarDataUrl: conv.otherUser.avatarDataUrl || '',
+            online: Boolean(conv.otherUser.online)
+          });
+        }
+      } else if (conv.savedContactId) {
+        const k = `sc:${conv.savedContactId}`;
+        if (!byKey.has(k)) {
+          byKey.set(k, {
+            savedContactId: conv.savedContactId,
+            userId: null,
+            displayName: conv.title || 'Saved Contact',
+            phone: conv.savedPhone || '',
+            avatarDataUrl: '',
+            online: false
+          });
+        }
+      }
+    }
+    return Array.from(byKey.values()).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  },
+
+  async callSavedContact(savedContactId, targetUserId, mode = 'voice') {
+    if (targetUserId) {
+      return this.quickDirectCall(targetUserId, mode);
+    }
+    // Saved phone contact not yet registered on BTalk: open their chat box & offer instant invite/call
+    await this.openChatForSavedContact(savedContactId, null);
+    showToast(mode === 'video'
+      ? '📹 Contact is not on BTalk yet — share an invite link from their profile to video call!'
+      : '📞 Contact is not on BTalk yet — share an invite link or tap their profile photo to call!');
+  },
+
   async loadCallHistory() {
     if (!this.token) return;
-    const { ok, data } = await this.api('/api/btalk/calls/history');
+    this.syncGlobalLangBar();
+    const [{ ok, data }] = await Promise.all([
+      this.api('/api/btalk/calls/history'),
+      (!this.savedContacts || !this.savedContacts.length) ? this.loadContacts() : Promise.resolve()
+    ]);
     if (!ok) return;
     this.calls = data.calls || [];
     const el = document.getElementById('btSideCalls');
     if (!el) return;
+
+    const q = (document.getElementById('btChatListSearch')?.value || '').trim().toLowerCase();
+    const callContacts = this.getAllCallTabContacts().filter((c) => {
+      if (!q) return true;
+      return c.displayName.toLowerCase().includes(q) || String(c.phone || '').toLowerCase().includes(q);
+    });
+
     let html = `
-      <div style="padding:6px 0 10px;display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-teal btn-xs" style="flex:1;" onclick="BTalkApp.openGroupCallModal()">📞 New Audio / Group Call</button>
-        <button class="btn btn-blue btn-xs" style="flex:1;" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Group Video Call</button>
+      <div class="bt-call-top-bar">
+        <button type="button" class="bt-call-hero-btn" onclick="BTalkApp.openGroupCallModal([], 'voice')">📞 Audio / Group Call</button>
+        <button type="button" class="bt-call-hero-btn primary" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Video Call</button>
       </div>
     `;
-    // Quick-Call strip for ALL Saved & Accepted Contacts directly inside Calls tab!
-    const callContacts = this.getCallableContactsPool();
+
     if (callContacts.length) {
-      html += `<div class="bt-section-label">Quick Call Saved Contacts (${callContacts.length})</div>`;
-      html += callContacts.slice(0, 20).map((u) => `
-        <div class="bt-contact-card">
-          <div style="min-width:0;flex:1;cursor:pointer;" onclick="BimiShell.openContactProfileById('${u.id}')">
-            <div style="font-weight:700;font-size:0.84rem;">${u.online ? '🟢 ' : ''}${escapeHtml(u.displayName)}</div>
-            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(u.phone || u.btalkId)}</div>
+      html += callContacts.map((u) => {
+        const av = u.avatarDataUrl
+          ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">`
+          : escapeHtml(getInitials(u.displayName));
+        const scArg = u.savedContactId ? `'${u.savedContactId}'` : 'null';
+        const uidArg = u.userId ? `'${u.userId}'` : 'null';
+        return `
+          <div class="bt-clean-call-row">
+            <div class="bt-clean-call-left" onclick="BTalkApp.openChatForSavedContact(${scArg}, ${uidArg})">
+              <div class="bt-avatar">
+                ${av}
+                ${u.online ? '<span class="bt-online-dot"></span>' : ''}
+              </div>
+              <div style="min-width:0;flex:1;">
+                <div class="bt-conv-name">${escapeHtml(u.displayName)}</div>
+                <div class="bt-conv-preview">${escapeHtml(u.phone || 'BTalk Contact')}</div>
+              </div>
+            </div>
+            <div class="bt-clean-call-btns">
+              <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContact(${scArg}, ${uidArg}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
+              <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContact(${scArg}, ${uidArg}, 'video')" title="Video Call" aria-label="Video Call">📹</button>
+            </div>
           </div>
-          <div style="display:flex;gap:5px;">
-            <button class="btn btn-teal btn-xxs" onclick="BTalkApp.quickDirectCall('${u.id}','voice')" title="Audio Call">📞</button>
-            <button class="btn btn-blue btn-xxs" onclick="BTalkApp.quickDirectCall('${u.id}','video')" title="Video Call">📹</button>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
+    } else {
+      html += `<div style="padding:18px;font-size:0.84rem;color:var(--muted);text-align:center;">No saved contacts yet. Tap <strong>💬</strong> to save a contact and call anytime.</div>`;
     }
-    html += `<div class="bt-section-label">Recent Call History (${this.calls.length})</div>`;
-    if (!this.calls.length) {
-      el.innerHTML = html + `<div style="padding:14px;font-size:0.82rem;color:var(--muted);text-align:center;">No voice or video calls yet. Tap any contact above or New Group Call!</div>`;
-      return;
-    }
-    html += this.calls.map((c) => {
-      const isVid = String(c.mode || '').includes('video') || c.mode === 'group-meet';
-      const ico = c.isGroup ? (isVid ? '👥📹' : '👥📞') : (isVid ? '📹' : '📞');
-      const when = new Date(c.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const names = (c.participants || []).filter((p) => p.id !== this.user?.id).map((p) => p.displayName).join(', ');
-      const dur = c.durationSec > 0 ? ` • ${c.durationSec}s` : '';
-      return `
-        <div class="bt-contact-card">
-          <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;font-size:0.84rem;">${ico} ${escapeHtml(c.title || names || c.roomCode)}</div>
-            <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(names || c.callerName)} • ${escapeHtml(c.status)}${dur} • ${escapeHtml(when)}</div>
+
+    if (this.calls.length) {
+      html += `<div class="bt-section-label" style="padding:10px 14px 4px;">Recent Calls</div>`;
+      html += this.calls.slice(0, 15).map((c) => {
+        const isVid = String(c.mode || '').includes('video') || c.mode === 'group-meet';
+        const ico = isVid ? '📹' : '📞';
+        const when = new Date(c.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const names = (c.participants || []).filter((p) => p.id !== this.user?.id).map((p) => p.displayName).join(', ');
+        return `
+          <div class="bt-clean-call-row">
+            <div class="bt-clean-call-left">
+              <div class="bt-avatar">${ico}</div>
+              <div style="min-width:0;flex:1;">
+                <div class="bt-conv-name">${escapeHtml(c.title || names || c.roomCode)}</div>
+                <div class="bt-conv-preview">${escapeHtml(when)} • ${escapeHtml(c.status)}</div>
+              </div>
+            </div>
+            <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.joinCallRoom('${escapeHtml(c.roomCode)}', '${isVid ? 'video' : 'voice'}', '${escapeHtml(c.id)}', ${c.translationEnabled !== false})">Join</button>
           </div>
-          <button class="btn btn-blue btn-xxs" onclick="BTalkApp.joinCallRoom('${escapeHtml(c.roomCode)}', '${isVid ? 'video' : 'voice'}', '${escapeHtml(c.id)}', ${c.translationEnabled !== false})">Join</button>
-        </div>
-      `;
-    }).join('');
+        `;
+      }).join('');
+    }
     el.innerHTML = html;
   },
 
@@ -1073,12 +1222,12 @@ const BTalkApp = {
     const rEl = document.getElementById('btChatReadLang');
     const aEl = document.getElementById('btChatAutoTrBtn');
     const asEl = document.getElementById('btChatAssistMini');
+    this.syncGlobalLangBar();
     if (wEl && this.user?.speakLang) wEl.value = this.user.speakLang;
     if (rEl && this.user?.listenLang) rEl.value = this.user.listenLang;
     if (aEl) {
-      aEl.textContent = this.autoTranslateThread ? '🌐 Translate: ON' : '🌐 Translate: OFF';
-      aEl.classList.toggle('btn-teal-soft', this.autoTranslateThread);
-      aEl.classList.toggle('btn-outline', !this.autoTranslateThread);
+      aEl.textContent = this.autoTranslateThread ? '🌐 ON' : '🌐 OFF';
+      aEl.classList.toggle('active', this.autoTranslateThread);
     }
     const tEl = document.getElementById('btChatTimerSelect');
     if (tEl && this.activeConv) {
@@ -1188,6 +1337,7 @@ const BTalkApp = {
       this.user.speakLang = speakLang;
       this.user.listenLang = listenLang;
     }
+    this.syncGlobalLangBar();
     this.translatedCache = {};
     this.renderSmartReplies();
     this.renderMessages();

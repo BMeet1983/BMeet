@@ -1665,11 +1665,328 @@ body.assist-text-mode #manualVoiceInput {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .bt-msg-row.mine .bt-msg-bubble {
-  background: #0F766E;
+  background: linear-gradient(135deg, #4F46E5, #6366F1);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.25);
+}
+[data-theme="light"] .bt-msg-row.mine .bt-msg-bubble {
+  background: linear-gradient(135deg, #4338CA, #6366F1);
+  color: #FFFFFF;
+}
+
+/* ==================== ORIGINAL BTalk LUXURY IDENTITY (DISTINCT FROM WHATSAPP & TELEGRAM) ==================== */
+/* 1. Signature BTalk Squircle Designer Avatars with Subtle Luminous Rim */
+.bt-avatar {
+  border-radius: 14px !important;
+  background: linear-gradient(135deg, #312E81, #4F46E5) !important;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28), inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+}
+.bt-avatar img {
+  border-radius: 13px !important;
+}
+.big-avatar,
+.prof-photo-preview {
+  border-radius: 22px !important;
+  box-shadow: 0 10px 26px rgba(79, 70, 229, 0.32), 0 0 0 3px rgba(129, 140, 248, 0.35);
+}
+.big-avatar img,
+.prof-photo-preview img {
+  border-radius: 20px !important;
+}
+/* Larger Luminous BTalk AI Orb Avatar */
+.bt-ai-ring-avatar {
+  background: linear-gradient(135deg, #4F46E5, #7C3AED, #F59E0B) !important;
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.42), 0 0 0 2px rgba(245, 158, 11, 0.38) !important;
+}
+.bt-ai-avatar-lg {
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  font-size: 1.45rem !important;
+  border-radius: 16px !important;
+}
+.bt-ai-conv-item {
+  background: linear-gradient(90deg, rgba(79, 70, 229, 0.12), rgba(245, 158, 11, 0.08)) !important;
+  border-radius: 16px !important;
+  margin-bottom: 4px;
+}
+
+/* 2. Borderless, Soft, Airy List Rows (No Heavy Divider Lines or Boxed Cards on Every Name) */
+.bt-conv-item {
+  border: none !important;
+  border-bottom: none !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
+  margin: 2px 6px !important;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+.bt-conv-item:hover {
+  background: rgba(99, 102, 241, 0.08) !important;
+}
+.bt-conv-item.active {
+  background: rgba(79, 70, 229, 0.15) !important;
+}
+.bt-clean-call-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin: 2px 6px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+.bt-clean-call-row:hover {
+  background: rgba(99, 102, 241, 0.07);
+}
+.bt-clean-call-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.bt-clean-call-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.bt-big-call-btn {
+  height: 40px;
+  min-width: 42px;
+  padding: 0 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  background: rgba(79, 70, 229, 0.14);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.bt-big-call-btn.video {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.34);
+}
+.bt-big-call-btn:active {
+  transform: scale(0.95);
+}
+.bt-call-top-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 10px 10px;
+}
+.bt-call-hero-btn {
+  padding: 11px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(129, 140, 248, 0.26);
+  background: rgba(79, 70, 229, 0.12);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bt-call-hero-btn.primary {
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
   color: #FFFFFF;
   border-color: transparent;
 }
-[data-theme="light"] .bt-msg-row.mine .bt-msg-bubble {
-  background: #0D9488;
+
+/* 3. Signature BTalk Dual Send & Receive Language Dropdown Bar (Replaces Duplicate Top Tabs) */
+.bt-dual-lang-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: rgba(79, 70, 229, 0.1);
+  border: 1px solid rgba(129, 140, 248, 0.22);
+}
+[data-theme="light"] .bt-dual-lang-bar {
+  background: #EEF2FF;
+  border-color: #C7D2FE;
+}
+.bt-dl-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--bimi-card);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  padding: 5px 7px;
+}
+.bt-dl-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bt-dl-box select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+.bt-dl-swap {
+  font-size: 0.82rem;
+  color: #818CF8;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* 4. Compact 1-Line Clickable Language Strip at Top of Chat Box */
+.bt-chat-lang-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: nowrap;
+  padding: 6px 12px;
+  background: rgba(79, 70, 229, 0.08);
+  border-bottom: 1px solid var(--bimi-line);
+}
+[data-theme="light"] .bt-chat-lang-bar {
+  background: #F5F3FF;
+}
+.bt-clb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.bt-clb-item select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bimi-card);
+  color: var(--text);
+  border: 1px solid var(--bimi-line);
+  border-radius: 10px;
+  padding: 5px 7px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bt-clb-pill-btn {
+  flex-shrink: 0;
+  border-radius: 10px;
+  padding: 5px 9px;
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  background: rgba(79, 70, 229, 0.14);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bt-clb-pill-btn.active {
+  background: #4F46E5;
   color: #FFFFFF;
+  border-color: transparent;
+}
+
+/* 5. Bigger, More Comfortable Chat Input Box (BTalk & BTalk AI) */
+.bt-composer-wrap {
+  padding: 10px 12px !important;
+}
+.bt-composer input[type="text"] {
+  min-height: 46px !important;
+  padding: 11px 16px !important;
+  border-radius: 23px !important;
+  font-size: 0.96rem !important;
+  border: 1px solid rgba(129, 140, 248, 0.28) !important;
+  background: var(--bimi-card-2) !important;
+}
+.wa-send-btn {
+  min-height: 44px !important;
+  min-width: 44px !important;
+  border-radius: 15px !important;
+  background: linear-gradient(135deg, #4F46E5, #7C3AED) !important;
+  border: none !important;
+  color: #FFFFFF !important;
+}
+.wa-fab-btn {
+  border-radius: 18px !important;
+  background: linear-gradient(135deg, #4F46E5, #7C3AED) !important;
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.45) !important;
+}
+.wa-ai-fab {
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, #7C3AED, #F59E0B) !important;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.42) !important;
+}
+
+/* 6. Respectful Inclusive Assist Care Pill & Modal Cards */
+.bt-assist-pill {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.bt-assist-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+}
+.bt-assist-choice.active {
+  border-color: #6366F1;
+  background: rgba(79, 70, 229, 0.16);
+}
+.bt-ac-ico {
+  font-size: 1.45rem;
+  flex-shrink: 0;
+}
+.bt-ac-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bt-ac-txt strong {
+  font-size: 0.88rem;
+}
+.bt-ac-txt small {
+  font-size: 0.75rem;
+  color: var(--muted);
 }

@@ -7,7 +7,15 @@ const VOICE_LANGS = {
   hi: { name: 'हिन्दी', code: 'HI', bcp47: 'hi-IN' },
   te: { name: 'తెలుగు', code: 'TE', bcp47: 'te-IN' },
   ta: { name: 'தமிழ்', code: 'TA', bcp47: 'ta-IN' },
-  mr: { name: 'मराठी', code: 'MR', bcp47: 'mr-IN' }
+  mr: { name: 'मराठी', code: 'MR', bcp47: 'mr-IN' },
+  gu: { name: 'ગુજરાતી', code: 'GU', bcp47: 'gu-IN' },
+  kn: { name: 'ಕನ್ನಡ', code: 'KN', bcp47: 'kn-IN' },
+  ml: { name: 'മലയാളം', code: 'ML', bcp47: 'ml-IN' },
+  pa: { name: 'ਪੰਜਾਬੀ', code: 'PA', bcp47: 'pa-IN' },
+  ur: { name: 'اردو', code: 'UR', bcp47: 'ur-IN' },
+  es: { name: 'Español', code: 'ES', bcp47: 'es-ES' },
+  fr: { name: 'Français', code: 'FR', bcp47: 'fr-FR' },
+  ar: { name: 'العربية', code: 'AR', bcp47: 'ar-SA' }
 };
 
 // One-Tap Quick Phrases for Non-Speaking / Speech-Impaired Callers (translated live to the other person's language!)

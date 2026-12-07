@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.1">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.1">
-  <link rel="stylesheet" href="/css/shell.css?v=2.1">
+  <link rel="stylesheet" href="/styles.css?v=2.2">
+  <link rel="stylesheet" href="/css/btalk.css?v=2.2">
+  <link rel="stylesheet" href="/css/shell.css?v=2.2">
 </head>
 <body>
 
@@ -1018,9 +1018,10 @@
         <div class="bt-side-title-row">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;">
             <button class="app-back-btn bt-desktop-back" style="padding:5px 9px;font-size:0.76rem;" onclick="BimiShell.goBack()" title="Go Back">←</button>
-            <h2 style="margin:0;font-size:1.12rem;">BTalk</h2>
+            <h2 style="margin:0;font-size:1.15rem;letter-spacing:-0.2px;">BTalk</h2>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="bt-assist-pill" id="btTopAssistBtn" onclick="BTalkApp.openAssistModeModal()" title="Assistive Mode (Speech, Hearing &amp; Vision Care)">♿ Assist</button>
             <button type="button" class="bt-icon-circle" onclick="BTalkApp.openGroupCallModal()" title="New Call" aria-label="New Call">📞</button>
             <div class="bt-dd-wrap">
               <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" title="More Options" aria-label="More Options">⋮</button>
@@ -1035,15 +1036,54 @@
             </div>
           </div>
         </div>
-        <!-- Clean WhatsApp-Style Search Bar -->
+        <!-- Clean Search Pill -->
         <div class="contact-search-field wa-chat-search-pill">
           <span class="contact-search-ico" aria-hidden="true">🔍</span>
           <input type="search" id="btChatListSearch" placeholder="Search chats or contacts..." autocomplete="off" oninput="BTalkApp.filterConversationsLocal()">
         </div>
-        <div class="bt-side-tabs">
-          <button class="bt-side-tab active" data-tab="chats" onclick="BTalkApp.switchSideTab('chats')">Chats</button>
-          <button class="bt-side-tab" data-tab="calls" onclick="BTalkApp.switchSideTab('calls')">Calls <span id="btReqCountBadge" class="nav-unread-pill hidden">0</span></button>
+        <!-- BTalk Signature Dual Send & Receive Language Bar (Replaces duplicate Chats/Calls top tabs!) -->
+        <div id="btDualLangBar" class="bt-dual-lang-bar">
+          <label class="bt-dl-box">
+            <span class="bt-dl-lbl">🗣️ Send</span>
+            <select id="btGlobalSpeakLang" onchange="BTalkApp.onGlobalLangChanged()" aria-label="Send or Speak Language">
+              <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
+              <option value="en">English</option>
+              <option value="te">తెలుగు</option>
+              <option value="ta">தமிழ்</option>
+              <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
+          <span class="bt-dl-swap" aria-hidden="true">⇄</span>
+          <label class="bt-dl-box">
+            <span class="bt-dl-lbl">🎧 Receive</span>
+            <select id="btGlobalListenLang" onchange="BTalkApp.onGlobalLangChanged()" aria-label="Receive or Hear Language">
+              <option value="en">English</option>
+              <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
+              <option value="te">తెలుగు</option>
+              <option value="ta">தமிழ்</option>
+              <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
         </div>
+        <span id="btReqCountBadge" class="hidden">0</span>
       </div>
 
       <div id="btSideChats" class="bt-side-list"></div>
@@ -1067,12 +1107,12 @@
         </div>
       </div>
 
-      <!-- Clean WhatsApp Meta AI–Style BTalk AI Chat -->
+      <!-- Clean BTalk AI Chat -->
       <div id="btAiChatPanel" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
         <div class="bt-chat-header">
           <div class="bt-chat-head-left">
             <button class="bt-icon-circle bt-back-btn" onclick="BTalkApp.closeMobileChat()" aria-label="Back">←</button>
-            <div class="bt-avatar bt-ai-ring-avatar">✨</div>
+            <div class="bt-avatar bt-ai-ring-avatar bt-ai-avatar-lg">🤖</div>
             <div style="min-width:0;">
               <div class="bt-chat-head-title">BTalk AI</div>
               <div class="bt-chat-head-sub" id="btAiStatusSub">বাংলা</div>
@@ -1086,6 +1126,14 @@
               <option value="te">తెలుగు</option>
               <option value="ta">தமிழ்</option>
               <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
             </select>
             <div class="bt-dd-wrap">
               <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btAiMoreMenu', event)" title="AI Options" aria-label="AI Options">⋮</button>
@@ -1180,32 +1228,48 @@
           </div>
         </div>
 
-        <!-- Optional Live Translation Bar (HIDDEN by default — opened cleanly via ⋮ → Live Translation & Tools) -->
-        <div id="btChatLangBar" class="bt-chat-lang-bar hidden">
+        <!-- Clean 1-Line Clickable Send & Receive Language Strip directly at top of Chat Box -->
+        <div id="btChatLangBar" class="bt-chat-lang-bar">
           <div class="bt-clb-item">
-            <label for="btChatWriteLang">Write:</label>
-            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged()">
+            <label for="btChatWriteLang">🗣️</label>
+            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged()" aria-label="Send Language">
               <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
               <option value="en">English</option>
+              <option value="te">తెలుగు</option>
+              <option value="ta">தமிழ்</option>
+              <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
+            </select>
+          </div>
+          <span style="opacity:0.55;font-size:0.78rem;">⇄</span>
+          <div class="bt-clb-item">
+            <label for="btChatReadLang">🎧</label>
+            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged()" aria-label="Receive Language">
+              <option value="en">English</option>
+              <option value="bn">বাংলা</option>
               <option value="hi">हिन्दी</option>
               <option value="te">తెలుగు</option>
               <option value="ta">தமிழ்</option>
               <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
             </select>
           </div>
-          <div class="bt-clb-item">
-            <label for="btChatReadLang">Read:</label>
-            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged()">
-              <option value="en">English</option>
-              <option value="bn">বাংলা</option>
-              <option value="hi">हिन्दी</option>
-              <option value="te">తెలుగు</option>
-              <option value="ta">தமிழ்</option>
-              <option value="mr">मराठी</option>
-            </select>
-          </div>
-          <button type="button" class="btn btn-teal-soft btn-xxs" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 ON</button>
-          <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.toggleChatToolsBar(false)" title="Hide bar">✕</button>
+          <button type="button" class="bt-clb-pill-btn" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 ON</button>
         </div>
 
         <!-- Pinned Message & AI Summary Strip -->
@@ -1772,13 +1836,37 @@
     <div class="app-page-head-left">
       <button class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
       <div>
-        <h2 class="app-page-title">👤 My Profile &amp; Account</h2>
-        <div class="app-page-sub">Profile Details, Account Settings &amp; Security PIN</div>
+        <h2 class="app-page-title">👤 My Profile</h2>
+        <div class="app-page-sub">Account, Privacy &amp; Assist Care</div>
       </div>
     </div>
+    <button type="button" class="bt-assist-pill" onclick="BTalkApp.openAssistModeModal()" title="Assistive Care for Speech, Hearing &amp; Vision">♿ Assist Care</button>
   </div>
   <div id="myProfilePageBody" class="wa-contacts-card"></div>
 </main>
+
+<!-- Respectful Inclusive Assist Care Modal (For Non-Speaking / Deaf & Visually Impaired Users) -->
+<div id="assistModeModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('assistModeModal')">
+  <div class="modal-box" style="max-width:420px;">
+    <button class="close-x modal-x" onclick="BTalkApp.closeModal('assistModeModal')">✕</button>
+    <h3 style="margin:0 0 4px;">♿ BTalk Assist Care (সহজ ব্যবহার মোড)</h3>
+    <p class="small-muted" style="margin:0 0 12px;">সকলের জন্য সহজ ও সম্মানজনক যোগাযোগ — আপনার প্রয়োজন অনুযায়ী মোড বেছে নিন:</p>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button type="button" class="bt-assist-choice" data-amode="standard" onclick="BTalkApp.selectAssistMode('standard')">
+        <span class="bt-ac-ico">👤</span>
+        <span class="bt-ac-txt"><strong>Standard Mode (সাধারণ মোড)</strong><small>স্বাভাবিক চ্যাট, ভয়েস ও ভিডিও কল</small></span>
+      </button>
+      <button type="button" class="bt-assist-choice" data-amode="text-assist" onclick="BTalkApp.selectAssistMode('text-assist')">
+        <span class="bt-ac-ico">✍️</span>
+        <span class="bt-ac-txt"><strong>Speech &amp; Hearing Assist (কথা বলতে / শুনতে অসুবিধা)</strong><small>টাইপ করলে কণ্ঠে শোনাবে + কলের সময় লাইভ লেখা ক্যাপশন দেখাবে</small></span>
+      </button>
+      <button type="button" class="bt-assist-choice" data-amode="voice-assist" onclick="BTalkApp.selectAssistMode('voice-assist')">
+        <span class="bt-ac-ico">🔊</span>
+        <span class="bt-ac-txt"><strong>Vision Assist (দৃষ্টি প্রতিবন্ধীদের জন্য)</strong><small>আসা সব মেসেজ ও অনুবাদ অটোমেটিক অডিওতে শোনাবে + ভয়েস টাইপিং</small></span>
+      </button>
+    </div>
+  </div>
+</div>
 
 <!-- App Security PIN Lock Screen Overlay -->
 <div id="btPinLockOverlay" class="modal-backdrop hidden" style="z-index:9999;background:rgba(5,12,28,0.96);">
@@ -1861,14 +1949,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.1"></script>
-<script src="/js/android-app.js?v=2.1"></script>
-<script src="/js/i18n.js?v=2.1"></script>
-<script src="/js/webrtc.js?v=2.1"></script>
-<script src="/js/voice-ai.js?v=2.1"></script>
-<script src="/js/native-contacts.js?v=2.1"></script>
-<script src="/js/app.js?v=2.1"></script>
-<script src="/js/btalk.js?v=2.1"></script>
-<script src="/js/shell.js?v=2.1"></script>
+<script src="/flavor.js?v=2.2"></script>
+<script src="/js/android-app.js?v=2.2"></script>
+<script src="/js/i18n.js?v=2.2"></script>
+<script src="/js/webrtc.js?v=2.2"></script>
+<script src="/js/voice-ai.js?v=2.2"></script>
+<script src="/js/native-contacts.js?v=2.2"></script>
+<script src="/js/app.js?v=2.2"></script>
+<script src="/js/btalk.js?v=2.2"></script>
+<script src="/js/shell.js?v=2.2"></script>
 </body>
 </html>

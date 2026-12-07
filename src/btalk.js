@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 const { UnifiedStore, PLAN_QUOTAS } = require('./store');
 
-const SUPPORTED_LANGS = ['bn', 'en', 'hi', 'te', 'ta', 'mr'];
+const SUPPORTED_LANGS = ['bn', 'en', 'hi', 'te', 'ta', 'mr', 'gu', 'kn', 'ml', 'pa', 'ur', 'es', 'fr', 'ar'];
 const MAX_ATTACHMENT_BYTES = 1.4 * 1024 * 1024; // ~1.4 MB base64 cap for voice notes / images / docs
 
 function normalizePhone(countryCode, phone) {
