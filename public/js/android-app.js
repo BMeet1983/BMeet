@@ -10,7 +10,7 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '2.4',
+  APP_VERSION: '2.5',
   PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk',
   PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
   _lastBackPressAt: 0,
@@ -269,12 +269,13 @@ const BMeetAndroid = {
   downloadLatestApk(explicitFlavor = null) {
     const fl = explicitFlavor || this.getAppFlavor();
     const base = this.isNative() ? this.getServerUrl() : window.location.origin;
-    const isHttps = /^https:\/\//i.test(base);
+    const hasServer = /^https?:\/\//i.test(base);
+    const bust = Date.now();
     let url;
     if (fl === 'btalk') {
-      url = isHttps ? `${base}/download/btalk.apk` : this.PUBLIC_BTALK_APK_URL;
+      url = hasServer ? `${base}/download/btalk.apk?v=${bust}` : this.PUBLIC_BTALK_APK_URL;
     } else {
-      url = isHttps ? `${base}/download/bmeet.apk` : this.PUBLIC_BMEET_APK_URL;
+      url = hasServer ? `${base}/download/bmeet.apk?v=${bust}` : this.PUBLIC_BMEET_APK_URL;
     }
     if (typeof showToast === 'function') showToast(`⬇️ Downloading latest ${fl === 'btalk' ? 'BTalk' : 'BMeet'} APK...`);
     window.open(url, '_blank');

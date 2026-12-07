@@ -839,12 +839,47 @@ const BTalkApp = {
   },
 
   toggleMenu(menuId, ev) {
-    if (ev) ev.stopPropagation();
+    if (ev) {
+      ev.stopPropagation();
+      ev.preventDefault();
+    }
     const target = document.getElementById(menuId);
     if (!target) return;
     const willOpen = target.classList.contains('hidden');
     this.closeAllMenus();
-    if (willOpen) target.classList.remove('hidden');
+    if (!willOpen) return;
+
+    // Position using fixed viewport coordinates so NO parent overflow/scroll container can EVER clip the menu!
+    const trigger = ev?.currentTarget || target.previousElementSibling;
+    target.classList.remove('hidden');
+    target.style.position = 'fixed';
+    target.style.zIndex = '9999';
+    target.style.left = 'auto';
+    target.style.right = 'auto';
+    target.style.top = 'auto';
+    target.style.bottom = 'auto';
+
+    if (trigger && typeof trigger.getBoundingClientRect === 'function') {
+      const rect = trigger.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const menuW = Math.min(target.offsetWidth || 215, vw - 20);
+      const menuH = target.offsetHeight || 220;
+      const openUp = target.classList.contains('bt-dd-up') || (rect.bottom + menuH + 14 > vh && rect.top > menuH);
+
+      if (openUp) {
+        target.style.bottom = `${Math.max(10, vh - rect.top + 8)}px`;
+      } else {
+        target.style.top = `${Math.min(vh - menuH - 10, Math.max(10, rect.bottom + 6))}px`;
+      }
+
+      if (target.classList.contains('bt-dd-up')) {
+        target.style.left = `${Math.max(10, Math.min(vw - menuW - 10, rect.left))}px`;
+      } else {
+        const rightDist = Math.max(10, vw - rect.right);
+        target.style.right = `${Math.min(vw - menuW - 10, rightDist)}px`;
+      }
+    }
   },
 
   closeAllMenus() {
@@ -1463,33 +1498,57 @@ const BTalkApp = {
     return presets[lang] || presets.en;
   },
 
-  toggleSmartRepliesBar(forceState) {
-    const row = document.getElementById('btSmartReplyRow');
-    if (!row) return;
-    this.renderSmartReplies();
-    if (typeof forceState === 'boolean') {
-      row.classList.toggle('hidden', !forceState);
-    } else {
-      row.classList.toggle('hidden');
+  openAutoMessagesModal() {
+    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const sel = document.getElementById('btAutoMsgLangSelect');
+    if (sel) sel.value = lang;
+    this.renderAutoMessagesModalList(lang);
+    document.getElementById('btAutoMsgsModal')?.classList.remove('hidden');
+  },
+
+  async onAutoMsgLangChanged(lang) {
+    const cw = document.getElementById('btChatWriteLang');
+    const gs = document.getElementById('btGlobalSpeakLang');
+    if (cw) cw.value = lang;
+    if (gs) gs.value = lang;
+    if (this.user) {
+      this.user.speakLang = lang;
+      this.user.translationConsent = true;
     }
+    this.renderAutoMessagesModalList(lang);
+    await this.api('/api/btalk/me/update', { method: 'POST', body: { speakLang: lang, translationConsent: true } });
+  },
+
+  renderAutoMessagesModalList(lang) {
+    const list = document.getElementById('btAutoMsgsList');
+    if (!list) return;
+    const items = this.getSmartReplyPresets(lang);
+    list.innerHTML = items.map((txt, idx) =>
+      `<button type="button" class="bt-auto-msg-btn" onclick="BTalkApp.sendSmartReply(${idx})">${escapeHtml(txt)} <span>➤</span></button>`
+    ).join('');
+  },
+
+  toggleSmartRepliesBar() {
+    this.openAutoMessagesModal();
   },
 
   renderSmartReplies() {
+    // Keep inline strip hidden so Automatic Messages live cleanly inside ➕ -> ⚡ Automatic Messages
     const row = document.getElementById('btSmartReplyRow');
-    if (!row) return;
+    if (row) {
+      row.classList.add('hidden');
+      row.innerHTML = '';
+    }
     const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
-    const items = this.getSmartReplyPresets(lang);
-    row.innerHTML = items.map((txt, idx) =>
-      `<button type="button" class="assist-phrase-chip" onclick="BTalkApp.sendSmartReply(${idx})">${escapeHtml(txt)}</button>`
-    ).join('') + `<button type="button" class="assist-phrase-chip" style="opacity:0.75;" onclick="BTalkApp.toggleSmartRepliesBar(false)">✕</button>`;
+    this.renderAutoMessagesModalList(lang);
   },
 
   async sendSmartReply(idx) {
     if (!this.activeConvId) return;
-    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const lang = document.getElementById('btAutoMsgLangSelect')?.value || document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
     const text = this.getSmartReplyPresets(lang)[idx];
     if (!text) return;
-    document.getElementById('btSmartReplyRow')?.classList.add('hidden');
+    this.closeModal('btAutoMsgsModal');
     const { ok, data } = await this.api('/api/btalk/messages/send', {
       method: 'POST',
       body: { conversationId: this.activeConvId, kind: 'text', text, lang }
@@ -1799,9 +1858,9 @@ const BTalkApp = {
               ${m.editedAt ? '<span>edited</span>' : ''}
               <span>${escapeHtml(time)}</span>
               <span>${readTicks}</span>
-              ${!isDeleted ? `<button type="button" class="bt-msg-more-btn" onclick="BTalkApp.openMsgOptionsMenu('${m.id}', event)" title="Message Options" aria-label="Message Options">⋯ ▾</button>` : ''}
             </div>
           </div>
+          ${!isDeleted ? `<button type="button" class="bt-msg-opt-pill" onclick="BTalkApp.openMsgOptionsMenu('${m.id}', event)" title="Message Options">Options ▾</button>` : ''}
         </div>
       `;
     }).join('');
