@@ -838,6 +838,17 @@ const BTalkApp = {
     await this.openConversation(data.conversation.id);
   },
 
+  openSmartTopMenu(ev) {
+    // Opens the right-hand menu relevant to the active screen (Chat menu if inside chat, AI menu if in AI, else BTalk menu)
+    if (this.aiOpen && document.getElementById('btAiMoreMenu')) {
+      return this.toggleMenu('btAiMoreMenu', ev);
+    }
+    if (this.activeConvId && document.getElementById('btWorkspace')?.classList.contains('mobile-chat-open') && document.getElementById('btChatMoreMenu')) {
+      return this.toggleMenu('btChatMoreMenu', ev);
+    }
+    return this.toggleMenu('btSideMoreMenu', ev);
+  },
+
   toggleMenu(menuId, ev) {
     if (ev) {
       ev.stopPropagation();
@@ -1221,14 +1232,14 @@ const BTalkApp = {
         const uidArg = u.userId ? `'${u.userId}'` : 'null';
         return `
           <div class="bt-clean-call-row">
-            <div class="bt-clean-call-left" onclick="BTalkApp.openCallChoiceByIndex(${idx})">
+            <div class="bt-clean-call-left">
               <div class="bt-avatar">
                 ${av}
                 ${u.online ? '<span class="bt-online-dot"></span>' : ''}
               </div>
               <div style="min-width:0;flex:1;">
                 <div class="bt-conv-name">${escapeHtml(u.displayName)}</div>
-                <div class="bt-conv-preview">${escapeHtml(u.phone || 'Tap to Audio or Video Call')}</div>
+                <div class="bt-conv-preview">${escapeHtml(u.phone || 'BTalk Contact')}</div>
               </div>
             </div>
             <div class="bt-clean-call-btns">
@@ -1295,6 +1306,7 @@ const BTalkApp = {
 
     this.updateActiveChatHeader();
     this.syncChatLangBar();
+    this.updateComposerSendState();
     this.renderMessages();
     this.renderConversationsList();
     this.markConversationRead(convId);
@@ -1940,6 +1952,26 @@ const BTalkApp = {
     document.getElementById('btReplyBanner')?.classList.add('hidden');
   },
 
+  updateComposerSendState() {
+    const inp = document.getElementById('btMsgInput');
+    const hasText = Boolean((inp?.value || '').trim().length > 0);
+    const sendBtn = document.getElementById('btSendMsgBtn');
+    const micBtn = document.getElementById('btVoiceNoteBtn');
+    const camBtn = document.getElementById('btCameraBtn');
+    const showSend = hasText || this.isRecordingVoice;
+    if (sendBtn) sendBtn.classList.toggle('hidden', !showSend);
+    if (micBtn) micBtn.classList.toggle('hidden', showSend);
+    if (camBtn) camBtn.classList.toggle('hidden', this.isRecordingVoice);
+  },
+
+  onComposerPrimarySend() {
+    if (this.isRecordingVoice) {
+      this.finishAndSendVoiceNote();
+      return;
+    }
+    this.sendMessage();
+  },
+
   async sendMessage() {
     const inp = document.getElementById('btMsgInput');
     const text = inp?.value.trim();
@@ -1953,10 +1985,12 @@ const BTalkApp = {
       if (!ok) return showToast(data.error || 'Edit failed');
       inp.value = '';
       this.clearComposerMode();
+      this.updateComposerSendState();
       return;
     }
 
     inp.value = '';
+    this.updateComposerSendState();
     const speakLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
     let finalText = text;
     const detected = this.detectQuickTextScript(text);
@@ -2014,23 +2048,49 @@ const BTalkApp = {
     reader.readAsDataURL(file);
   },
 
+  finishAndSendVoiceNote() {
+    if (!this.isRecordingVoice || !this.voiceRecorder) return;
+    this._cancelVoiceFlag = false;
+    this.voiceRecorder.stop();
+    this.stopVoiceRecUi();
+  },
+
+  cancelVoiceNoteRecording() {
+    if (!this.isRecordingVoice || !this.voiceRecorder) return;
+    this._cancelVoiceFlag = true;
+    this.voiceRecorder.stop();
+    this.stopVoiceRecUi();
+    showToast('🗑️ Voice recording cancelled');
+  },
+
+  stopVoiceRecUi() {
+    this.isRecordingVoice = false;
+    if (this._voiceRecInterval) {
+      clearInterval(this._voiceRecInterval);
+      this._voiceRecInterval = null;
+    }
+    document.getElementById('btVoiceNoteBtn')?.classList.remove('recording');
+    document.getElementById('btVoiceRecBar')?.classList.add('hidden');
+    this.updateComposerSendState();
+  },
+
   async toggleVoiceNoteRecording() {
     if (!this.activeConvId) return;
     const btn = document.getElementById('btVoiceNoteBtn');
     if (this.isRecordingVoice && this.voiceRecorder) {
-      this.voiceRecorder.stop();
-      this.isRecordingVoice = false;
-      btn?.classList.remove('recording');
+      this.finishAndSendVoiceNote();
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.voiceChunks = [];
+      this._cancelVoiceFlag = false;
       const mr = new MediaRecorder(stream);
       this.voiceRecorder = mr;
       mr.ondataavailable = (ev) => { if (ev.data.size > 0) this.voiceChunks.push(ev.data); };
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (this._cancelVoiceFlag) return;
         const blob = new Blob(this.voiceChunks, { type: mr.mimeType || 'audio/webm' });
         if (blob.size > 950 * 1024) return showToast('Voice note too long (>950 KB).');
         const reader = new FileReader();
@@ -2050,9 +2110,20 @@ const BTalkApp = {
       mr.start();
       this.isRecordingVoice = true;
       btn?.classList.add('recording');
-      showToast('🎙️ Recording voice note... Click mic again to send.');
+      const recBar = document.getElementById('btVoiceRecBar');
+      const recTimer = document.getElementById('btVoiceRecTimer');
+      if (recBar) recBar.classList.remove('hidden');
+      let sec = 0;
+      if (recTimer) recTimer.textContent = '0:00 Recording voice... Tap ➤ to send';
+      this._voiceRecInterval = setInterval(() => {
+        sec += 1;
+        const m = Math.floor(sec / 60);
+        const s = String(sec % 60).padStart(2, '0');
+        if (recTimer) recTimer.textContent = `${m}:${s} Recording voice... Tap ➤ to send`;
+      }, 1000);
+      this.updateComposerSendState();
     } catch (_) {
-      showToast('Microphone permission is required for voice notes.');
+      showToast('Microphone permission is required for voice messages.');
     }
   },
 

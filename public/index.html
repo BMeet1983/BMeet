@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.5">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.5">
-  <link rel="stylesheet" href="/css/shell.css?v=2.5">
+  <link rel="stylesheet" href="/styles.css?v=2.6">
+  <link rel="stylesheet" href="/css/btalk.css?v=2.6">
+  <link rel="stylesheet" href="/css/shell.css?v=2.6">
 </head>
 <body>
 
@@ -76,14 +76,15 @@
         <option value="hi">🌐 हिन्दी</option>
       </select>
 
-      <button class="icon-pill" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Mode">☀️</button>
-      <button class="btn btn-orange-soft btn-sm pwa-install-chip" id="topInstallAppBtn" onclick="triggerPwaInstall()" title="Install BMeet &amp; BTalk App on your device">📲 Install App</button>
-
-      <!-- Single Unified Account / Profile at TOP RIGHT -->
+      <!-- Order requested: Profile first, then Dark/Light Mode, then Top-Right ⋮ Menu -->
       <button class="bimi-profile-btn" id="topProfileBtn" onclick="BTalkApp.openProfileModal()" title="Unified BMeet &amp; BTalk Profile">
         <span class="bimi-profile-avatar" id="topProfileAvatar">👤</span>
         <span class="bimi-profile-name" id="topProfileName">Sign In</span>
       </button>
+
+      <button class="icon-pill" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Mode">☀️</button>
+      <button class="icon-pill" id="topUniversalMenuBtn" onclick="BTalkApp.openSmartTopMenu(event)" title="Menu" aria-label="Menu">⋮</button>
+      <button class="btn btn-orange-soft btn-sm pwa-install-chip" id="topInstallAppBtn" onclick="triggerPwaInstall()" title="Install BMeet &amp; BTalk App on your device">📲 Install App</button>
     </div>
   </div>
 
@@ -1031,7 +1032,7 @@
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAddContactModal()">🔍 Find User by ID</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 Copy ID (<span id="btMyIdBadge">BIMI-1001</span>)</button>
-                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v2.5</div>
+                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v2.6</div>
               </div>
             </div>
           </div>
@@ -1186,17 +1187,16 @@
             </div>
           </div>
 
-          <!-- Top-Right Corner (Single Line, Never Wraps): Direct Voice Call + Video Call + ⋮ Menu -->
+          <!-- Top-Right Corner ONLY: Single ⋮ Menu (No left/extra call icons taking space; Audio/Video Call inside ⋮ & Calls tab) -->
           <div class="bt-chat-head-actions">
-            <button type="button" class="bt-icon-circle bt-direct-call-ico" onclick="BTalkApp.startChatToMeet('voice')" title="Direct Voice Call" aria-label="Direct Voice Call">📞</button>
-            <button type="button" class="bt-icon-circle bt-direct-vid-ico" onclick="BTalkApp.startChatToMeet('video')" title="Direct Video Call" aria-label="Direct Video Call">📹</button>
             <div class="bt-dd-wrap">
               <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" title="Chat Menu" aria-label="Chat Menu">⋮</button>
               <div id="btChatMoreMenu" class="bt-dd-menu hidden">
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 Contact Profile</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 Audio Call</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 Video Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ Screen Share Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('text-voice')">✍️ Text-to-Voice Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('group-meet')">👥 Group Call / BMeet</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('group-meet')">👥 Group Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleChatToolsBar()">🌐 Toggle Language Bar</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.summarizeActiveChat()">✨ AI Chat Summary</button>
                 <div class="bt-dd-inline-row">
@@ -1281,10 +1281,16 @@
             <span id="btReplyBannerText"></span>
             <button class="btn btn-ghost btn-xxs" onclick="BTalkApp.clearComposerMode()">✕</button>
           </div>
+          <div id="btVoiceRecBar" class="bt-voice-rec-bar hidden">
+            <span class="bt-rec-dot"></span>
+            <span id="btVoiceRecTimer" style="font-weight:800;font-size:0.84rem;">0:00 Recording voice...</span>
+            <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.cancelVoiceNoteRecording()">🗑️ Cancel</button>
+          </div>
           <div class="bt-composer">
             <input type="file" id="btFileInput" class="hidden" accept="image/*,.pdf,.txt,.doc,.docx,.csv,.md" onchange="BTalkApp.handleFileSelected(event)">
+            <input type="file" id="btCameraInput" class="hidden" accept="image/*" capture="environment" onchange="BTalkApp.handleFileSelected(event)">
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="More &amp; Automatic Messages" aria-label="Attach or Quick Messages">➕</button>
+              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="Documents &amp; Automatic Messages" aria-label="Attach or Quick Messages">➕</button>
               <div id="btAttachMenu" class="bt-dd-menu bt-dd-up hidden">
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ Automatic Messages ▸</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📎 Photo / Document</button>
@@ -1292,9 +1298,10 @@
                 <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>
               </div>
             </div>
-            <input type="text" id="btMsgInput" placeholder="Message" oninput="BTalkApp.onTypingInput()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
-            <button type="button" class="bt-icon-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Note">🎙️</button>
-            <button type="button" class="btn btn-teal btn-sm wa-send-btn" onclick="BTalkApp.sendMessage()" aria-label="Send">➤</button>
+            <input type="text" id="btMsgInput" placeholder="Message" oninput="BTalkApp.onTypingInput();BTalkApp.updateComposerSendState()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
+            <button type="button" class="bt-icon-btn bt-cam-btn" id="btCameraBtn" onclick="document.getElementById('btCameraInput').click()" title="Open Camera" aria-label="Camera">📷</button>
+            <button type="button" class="bt-big-mic-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Message" aria-label="Record Voice Message">🎙️</button>
+            <button type="button" class="btn btn-teal btn-sm wa-send-btn hidden" id="btSendMsgBtn" onclick="BTalkApp.onComposerPrimarySend()" aria-label="Send">➤</button>
           </div>
         </div>
       </div>
@@ -2007,14 +2014,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.5"></script>
-<script src="/js/android-app.js?v=2.5"></script>
-<script src="/js/i18n.js?v=2.5"></script>
-<script src="/js/webrtc.js?v=2.5"></script>
-<script src="/js/voice-ai.js?v=2.5"></script>
-<script src="/js/native-contacts.js?v=2.5"></script>
-<script src="/js/app.js?v=2.5"></script>
-<script src="/js/btalk.js?v=2.5"></script>
-<script src="/js/shell.js?v=2.5"></script>
+<script src="/flavor.js?v=2.6"></script>
+<script src="/js/android-app.js?v=2.6"></script>
+<script src="/js/i18n.js?v=2.6"></script>
+<script src="/js/webrtc.js?v=2.6"></script>
+<script src="/js/voice-ai.js?v=2.6"></script>
+<script src="/js/native-contacts.js?v=2.6"></script>
+<script src="/js/app.js?v=2.6"></script>
+<script src="/js/btalk.js?v=2.6"></script>
+<script src="/js/shell.js?v=2.6"></script>
 </body>
 </html>

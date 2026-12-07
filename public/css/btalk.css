@@ -2189,3 +2189,56 @@ body.assist-text-mode #manualVoiceInput {
   color: #B91C1C !important;
   border-color: #EF4444 !important;
 }
+
+/* Bigger Direct Voice Mic Button, Camera Button & Live Recording Strip in Chat Composer */
+.bt-big-mic-btn {
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: linear-gradient(135deg, #4F46E5, #7C3AED) !important;
+  color: #FFFFFF !important;
+  font-size: 1.32rem !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.42);
+  transition: transform 0.12s ease;
+}
+.bt-big-mic-btn:active {
+  transform: scale(0.94);
+}
+.bt-cam-btn {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  border-radius: 12px !important;
+  font-size: 1.1rem !important;
+}
+.bt-voice-rec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: var(--text);
+}
+.bt-rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #EF4444;
+  flex-shrink: 0;
+  animation: btRecPulse 1s infinite;
+}
+@keyframes btRecPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}

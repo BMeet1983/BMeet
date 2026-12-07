@@ -839,17 +839,19 @@
     flex-shrink: 0;
   }
   .bt-chat-header {
-    flex-wrap: wrap;
+    flex-wrap: nowrap !important;
     gap: 8px;
     padding: 8px 10px !important;
   }
   .bt-chat-head-actions {
-    width: 100%;
-    max-width: 100%;
+    width: auto !important;
+    max-width: none !important;
+    flex-shrink: 0 !important;
+    margin-left: auto;
     display: flex;
     gap: 5px;
-    overflow-x: auto;
-    padding-bottom: 2px;
+    overflow: visible !important;
+    padding-bottom: 0;
   }
   .bt-chat-head-actions .btn {
     flex-shrink: 0;
