@@ -2242,3 +2242,51 @@ body.assist-text-mode #manualVoiceInput {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.8); }
 }
+
+/* Inline Video Attachment & Top Delete 3-Option Sheet */
+.bt-att-video {
+  max-width: min(260px, 100%);
+  max-height: 240px;
+  border-radius: 10px;
+  display: block;
+  margin-top: 4px;
+  background: #000000;
+}
+.bt-top-del-btn {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+.bt-del-opt-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.bt-del-opt-btn > span:first-child {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+.bt-del-opt-btn > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bt-del-opt-btn strong {
+  font-size: 0.85rem;
+}
+.bt-del-opt-btn small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.bt-del-opt-btn.danger {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.1);
+}

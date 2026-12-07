@@ -773,7 +773,7 @@ const BTalkApp = {
       const isOnline = c.type === 'direct' && c.otherUser?.online;
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const preview = c.lastMessage
-        ? (c.lastMessage.kind === 'voice' ? '🎙 Voice Note' : c.lastMessage.kind === 'image' ? '🖼️ Photo' : c.lastMessage.kind === 'file' ? '📎 Document' : c.lastMessage.text)
+        ? (c.lastMessage.kind === 'voice' ? '🎙 Voice Note' : c.lastMessage.kind === 'audio' ? '🎵 Audio' : c.lastMessage.kind === 'video' ? '🎬 Video' : c.lastMessage.kind === 'image' ? '🖼️ Photo' : c.lastMessage.kind === 'file' ? '📄 Document' : c.lastMessage.text)
         : (c.savedPhone || 'Tap to message');
       return `
         <div class="bt-conv-item ${isActive ? 'active' : ''}" onclick="BTalkApp.openConversation('${c.id}')">
@@ -1834,12 +1834,14 @@ const BTalkApp = {
         if (m.text) {
           bodyHtml += `<div>${escapeHtml(m.text)}</div>`;
         }
-        if (m.kind === 'voice' && m.attachment?.dataUrl) {
+        if ((m.kind === 'voice' || m.kind === 'audio') && m.attachment?.dataUrl) {
           bodyHtml += `<audio controls src="${m.attachment.dataUrl}" style="max-width:240px;margin-top:6px;"></audio>`;
+        } else if (m.kind === 'video' && m.attachment?.dataUrl) {
+          bodyHtml += `<video controls playsinline src="${m.attachment.dataUrl}" class="bt-att-video"></video>`;
         } else if (m.kind === 'image' && m.attachment?.dataUrl) {
           bodyHtml += `<img src="${m.attachment.dataUrl}" alt="${escapeHtml(m.attachment.name)}" class="bt-att-img">`;
         } else if (m.kind === 'file' && m.attachment?.dataUrl) {
-          bodyHtml += `<a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" class="bt-att-file">📎 ${escapeHtml(m.attachment.name)}</a>`;
+          bodyHtml += `<a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" class="bt-att-file">📄 ${escapeHtml(m.attachment.name)}</a>`;
         }
         if (m.kind === 'meet-invite' && m.meetMeta?.roomCode) {
           const modeLabel = m.meetMeta.mode === 'voice' ? 'Voice Call' : m.meetMeta.mode === 'video' ? 'Video Call' : 'BMeet Group Meeting';
@@ -1905,7 +1907,7 @@ const BTalkApp = {
       { ico: '📌', lbl: 'Pin Message', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.pinMessage('${m.id}')` },
       { ico: '↪️', lbl: 'Forward', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openForwardModal('${m.id}')` },
       (mine && m.kind === 'text') ? { ico: '✏️', lbl: 'Edit', fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.startEditMessage('${m.id}')` } : null,
-      mine ? { ico: '🗑️', lbl: 'Delete', danger: true, fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.deleteMessage('${m.id}')` } : null
+      { ico: '🗑️', lbl: 'Delete', danger: true, fn: `BTalkApp.closeModal('btMsgOptionsModal');BTalkApp.openDeleteOptionsModal('${m.id}')` }
     ].filter(Boolean);
     list.innerHTML = rows.map((r) =>
       `<button type="button" class="${r.danger ? 'danger' : ''}" onclick="${r.fn}"><span>${r.ico}</span><span>${r.lbl}</span></button>`
@@ -1958,10 +1960,12 @@ const BTalkApp = {
     const sendBtn = document.getElementById('btSendMsgBtn');
     const micBtn = document.getElementById('btVoiceNoteBtn');
     const camBtn = document.getElementById('btCameraBtn');
+    const galBtn = document.getElementById('btGalleryBtn');
     const showSend = hasText || this.isRecordingVoice;
     if (sendBtn) sendBtn.classList.toggle('hidden', !showSend);
     if (micBtn) micBtn.classList.toggle('hidden', showSend);
     if (camBtn) camBtn.classList.toggle('hidden', this.isRecordingVoice);
+    if (galBtn) galBtn.classList.toggle('hidden', this.isRecordingVoice);
   },
 
   onComposerPrimarySend() {
@@ -2020,30 +2024,92 @@ const BTalkApp = {
     if (!ok) showToast(data.error || 'Failed to send message');
   },
 
-  async deleteMessage(msgId) {
-    const { ok, data } = await this.api('/api/btalk/messages/delete', { method: 'POST', body: { messageId: msgId } });
-    if (!ok) showToast(data.error || 'Could not delete message');
+  openDeleteOptionsModal(msgId = null) {
+    if (!this.activeConvId) return;
+    const myId = this.user?.id;
+    let targetMsg = msgId ? this.messages.find((m) => m.id === msgId) : null;
+    if (!targetMsg) {
+      // Top Delete button targets the latest non-deleted message (preferring user's own last sent message)
+      targetMsg = [...this.messages].reverse().find((m) => !m.deletedAt && m.senderId === myId)
+        || [...this.messages].reverse().find((m) => !m.deletedAt)
+        || null;
+    }
+    this._deleteTargetMsgId = targetMsg ? targetMsg.id : null;
+    const sub = document.getElementById('btDeleteTargetSub');
+    if (sub) {
+      sub.textContent = targetMsg
+        ? `Selected: "${(targetMsg.text || `[${targetMsg.kind}]`).slice(0, 60)}"`
+        : 'No individual message selected — you can clear all messages in this chat.';
+    }
+    const delEveryBtn = document.getElementById('btDelEveryoneBtn');
+    const delMeBtn = document.getElementById('btDelForMeBtn');
+    if (delEveryBtn) delEveryBtn.classList.toggle('hidden', !targetMsg || targetMsg.senderId !== myId);
+    if (delMeBtn) delMeBtn.classList.toggle('hidden', !targetMsg);
+    document.getElementById('btDeleteOptionsModal')?.classList.remove('hidden');
   },
 
-  async handleFileSelected(e) {
+  async executeDeleteChoice(mode) {
+    this.closeModal('btDeleteOptionsModal');
+    if (!this.activeConvId) return;
+    if (mode === 'all') {
+      const { ok, data } = await this.api('/api/btalk/conversations/clear', {
+        method: 'POST',
+        body: { conversationId: this.activeConvId, scope: 'everyone' }
+      });
+      if (!ok) return showToast(data?.error || 'Could not clear chat');
+      this.messages = [];
+      this.renderMessages();
+      this.loadConversations();
+      showToast('🧹 All messages deleted from this chat!');
+      return;
+    }
+    if (!this._deleteTargetMsgId) return showToast('No message to delete.');
+    await this.deleteMessage(this._deleteTargetMsgId, mode === 'me' ? 'me' : 'everyone');
+  },
+
+  async deleteMessage(msgId, scope = 'everyone') {
+    const { ok, data } = await this.api('/api/btalk/messages/delete', {
+      method: 'POST',
+      body: { messageId: msgId, scope }
+    });
+    if (!ok) return showToast(data.error || 'Could not delete message');
+    if (scope === 'me') {
+      this.messages = this.messages.filter((m) => m.id !== msgId);
+      this.renderMessages();
+      this.loadConversations();
+      showToast('👤 Deleted for you');
+    } else {
+      showToast('🗑️ Deleted for everyone');
+    }
+  },
+
+  async handleFileSelected(e, explicitKind = 'auto') {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !this.activeConvId) return;
-    if (file.size > 950 * 1024) return showToast('Please choose a file under 950 KB.');
+    if (file.size > 7 * 1024 * 1024) return showToast('Please choose a file under 7 MB.');
+
+    let kind = explicitKind;
+    if (!kind || kind === 'auto') {
+      if (file.type.startsWith('image/')) kind = 'image';
+      else if (file.type.startsWith('video/')) kind = 'video';
+      else if (file.type.startsWith('audio/')) kind = 'audio';
+      else kind = 'file';
+    }
+    showToast(`📤 Sending ${kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Document'}...`);
 
     const reader = new FileReader();
     reader.onload = async () => {
-      const isImg = file.type.startsWith('image/');
       const { ok, data } = await this.api('/api/btalk/messages/send', {
         method: 'POST',
         body: {
           conversationId: this.activeConvId,
-          kind: isImg ? 'image' : 'file',
-          text: isImg ? '' : file.name,
-          attachment: { name: file.name, mime: file.type, size: file.size, dataUrl: reader.result }
+          kind,
+          text: (kind === 'image' || kind === 'video') ? '' : file.name,
+          attachment: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl: reader.result }
         }
       });
-      if (!ok) showToast(data.error || 'Upload failed');
+      if (!ok) showToast(data?.error || 'Upload failed');
     };
     reader.readAsDataURL(file);
   },

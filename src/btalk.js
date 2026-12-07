@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const { UnifiedStore, PLAN_QUOTAS } = require('./store');
 
 const SUPPORTED_LANGS = ['bn', 'en', 'hi', 'te', 'ta', 'mr', 'gu', 'kn', 'ml', 'pa', 'ur', 'es', 'fr', 'ar'];
-const MAX_ATTACHMENT_BYTES = 1.4 * 1024 * 1024; // ~1.4 MB base64 cap for voice notes / images / docs
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // ~10 MB base64 cap (~7.5 MB raw photos/videos/audio/docs)
 
 function normalizePhone(countryCode, phone) {
   const cc = '+' + String(countryCode || '+91').replace(/[^0-9]/g, '').slice(0, 4);
@@ -379,7 +379,11 @@ function createBTalkModule(deps) {
       ? (members.find((m) => m.id !== viewerId) || members[0])
       : null;
     const nowMs = Date.now();
-    const msgs = store.db.messages.filter((m) => m.conversationId === conv.id && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs));
+    const msgs = store.db.messages.filter(
+      (m) => m.conversationId === conv.id &&
+        !(m.hiddenFor || []).includes(viewerId) &&
+        (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs)
+    );
     const last = msgs.length ? msgs[msgs.length - 1] : null;
     const pinnedRaw = conv.pinnedMessageId ? msgs.find((m) => m.id === conv.pinnedMessageId && !m.deletedAt) : null;
     const unreadCount = msgs.filter(
@@ -2354,7 +2358,7 @@ function createBTalkModule(deps) {
 
       const nowMs = Date.now();
       const msgs = store.db.messages
-        .filter((m) => m.conversationId === conv.id && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
+        .filter((m) => m.conversationId === conv.id && !(m.hiddenFor || []).includes(user.id) && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
         .slice(-150)
         .map(serializeMessage);
       return sendJson(res, 200, {
@@ -2377,13 +2381,13 @@ function createBTalkModule(deps) {
           }
         }
 
-        const kind = ['text', 'voice', 'image', 'file', 'meet-invite'].includes(body.kind) ? body.kind : 'text';
+        const kind = ['text', 'voice', 'audio', 'video', 'image', 'file', 'meet-invite'].includes(body.kind) ? body.kind : 'text';
         const text = String(body.text || '').trim().slice(0, 2000);
         let attachment = null;
         if (body.attachment && typeof body.attachment === 'object') {
           const dataUrl = String(body.attachment.dataUrl || '');
           if (dataUrl.length > MAX_ATTACHMENT_BYTES) {
-            return sendJson(res, 413, { error: 'Attachment exceeds 1 MB limit.' });
+            return sendJson(res, 413, { error: 'Attachment exceeds 7 MB limit.' });
           }
           attachment = {
             name: String(body.attachment.name || 'attachment').slice(0, 120),
@@ -2460,18 +2464,61 @@ function createBTalkModule(deps) {
     if (pathname === '/api/btalk/messages/delete' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const msg = store.db.messages.find((m) => m.id === body.messageId && m.senderId === user.id);
+        const scope = body.scope === 'me' ? 'me' : 'everyone';
+        const msg = store.db.messages.find((m) => m.id === body.messageId);
         if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+        const conv = store.db.conversations.find((c) => c.id === msg.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+
+        if (scope === 'me') {
+          if (!Array.isArray(msg.hiddenFor)) msg.hiddenFor = [];
+          if (!msg.hiddenFor.includes(user.id)) msg.hiddenFor.push(user.id);
+          store.saveNow();
+          return sendJson(res, 200, { ok: true, scope: 'me', messageId: msg.id });
+        }
+
+        if (msg.senderId !== user.id) {
+          return sendJson(res, 403, { error: 'You can only delete your own messages for everyone.' });
+        }
 
         msg.deletedAt = new Date().toISOString();
         msg.text = '';
         msg.attachment = null;
         store.saveNow();
 
-        const conv = store.db.conversations.find((c) => c.id === msg.conversationId);
         const serialized = serializeMessage(msg);
-        if (conv) pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serialized });
-        return sendJson(res, 200, { ok: true, message: serialized });
+        pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serialized });
+        return sendJson(res, 200, { ok: true, scope: 'everyone', message: serialized });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Clear / Delete All Messages in a Conversation (Delete All option)
+    if (pathname === '/api/btalk/conversations/clear' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const scope = body.scope === 'everyone' ? 'everyone' : 'me';
+        let affected = 0;
+        for (const m of store.db.messages) {
+          if (m.conversationId !== conv.id) continue;
+          if (!Array.isArray(m.hiddenFor)) m.hiddenFor = [];
+          if (!m.hiddenFor.includes(user.id)) {
+            m.hiddenFor.push(user.id);
+            affected += 1;
+          }
+          if (scope === 'everyone' && m.senderId === user.id && !m.deletedAt) {
+            m.deletedAt = new Date().toISOString();
+            m.text = '';
+            m.attachment = null;
+            pushToUsers(conv.memberIds, 'message-updated', { conversationId: conv.id, message: serializeMessage(m) });
+          }
+        }
+        if (scope === 'everyone') conv.pinnedMessageId = null;
+        store.saveNow();
+        return sendJson(res, 200, { ok: true, scope, affected });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
