@@ -828,7 +828,54 @@ async function run() {
     assert.ok(homeHtml.raw.includes('shareOnBTalk') && homeHtml.raw.includes('shareOnLinkedIn') && homeHtml.raw.includes('btChatLangBar') && homeHtml.raw.includes('btOtpWizard'));
 
     console.log('PASS [13/13] BTalk Passwordless Phone OTP Onboarding (Intro -> Phone -> OTP -> Photo -> Names), Clean Single-B Logo & Multi-App Share Sheet');
-    console.log('\nALL 13 END-TO-END SUITES PASSED SUCCESSFULLY!');
+
+    // ==================== 14. SECURITY PIN LOCK, DISAPPEARING TIMER, AI SCAM SHIELD, PIN MESSAGE & AI CHAT SUMMARY ====================
+    // Set 4-digit Security PIN & verify wrong/correct PIN
+    const pinSet = await req('POST', '/api/btalk/me/pin-set', { enabled: true, pin: '2468' }, tok1);
+    assert.strictEqual(pinSet.status, 200);
+    assert.strictEqual(pinSet.json.appLockEnabled, true);
+    const badPin = await req('POST', '/api/btalk/me/pin-verify', { pin: '9999' }, tok1);
+    assert.strictEqual(badPin.status, 401);
+    const goodPin = await req('POST', '/api/btalk/me/pin-verify', { pin: '2468' }, tok1);
+    assert.strictEqual(goodPin.status, 200);
+    assert.strictEqual(goodPin.json.verified, true);
+    const pinOff = await req('POST', '/api/btalk/me/pin-set', { enabled: false }, tok1);
+    assert.strictEqual(pinOff.status, 200);
+
+    // Update Email & Phone in Profile
+    const profEmail = await req('POST', '/api/btalk/me/update', { email: 'shyam@bct.in' }, tok1);
+    assert.strictEqual(profEmail.status, 200);
+    assert.strictEqual(profEmail.json.user.email, 'shyam@bct.in');
+
+    // Enable Disappearing Timer (30 sec), send AI Scam-flagged message, Pin message & run 1-Tap AI Chat Summary
+    const convList14 = await req('GET', '/api/btalk/conversations', null, tok1);
+    const conv14Id = convList14.json.conversations[0].id;
+    const timerRes = await req('POST', '/api/btalk/conversations/timer', { conversationId: conv14Id, disappearSec: 30 }, tok1);
+    assert.strictEqual(timerRes.status, 200);
+    assert.strictEqual(timerRes.json.disappearSec, 30);
+
+    const scamMsg = await req('POST', '/api/btalk/messages/send', {
+      conversationId: conv14Id,
+      kind: 'text',
+      text: 'Urgent! Your KYC expired, please send your OTP now or bank account will be blocked.'
+    }, tok1);
+    assert.strictEqual(scamMsg.status, 201);
+    assert.ok(scamMsg.json.message.scamWarning && scamMsg.json.message.scamWarning.flagged === true);
+    assert.ok(scamMsg.json.message.expiresAt);
+
+    const pinMsg = await req('POST', '/api/btalk/messages/pin', { conversationId: conv14Id, messageId: scamMsg.json.message.id }, tok1);
+    assert.strictEqual(pinMsg.status, 200);
+    assert.strictEqual(pinMsg.json.conversation.pinnedMessage.id, scamMsg.json.message.id);
+
+    const sumRes = await req('POST', '/api/btalk/conversations/summarize', { conversationId: conv14Id, targetLang: 'bn' }, tok1);
+    assert.strictEqual(sumRes.status, 200);
+    assert.ok(sumRes.json.summary && sumRes.json.summary.summary);
+
+    // Verify dedicated Profile view, PIN lock overlay, Screen Share & new tools in HTML
+    assert.ok(homeHtml.raw.includes('myProfileView') && homeHtml.raw.includes('btPinLockOverlay') && homeHtml.raw.includes('startScreenShareCall') && homeHtml.raw.includes('btChatTimerSelect'));
+
+    console.log('PASS [14/14] BTalk Security PIN Lock, Profile Phone/Email, Disappearing Timer, AI Scam Shield, Pinned Messages, Screen Share & AI Chat Summary');
+    console.log('\nALL 14 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();
     try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}

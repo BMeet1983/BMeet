@@ -248,6 +248,7 @@ const BimiShell = {
       'contact-profile': '/contacts',
       'notifications': '/notifications',
       'settings': '/settings',
+      'profile': '/profile',
       'admin': '/admin',
       'admin-login': '/admin/login'
     };
@@ -276,6 +277,7 @@ const BimiShell = {
       'contactProfileView',
       'notificationsView',
       'settingsView',
+      'myProfileView',
       'adminAppView'
     ];
     viewIds.forEach((id) => document.getElementById(id)?.classList.add('hidden'));
@@ -321,6 +323,11 @@ const BimiShell = {
     } else if (route === 'settings') {
       document.getElementById('settingsView')?.classList.remove('hidden');
       this.syncSettingsDropdowns();
+    } else if (route === 'profile') {
+      document.getElementById('myProfileView')?.classList.remove('hidden');
+      if (typeof BTalkApp !== 'undefined' && typeof BTalkApp.renderMyProfilePage === 'function') {
+        BTalkApp.renderMyProfilePage();
+      }
     } else if (route === 'admin' || route === 'admin-login') {
       // Company Admin Panel is strictly web-URL only (/admin/login) — never exposed inside the customer Android APK
       if (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative()) {
@@ -381,7 +388,7 @@ const BimiShell = {
         { ico: '📱', lbl: 'Contacts', active: this.currentRoute === 'contacts' || this.currentRoute === 'contact-profile', fn: "BimiShell.navigate('contacts',{navCtx:'bitk'})" },
         { ico: '📞', lbl: 'Calls', active: this.currentRoute === 'bitk-calls', fn: "BimiShell.navigate('bitk-calls',{navCtx:'bitk'})" },
         { ico: '🔔', lbl: 'Alerts', badge: unreadAlerts, active: this.currentRoute === 'notifications', fn: "BimiShell.navigate('notifications',{navCtx:'bitk'})" },
-        { ico: '⚙️', lbl: 'Settings', active: this.currentRoute === 'settings', fn: "BimiShell.navigate('settings',{navCtx:'bitk'})" }
+        { ico: '👤', lbl: 'Profile', active: this.currentRoute === 'profile', fn: "BimiShell.navigate('profile',{navCtx:'bitk'})" }
       ];
     } else if (this.navCtx === 'bmit') {
       // Dynamic BMeet 5-Slot Navigation

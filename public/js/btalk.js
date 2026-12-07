@@ -197,6 +197,9 @@ const BTalkApp = {
       if (idEl) idEl.textContent = this.user.btalkId;
       this.autoTranslateThread = Boolean(this.user.translationConsent);
       this.syncChatLangBar();
+      if (this.user.appLockEnabled && sessionStorage.getItem('btalk_pin_unlocked') !== '1') {
+        this.lockAppWithPin();
+      }
     } else {
       gate.classList.remove('hidden');
       ws.classList.add('hidden');
@@ -624,6 +627,14 @@ const BTalkApp = {
       this.loadConversations();
     });
 
+    es.addEventListener('conversation-updated', (e) => {
+      const { conversationId } = JSON.parse(e.data);
+      this.loadConversations();
+      if (conversationId && conversationId === this.activeConvId) {
+        this.openConversation(conversationId);
+      }
+    });
+
     es.addEventListener('incoming-call', (e) => {
       const payload = JSON.parse(e.data);
       this.showIncomingCall(payload);
@@ -1007,10 +1018,105 @@ const BTalkApp = {
       aEl.classList.toggle('btn-teal-soft', this.autoTranslateThread);
       aEl.classList.toggle('btn-outline', !this.autoTranslateThread);
     }
+    const tEl = document.getElementById('btChatTimerSelect');
+    if (tEl && this.activeConv) {
+      tEl.value = String(this.activeConv.disappearSec || 0);
+    }
+    const pinBar = document.getElementById('btPinnedMsgBar');
+    if (pinBar) {
+      if (this.activeConv?.pinnedMessage?.text) {
+        pinBar.innerHTML = `<span>📌 <strong>Pinned:</strong> ${escapeHtml(this.activeConv.pinnedMessage.text)}</span><button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.pinMessage('')">✕</button>`;
+        pinBar.classList.remove('hidden');
+      } else {
+        pinBar.classList.add('hidden');
+      }
+    }
+    document.getElementById('btChatSummaryBox')?.classList.add('hidden');
     if (asEl && typeof AppState !== 'undefined') {
       asEl.value = AppState.assistMode || 'standard';
     }
     this.renderSmartReplies();
+  },
+
+  async setChatDisappearTimer(sec) {
+    if (!this.activeConvId) return;
+    const disappearSec = Number(sec) || 0;
+    const { ok, data } = await this.api('/api/btalk/conversations/timer', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, disappearSec }
+    });
+    if (!ok) return showToast(data.error || 'Could not update disappearing timer');
+    if (data.conversation) this.activeConv = data.conversation;
+    const lbl = disappearSec === 30 ? '30 seconds' : disappearSec === 300 ? '5 minutes' : disappearSec === 86400 ? '24 hours' : 'OFF';
+    showToast(`⏱️ Disappearing messages timer set to ${lbl}`);
+  },
+
+  async pinMessage(msgId) {
+    if (!this.activeConvId) return;
+    const { ok, data } = await this.api('/api/btalk/messages/pin', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, messageId: msgId || '' }
+    });
+    if (!ok) return showToast(data.error || 'Could not pin message');
+    if (data.conversation) this.activeConv = data.conversation;
+    this.syncChatLangBar();
+    showToast(msgId ? '📌 Message pinned to top of chat!' : 'Unpinned message');
+  },
+
+  async summarizeActiveChat() {
+    if (!this.activeConvId) return;
+    const box = document.getElementById('btChatSummaryBox');
+    if (box) {
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="small-muted">✨ Generating AI summary in your selected language...</div>';
+    }
+    const targetLang = document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en';
+    const { ok, data } = await this.api('/api/btalk/conversations/summarize', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, targetLang }
+    });
+    if (!ok || !data.summary) {
+      if (box) box.classList.add('hidden');
+      return showToast(data?.error || 'Could not summarize chat');
+    }
+    const s = data.summary;
+    if (box) {
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong>✨ AI Chat Summary (${escapeHtml(s.targetLang.toUpperCase())})</strong>
+          <button type="button" class="btn btn-ghost btn-xxs" onclick="document.getElementById('btChatSummaryBox').classList.add('hidden')">✕</button>
+        </div>
+        <div style="font-size:0.8rem;">${escapeHtml(s.summary)}</div>
+        ${(s.decisions && s.decisions.length) ? `<div style="font-size:0.76rem;margin-top:4px;"><strong>Decisions:</strong> ${s.decisions.map((d) => escapeHtml(d.translated)).join(' · ')}</div>` : ''}
+        ${(s.actionItems && s.actionItems.length) ? `<div style="font-size:0.76rem;margin-top:4px;"><strong>Next Steps:</strong> ${s.actionItems.map((a) => escapeHtml(a.translated)).join(' · ')}</div>` : ''}
+      `;
+    }
+    showToast('✨ AI Chat Summary ready!');
+  },
+
+  async startScreenShareCall() {
+    if (!this.activeConvId) return;
+    const { ok, data } = await this.api('/api/btalk/calls/start', {
+      method: 'POST',
+      body: { conversationId: this.activeConvId, mode: 'video', translationEnabled: true }
+    });
+    if (!ok) return showToast(data.error || 'Could not start screen share call');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    showToast('🖥️ Starting BTalk Screen Share Video Call...');
+    if (typeof launchBMeetDirect === 'function') {
+      launchBMeetDirect({
+        roomCode: data.call.roomCode,
+        audioOnly: false,
+        autoScreenShare: true,
+        callId: data.call.id,
+        translationEnabled: true,
+        displayName: this.user?.displayName || 'BTalk User',
+        speakLang: this.user?.speakLang || 'bn',
+        listenLang: this.user?.listenLang || 'en',
+        returnToBTalk: true
+      });
+    }
   },
 
   async onChatLangChanged() {
@@ -1160,11 +1266,18 @@ const BTalkApp = {
         if (tr) {
           bodyHtml += `<div class="bt-msg-translated">🌐 <strong>${escapeHtml(tr.target.toUpperCase())}:</strong> ${escapeHtml(tr.text)}</div>`;
         }
+        if (m.scamWarning?.flagged) {
+          bodyHtml += `<div class="bt-scam-alert">🛡️ <strong>AI Anti-Scam Alert:</strong> ${escapeHtml(m.scamWarning.reason)}</div>`;
+        }
+        if (m.expiresAt) {
+          bodyHtml += `<div style="font-size:0.66rem;opacity:0.75;margin-top:3px;">⏱️ Disappearing message</div>`;
+        }
       }
 
       const actionsHtml = isDeleted ? '' : `
         <div class="bt-msg-actions">
           <button class="bt-msg-act-btn" onclick="BTalkApp.setReplyTo('${m.id}')">Reply</button>
+          <button class="bt-msg-act-btn" onclick="BTalkApp.pinMessage('${m.id}')">📌 Pin</button>
           ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.speakMessageAloud('${m.id}')">🔊 Listen</button>` : ''}
           ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.translateMessage('${m.id}')">🌐 Translate</button>` : ''}
           ${m.text ? `<button class="bt-msg-act-btn" onclick="BTalkApp.copyMessageText('${m.id}')">📋 Copy</button>` : ''}
@@ -2717,7 +2830,22 @@ const BTalkApp = {
   openProfileModal() {
     if (!this.user) {
       switchBimiModule('btalk');
-      showToast('Sign in or create your unified Bimi Connect account');
+      showToast('Sign in to access your profile & account settings');
+      return;
+    }
+    if (typeof BimiShell !== 'undefined') {
+      BimiShell.navigate('profile');
+      return;
+    }
+    this.renderMyProfilePage('profileModalBody');
+    document.getElementById('profileModal')?.classList.remove('hidden');
+  },
+
+  renderMyProfilePage(targetElId = 'myProfilePageBody') {
+    const body = document.getElementById(targetElId);
+    if (!body) return;
+    if (!this.user) {
+      body.innerHTML = `<div class="center-text" style="padding:20px;"><p class="small-muted">Please sign in first to view your Profile, Account &amp; PIN settings.</p><button class="btn btn-teal btn-sm" onclick="BimiShell.openModule('bitk')">Sign In →</button></div>`;
       return;
     }
     this.pendingAvatarDataUrl = null;
@@ -2728,17 +2856,16 @@ const BTalkApp = {
       <option value="contacts" ${cur === 'contacts' ? 'selected' : ''}>My Contacts Only</option>
       <option value="nobody" ${cur === 'nobody' ? 'selected' : ''}>Nobody (Private)</option>
     `;
-    const body = document.getElementById('profileModalBody');
     body.innerHTML = `
-      <div class="bt-contact-card" style="margin-top:8px;">
+      <div class="bt-contact-card" style="margin-top:4px;">
         <div class="prof-photo-row">
           <div class="prof-photo-preview" id="profAvatarPreview">
             ${u.avatarDataUrl ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(u.displayName))}
           </div>
           <div>
-            <div style="font-weight:800;font-size:1rem;">${escapeHtml(u.displayName)} ${u.verified ? '✓' : ''} ${u.role === 'admin' ? '<span class="badge-mini">Admin</span>' : ''}</div>
+            <div style="font-weight:800;font-size:1.02rem;">${escapeHtml(u.displayName)} ${u.verified ? '✓' : ''} ${u.role === 'admin' ? '<span class="badge-mini">Admin</span>' : ''}</div>
             <div style="font-size:0.78rem;color:var(--muted);">
-              BTalk ID: <strong>${escapeHtml(u.btalkId)}</strong> • @${escapeHtml(u.username)} • ${escapeHtml((u.countryCode || '') + ' ' + (u.phone || ''))}
+              ID: <strong>${escapeHtml(u.btalkId)}</strong> • ${escapeHtml((u.countryCode || '+91') + ' ' + (u.phone || ''))}
             </div>
             <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
               <label class="btn btn-outline btn-xxs" style="margin:0;cursor:pointer;">
@@ -2752,45 +2879,77 @@ const BTalkApp = {
         </div>
       </div>
 
-      <div class="bt-grid-2" style="margin-top:10px;">
-        <div class="bt-form-row">
-          <label>BTalk Display Name (Chat Name)</label>
-          <input type="text" id="profName" value="${escapeHtml(u.displayName)}">
-        </div>
-        <div class="bt-form-row">
-          <label>Your Own Full Name (Profile Name)</label>
-          <input type="text" id="profFullName" value="${escapeHtml(u.fullName || u.displayName)}">
-        </div>
-        <div class="bt-form-row">
-          <label>Username</label>
-          <input type="text" id="profUser" value="${escapeHtml(u.username)}">
-        </div>
-        <div class="bt-form-row">
-          <label>Default Write / Speak Language</label>
-          <select id="profSpeak">${this.langOptionsHtml(u.speakLang)}</select>
-        </div>
-      </div>
-      <div class="bt-form-row" style="margin-top:4px;">
-        <label>Default Read / Hear Language</label>
-        <select id="profListen">${this.langOptionsHtml(u.listenLang)}</select>
-      </div>
-
-      <div class="bt-form-row" style="margin-top:4px;">
-        <label>About / Bio</label>
-        <input type="text" id="profBio" value="${escapeHtml(u.bio || '')}" placeholder="e.g. Available on BTalk &amp; BMeet">
-      </div>
-
-      <div class="bt-form-row" style="margin-top:4px;">
-        <label>♿ Accessibility Call Mode (বোবা / অন্ধ সহায়তা)</label>
-        <select id="profAssistMode">
-          <option value="standard" ${(u.assistMode || 'standard') === 'standard' ? 'selected' : ''}>Standard Mode</option>
-          <option value="text-assist" ${u.assistMode === 'text-assist' ? 'selected' : ''}>✍️ Text &amp; Captions (Non-Speaking / Deaf)</option>
-          <option value="voice-assist" ${u.assistMode === 'voice-assist' ? 'selected' : ''}>🔊 Voice-First (Blind / Visually Impaired)</option>
-        </select>
-      </div>
-
+      <!-- SECTION 1: PERSONAL PROFILE DETAILS (Name, Phone Number, Email, Bio, Languages) -->
       <div class="privacy-box-card">
-        <div style="font-weight:800;font-size:0.84rem;margin-bottom:8px;">🔒 Profile Visibility &amp; Contact Privacy Controls</div>
+        <div style="font-weight:800;font-size:0.88rem;margin-bottom:8px;">📝 Profile Details</div>
+        <div class="bt-grid-2">
+          <div class="bt-form-row">
+            <label for="profName">BTalk / Chat Name</label>
+            <input type="text" id="profName" value="${escapeHtml(u.displayName)}">
+          </div>
+          <div class="bt-form-row">
+            <label for="profFullName">Your Full Name</label>
+            <input type="text" id="profFullName" value="${escapeHtml(u.fullName || u.displayName)}">
+          </div>
+          <div class="bt-form-row">
+            <label for="profPhone">Phone Number</label>
+            <div class="bt-phone-group">
+              <input type="text" id="profCC" value="${escapeHtml(u.countryCode || '+91')}" maxlength="5">
+              <input type="tel" id="profPhone" value="${escapeHtml(u.phone || '')}" placeholder="10-digit mobile">
+            </div>
+          </div>
+          <div class="bt-form-row">
+            <label for="profEmail">Email ID</label>
+            <input type="email" id="profEmail" value="${escapeHtml(u.email || '')}" placeholder="name@example.com">
+          </div>
+          <div class="bt-form-row">
+            <label for="profUser">Username</label>
+            <input type="text" id="profUser" value="${escapeHtml(u.username)}">
+          </div>
+          <div class="bt-form-row">
+            <label for="profBio">About / Bio</label>
+            <input type="text" id="profBio" value="${escapeHtml(u.bio || '')}" placeholder="Available on BTalk">
+          </div>
+          <div class="bt-form-row">
+            <label for="profSpeak">Default Write / Speak Language</label>
+            <select id="profSpeak">${this.langOptionsHtml(u.speakLang)}</select>
+          </div>
+          <div class="bt-form-row">
+            <label for="profListen">Default Read / Hear Language</label>
+            <select id="profListen">${this.langOptionsHtml(u.listenLang)}</select>
+          </div>
+        </div>
+        <button class="btn btn-teal btn-sm full-w" style="margin-top:6px;" onclick="BTalkApp.saveProfile()">💾 Save Profile Details</button>
+      </div>
+
+      <!-- SECTION 2: SECURITY PIN SETTING (4-6 Digit App Lock PIN) -->
+      <div class="privacy-box-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <div style="font-weight:800;font-size:0.88rem;">🔐 Security PIN Setting</div>
+          <span class="wa-status-chip ${u.appLockEnabled ? 'registered' : 'invite'}">${u.appLockEnabled ? '🔒 PIN Active' : '🔓 PIN Off'}</span>
+        </div>
+        <div class="small-muted" style="margin-bottom:8px;">Protect your BTalk chats, calls &amp; private contacts with a 4–6 digit Security PIN lock.</div>
+        <div class="copy-row" style="margin-bottom:8px;">
+          <input type="password" id="profPinInput" inputmode="numeric" maxlength="6" placeholder="Enter new 4–6 digit PIN">
+          <button type="button" class="btn btn-blue btn-xs" onclick="BTalkApp.saveSecurityPin()">Save PIN</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${u.appLockEnabled ? `<button type="button" class="btn btn-teal btn-xs" onclick="BTalkApp.lockAppWithPin()">🔒 Lock App Now</button>` : ''}
+          ${u.appLockEnabled ? `<button type="button" class="btn btn-outline btn-xs" onclick="BTalkApp.disableSecurityPin()">🔓 Disable PIN</button>` : ''}
+        </div>
+      </div>
+
+      <!-- SECTION 3: ACCOUNT & PRIVACY SETTINGS -->
+      <div class="privacy-box-card">
+        <div style="font-weight:800;font-size:0.88rem;margin-bottom:8px;">⚙️ Account &amp; Privacy Settings</div>
+        <div class="bt-form-row">
+          <label for="profAssistMode">♿ Accessibility Mode (বোবা / অন্ধ সহায়তা)</label>
+          <select id="profAssistMode">
+            <option value="standard" ${(u.assistMode || 'standard') === 'standard' ? 'selected' : ''}>Standard Mode</option>
+            <option value="text-assist" ${u.assistMode === 'text-assist' ? 'selected' : ''}>✍️ Text &amp; Captions (Non-Speaking / Deaf)</option>
+            <option value="voice-assist" ${u.assistMode === 'voice-assist' ? 'selected' : ''}>🔊 Voice-First (Blind / Visually Impaired)</option>
+          </select>
+        </div>
         <div class="bt-grid-2">
           <div class="bt-form-row">
             <label for="profPhotoVis">Profile Picture Visibility</label>
@@ -2809,33 +2968,87 @@ const BTalkApp = {
             <select id="profBioVis">${visOpt(u.bioVisibility || 'everyone')}</select>
           </div>
         </div>
-        <label class="bt-check"><input type="checkbox" id="profSyncEnabled" ${u.contactSyncEnabled ? 'checked' : ''}><span>Enable Phone Contact Synchronization (you can disable or delete synced data anytime)</span></label>
-        <label class="bt-check"><input type="checkbox" id="profDiscovery" ${u.contactDiscoveryEnabled !== false ? 'checked' : ''}><span>Allow people who have my phone number to discover me on BTalk</span></label>
-        <label class="bt-check"><input type="checkbox" id="profTrConsent" ${u.translationConsent ? 'checked' : ''}><span>Opt-in to Bimi Language Bridge real-time AI voice &amp; chat translation</span></label>
+        <label class="bt-check"><input type="checkbox" id="profSyncEnabled" ${u.contactSyncEnabled ? 'checked' : ''}><span>Enable Phone Contact Synchronization</span></label>
+        <label class="bt-check"><input type="checkbox" id="profDiscovery" ${u.contactDiscoveryEnabled !== false ? 'checked' : ''}><span>Allow people with my phone number to discover me</span></label>
+        <label class="bt-check"><input type="checkbox" id="profTrConsent" ${u.translationConsent ? 'checked' : ''}><span>Enable real-time AI voice &amp; chat translation</span></label>
         <label class="bt-check"><input type="checkbox" id="profAccess" ${u.accessibilityMode ? 'checked' : ''}><span>Accessibility Mode (larger readable text)</span></label>
-        <button type="button" class="btn btn-danger btn-xs" style="margin-top:6px;" onclick="BimiShell.revokeAndDeleteSyncedContacts()">🔒 Revoke Contact Permission &amp; Delete Synced Data</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="btn btn-blue btn-xs" onclick="BTalkApp.saveProfile()">💾 Save Account Settings</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="BimiShell.navigate('settings')">⚙️ App Settings</button>
+          <button type="button" class="btn btn-danger btn-xs" onclick="BimiShell.revokeAndDeleteSyncedContacts()">🔒 Revoke &amp; Delete Synced Contacts</button>
+        </div>
       </div>
 
-      <button class="btn btn-blue btn-sm full-w" style="margin-top:10px;" onclick="BTalkApp.saveProfile()">💾 Save Profile &amp; Privacy Preferences</button>
-
-      <div class="bt-legal-box">
+      <div class="bt-legal-box" style="margin-top:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong>🌐 Bimi Language Bridge Usage (${escapeHtml((u.plan || 'free').toUpperCase())} Plan)</strong>
+          <strong>🌐 Live Translation Usage (${escapeHtml((u.plan || 'free').toUpperCase())})</strong>
           <span>${(u.translationUsedChars || 0).toLocaleString()} / ${(u.translationQuotaChars || 25000).toLocaleString()} chars</span>
         </div>
         <div class="bt-meter-bar"><div class="bt-meter-fill" style="width:${pct}%;"></div></div>
-        <div style="font-size:0.74rem;">Plans: Free (₹0 · 25k chars) · Plus (₹99/mo · 250k chars) · Business (₹299/mo · 1.2M chars)</div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openLegalModal()">🛡️ DPDP &amp; Legal</button>
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.exportMyData()">📥 Export My Data</button>
-        <button class="btn btn-outline btn-xs" onclick="BTalkApp.submitGrievance()">📨 Grievance / Report</button>
+        <button class="btn btn-outline btn-xs" onclick="BimiShell.goBack()">← Back to Chats</button>
+        <button class="btn btn-outline btn-xs" onclick="BTalkApp.openLegalModal()">🛡️ Privacy &amp; Legal</button>
+        <button class="btn btn-outline btn-xs" onclick="BTalkApp.exportMyData()">📥 Export Data</button>
+        <button class="btn btn-outline btn-xs" onclick="BTalkApp.submitGrievance()">📨 Report</button>
         <button class="btn btn-outline btn-xs" onclick="BTalkApp.logout()">🚪 Sign Out</button>
         <button class="btn btn-danger btn-xs" onclick="BTalkApp.deleteMyAccount()">🗑️ Delete Account</button>
       </div>
     `;
-    document.getElementById('profileModal')?.classList.remove('hidden');
+  },
+
+  async saveSecurityPin() {
+    const pin = document.getElementById('profPinInput')?.value.trim() || '';
+    const { ok, data } = await this.api('/api/btalk/me/pin-set', {
+      method: 'POST',
+      body: { enabled: true, pin }
+    });
+    if (!ok) return showToast(data.error || 'PIN must be 4–6 digits');
+    if (this.user) this.user.appLockEnabled = true;
+    sessionStorage.setItem('btalk_pin_unlocked', '1');
+    showToast('🔐 Security PIN enabled!');
+    this.renderMyProfilePage();
+  },
+
+  async disableSecurityPin() {
+    if (!confirm('Disable BTalk Security PIN lock?')) return;
+    const { ok, data } = await this.api('/api/btalk/me/pin-set', {
+      method: 'POST',
+      body: { enabled: false }
+    });
+    if (!ok) return showToast(data.error || 'Could not disable PIN');
+    if (this.user) this.user.appLockEnabled = false;
+    showToast('🔓 Security PIN disabled');
+    this.renderMyProfilePage();
+  },
+
+  lockAppWithPin() {
+    sessionStorage.removeItem('btalk_pin_unlocked');
+    const inp = document.getElementById('btPinUnlockInput');
+    if (inp) inp.value = '';
+    document.getElementById('btPinUnlockErr')?.classList.add('hidden');
+    document.getElementById('btPinLockOverlay')?.classList.remove('hidden');
+    setTimeout(() => inp?.focus(), 80);
+  },
+
+  async verifyUnlockPin() {
+    const pin = document.getElementById('btPinUnlockInput')?.value.trim() || '';
+    const errEl = document.getElementById('btPinUnlockErr');
+    const { ok, data } = await this.api('/api/btalk/me/pin-verify', {
+      method: 'POST',
+      body: { pin }
+    });
+    if (!ok) {
+      if (errEl) {
+        errEl.textContent = data.error || 'Incorrect PIN';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+    sessionStorage.setItem('btalk_pin_unlocked', '1');
+    document.getElementById('btPinLockOverlay')?.classList.add('hidden');
+    showToast('🔓 BTalk unlocked!');
   },
 
   handleProfilePhotoSelect(e) {
@@ -2884,6 +3097,9 @@ const BTalkApp = {
     const payload = {
       displayName: document.getElementById('profName')?.value.trim(),
       fullName: document.getElementById('profFullName')?.value.trim(),
+      countryCode: document.getElementById('profCC')?.value.trim(),
+      phone: document.getElementById('profPhone')?.value.trim(),
+      email: document.getElementById('profEmail')?.value.trim(),
       username: document.getElementById('profUser')?.value.trim(),
       bio: document.getElementById('profBio')?.value.trim(),
       speakLang: document.getElementById('profSpeak')?.value,

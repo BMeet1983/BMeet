@@ -452,6 +452,9 @@ async function launchBMeetDirect(opts = {}) {
   await enterMeetingRoom();
   const lowBtn = document.getElementById('lowNetBtn');
   if (lowBtn) lowBtn.classList.toggle('btn-teal-soft', AppState.lowNetworkMode);
+  if (opts.autoScreenShare && typeof toggleScreenShare === 'function') {
+    setTimeout(() => toggleScreenShare(), 450);
+  }
 }
 
 function toggleLowNetworkMode() {

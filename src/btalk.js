@@ -281,6 +281,7 @@ function createBTalkModule(deps) {
       lastSeenAt: showOnline ? u.lastSeenAt : null,
       ...(isSelf ? {
         fullName: u.fullName || u.displayName,
+        appLockEnabled: Boolean(u.appLockEnabled),
         phoneVisibility: phoneVis,
         profilePhotoVisibility: photoVis,
         onlineVisibility: onlineVis,
@@ -371,8 +372,10 @@ function createBTalkModule(deps) {
       .map((u) => sanitizePublicUser(u, viewerId));
 
     const other = conv.type === 'direct' ? members.find((m) => m.id !== viewerId) || members[0] : null;
-    const msgs = store.db.messages.filter((m) => m.conversationId === conv.id);
+    const nowMs = Date.now();
+    const msgs = store.db.messages.filter((m) => m.conversationId === conv.id && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs));
     const last = msgs.length ? msgs[msgs.length - 1] : null;
+    const pinnedRaw = conv.pinnedMessageId ? msgs.find((m) => m.id === conv.pinnedMessageId && !m.deletedAt) : null;
     const unreadCount = msgs.filter(
       (m) => m.senderId !== viewerId && !m.deletedAt && !(m.readBy || []).includes(viewerId)
     ).length;
@@ -386,6 +389,8 @@ function createBTalkModule(deps) {
         : (other ? `${other.btalkId}${other.username ? ' • @' + other.username : ''}` : ''),
       otherUser: other,
       members,
+      disappearSec: Number(conv.disappearSec || 0),
+      pinnedMessage: pinnedRaw ? { id: pinnedRaw.id, text: (pinnedRaw.text || `[${pinnedRaw.kind}]`).slice(0, 120), senderId: pinnedRaw.senderId } : null,
       unreadCount,
       lastMessage: last ? {
         id: last.id,
@@ -428,9 +433,26 @@ function createBTalkModule(deps) {
       forwardedFrom: m.forwardedFrom || null,
       editedAt: m.editedAt || null,
       deletedAt: m.deletedAt || null,
+      expiresAt: m.expiresAt || null,
+      scamWarning: m.deletedAt ? null : (m.scamWarning || null),
       readBy: m.readBy || [],
       createdAt: m.createdAt
     };
+  }
+
+  function detectScamSignals(text) {
+    const raw = String(text || '');
+    if (!raw || raw.length < 8) return null;
+    const rules = [
+      { re: /\b(share|send|give)\s+(your\s+)?(otp|upi\s*pin|cvv|atm\s*pin|password)\b/i, level: 'high', reason: 'Possible OTP / UPI PIN scam — never share your OTP, PIN, or CVV.' },
+      { re: /\b(kyc\s*(expired|blocked|suspended|update\s*immediately)|bank\s*account\s*(will\s*be\s*)?(blocked|suspended))\b/i, level: 'high', reason: 'Possible fake KYC / bank-block phishing message.' },
+      { re: /\b(won\s+(a\s+)?(lottery|prize|jackpot|crore|lakh)|claim\s+your\s+prize|free\s+iphone)\b/i, level: 'high', reason: 'Possible lottery / prize scam alert.' },
+      { re: /(https?:\/\/)?(bit\.ly|tinyurl\.com|rb\.gy|t\.ly|cutt\.ly)\/\S+/i, level: 'medium', reason: 'Shortened link detected — verify sender before tapping.' }
+    ];
+    for (const r of rules) {
+      if (r.re.test(raw)) return { flagged: true, level: r.level, reason: r.reason };
+    }
+    return null;
   }
 
   function broadcastPresence(userId, online) {
@@ -996,6 +1018,15 @@ function createBTalkModule(deps) {
         }
         if (typeof body.bio === 'string') user.bio = body.bio.trim().slice(0, 180);
         if (typeof body.email === 'string') user.email = body.email.trim().slice(0, 100);
+        if (typeof body.phone === 'string' && body.phone.trim()) {
+          const normP = normalizePhone(body.countryCode || user.countryCode || '+91', body.phone);
+          if (normP.phone.length >= 7) {
+            const clash = store.db.users.find((u) => u.id !== user.id && u.status !== 'deleted' && u.phone === normP.phone);
+            if (clash) return sendJson(res, 409, { error: 'That phone number is already used by another account.' });
+            user.countryCode = normP.countryCode;
+            user.phone = normP.phone;
+          }
+        }
         if (typeof body.avatarDataUrl === 'string') {
           if (body.avatarDataUrl === '') {
             user.avatarDataUrl = '';
@@ -1040,6 +1071,49 @@ function createBTalkModule(deps) {
         });
         store.saveNow();
         return sendJson(res, 200, { ok: true, user: sanitizePublicUser(user, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Security App Lock PIN Set / Disable & Verify
+    if (pathname === '/api/btalk/me/pin-set' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (body.enabled === false) {
+          user.appLockEnabled = false;
+          user.appLockPinSalt = '';
+          user.appLockPinHash = '';
+          store.logAudit(user.id, 'security.pin_disabled', {});
+          store.saveNow();
+          return sendJson(res, 200, { ok: true, appLockEnabled: false });
+        }
+        const pin = String(body.pin || '').replace(/[^0-9]/g, '').trim();
+        if (pin.length < 4 || pin.length > 6) {
+          return sendJson(res, 400, { error: 'Security PIN must be 4 to 6 digits.' });
+        }
+        const { salt, hash } = store.hashSecret(pin);
+        user.appLockEnabled = true;
+        user.appLockPinSalt = salt;
+        user.appLockPinHash = hash;
+        store.logAudit(user.id, 'security.pin_enabled', {});
+        store.saveNow();
+        return sendJson(res, 200, { ok: true, appLockEnabled: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    if (pathname === '/api/btalk/me/pin-verify' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (!user.appLockEnabled || !user.appLockPinHash) {
+          return sendJson(res, 200, { ok: true, verified: true });
+        }
+        const pin = String(body.pin || '').replace(/[^0-9]/g, '').trim();
+        const valid = store.verifySecret(pin, user.appLockPinSalt, user.appLockPinHash);
+        if (!valid) return sendJson(res, 401, { error: 'Incorrect Security PIN. Please try again.' });
+        return sendJson(res, 200, { ok: true, verified: true });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -1650,6 +1724,72 @@ function createBTalkModule(deps) {
       }
     }
 
+    // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
+    if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const sec = [0, 30, 300, 86400].includes(Number(body.disappearSec)) ? Number(body.disappearSec) : 0;
+        conv.disappearSec = sec;
+        conv.updatedAt = new Date().toISOString();
+        store.logAudit(user.id, 'chat.disappear_timer', { conversationId: conv.id, disappearSec: sec });
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, disappearSec: sec });
+        return sendJson(res, 200, { ok: true, disappearSec: sec, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Pin / Unpin Important Message in Chat
+    if (pathname === '/api/btalk/messages/pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        if (!body.messageId || conv.pinnedMessageId === body.messageId) {
+          conv.pinnedMessageId = null;
+        } else {
+          const msg = store.db.messages.find((m) => m.id === body.messageId && m.conversationId === conv.id && !m.deletedAt);
+          if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+          conv.pinnedMessageId = msg.id;
+        }
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, pinnedMessageId: conv.pinnedMessageId });
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // 1-Tap AI Chat Summary in User's Chosen Language
+    if (pathname === '/api/btalk/conversations/summarize' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const nowMs = Date.now();
+        const lines = store.db.messages
+          .filter((m) => m.conversationId === conv.id && !m.deletedAt && m.text && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
+          .slice(-40)
+          .map((m) => {
+            const s = store.db.users.find((u) => u.id === m.senderId);
+            return {
+              time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              speaker: s?.displayName || 'Participant',
+              text: m.text
+            };
+          });
+        const targetLang = SUPPORTED_LANGS.includes(body.targetLang) ? body.targetLang : (user.listenLang || 'en');
+        const notes = await generateSmartNotes(lines, targetLang, conv.title || 'BTalk Chat');
+        store.logAudit(user.id, 'chat.ai_summary', { conversationId: conv.id, targetLang });
+        return sendJson(res, 200, { ok: true, summary: notes });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
     if (pathname === '/api/btalk/contacts/unblock' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
@@ -1657,6 +1797,72 @@ function createBTalkModule(deps) {
         store.db.blocks = store.db.blocks.filter((b) => !(b.blockerId === user.id && b.blockedId === targetId));
         store.saveNow();
         return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
+    if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const sec = [0, 30, 300, 86400].includes(Number(body.disappearSec)) ? Number(body.disappearSec) : 0;
+        conv.disappearSec = sec;
+        conv.updatedAt = new Date().toISOString();
+        store.logAudit(user.id, 'chat.disappear_timer', { conversationId: conv.id, disappearSec: sec });
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, disappearSec: sec });
+        return sendJson(res, 200, { ok: true, disappearSec: sec, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Pin / Unpin Important Message in Chat
+    if (pathname === '/api/btalk/messages/pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        if (!body.messageId || conv.pinnedMessageId === body.messageId) {
+          conv.pinnedMessageId = null;
+        } else {
+          const msg = store.db.messages.find((m) => m.id === body.messageId && m.conversationId === conv.id && !m.deletedAt);
+          if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+          conv.pinnedMessageId = msg.id;
+        }
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, pinnedMessageId: conv.pinnedMessageId });
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // 1-Tap AI Chat Summary in User's Chosen Language
+    if (pathname === '/api/btalk/conversations/summarize' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const nowMs = Date.now();
+        const lines = store.db.messages
+          .filter((m) => m.conversationId === conv.id && !m.deletedAt && m.text && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
+          .slice(-40)
+          .map((m) => {
+            const s = store.db.users.find((u) => u.id === m.senderId);
+            return {
+              time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              speaker: s?.displayName || 'Participant',
+              text: m.text
+            };
+          });
+        const targetLang = SUPPORTED_LANGS.includes(body.targetLang) ? body.targetLang : (user.listenLang || 'en');
+        const notes = await generateSmartNotes(lines, targetLang, conv.title || 'BTalk Chat');
+        store.logAudit(user.id, 'chat.ai_summary', { conversationId: conv.id, targetLang });
+        return sendJson(res, 200, { ok: true, summary: notes });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -1979,8 +2185,9 @@ function createBTalkModule(deps) {
       const conv = store.db.conversations.find((c) => c.id === convId && c.memberIds.includes(user.id));
       if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
 
+      const nowMs = Date.now();
       const msgs = store.db.messages
-        .filter((m) => m.conversationId === conv.id)
+        .filter((m) => m.conversationId === conv.id && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
         .slice(-150)
         .map(serializeMessage);
       return sendJson(res, 200, {
@@ -2024,6 +2231,10 @@ function createBTalkModule(deps) {
           return sendJson(res, 400, { error: 'Message text cannot be empty.' });
         }
 
+        const disappearSec = Number(conv.disappearSec || 0);
+        const expiresAt = disappearSec > 0 ? new Date(Date.now() + disappearSec * 1000).toISOString() : null;
+        const scamWarning = kind === 'text' ? detectScamSignals(text) : null;
+
         const msg = {
           id: store.generateId('msg'),
           conversationId: conv.id,
@@ -2037,6 +2248,8 @@ function createBTalkModule(deps) {
           forwardedFrom: body.forwardedFrom ? String(body.forwardedFrom).slice(0, 60) : null,
           editedAt: null,
           deletedAt: null,
+          expiresAt,
+          scamWarning,
           readBy: [user.id],
           createdAt: new Date().toISOString()
         };
@@ -2136,6 +2349,72 @@ function createBTalkModule(deps) {
           typing: Boolean(body.typing)
         }, user.id);
         return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
+    if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const sec = [0, 30, 300, 86400].includes(Number(body.disappearSec)) ? Number(body.disappearSec) : 0;
+        conv.disappearSec = sec;
+        conv.updatedAt = new Date().toISOString();
+        store.logAudit(user.id, 'chat.disappear_timer', { conversationId: conv.id, disappearSec: sec });
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, disappearSec: sec });
+        return sendJson(res, 200, { ok: true, disappearSec: sec, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Pin / Unpin Important Message in Chat
+    if (pathname === '/api/btalk/messages/pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        if (!body.messageId || conv.pinnedMessageId === body.messageId) {
+          conv.pinnedMessageId = null;
+        } else {
+          const msg = store.db.messages.find((m) => m.id === body.messageId && m.conversationId === conv.id && !m.deletedAt);
+          if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+          conv.pinnedMessageId = msg.id;
+        }
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, pinnedMessageId: conv.pinnedMessageId });
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // 1-Tap AI Chat Summary in User's Chosen Language
+    if (pathname === '/api/btalk/conversations/summarize' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const nowMs = Date.now();
+        const lines = store.db.messages
+          .filter((m) => m.conversationId === conv.id && !m.deletedAt && m.text && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
+          .slice(-40)
+          .map((m) => {
+            const s = store.db.users.find((u) => u.id === m.senderId);
+            return {
+              time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              speaker: s?.displayName || 'Participant',
+              text: m.text
+            };
+          });
+        const targetLang = SUPPORTED_LANGS.includes(body.targetLang) ? body.targetLang : (user.listenLang || 'en');
+        const notes = await generateSmartNotes(lines, targetLang, conv.title || 'BTalk Chat');
+        store.logAudit(user.id, 'chat.ai_summary', { conversationId: conv.id, targetLang });
+        return sendJson(res, 200, { ok: true, summary: notes });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
@@ -2663,6 +2942,72 @@ function createBTalkModule(deps) {
         );
         if (store.db.scheduledMeetings.length !== before) store.saveNow();
         return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Disappearing / Self-Destructing Messages Timer per Chat (Off / 30s / 5m / 24h)
+    if (pathname === '/api/btalk/conversations/timer' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const sec = [0, 30, 300, 86400].includes(Number(body.disappearSec)) ? Number(body.disappearSec) : 0;
+        conv.disappearSec = sec;
+        conv.updatedAt = new Date().toISOString();
+        store.logAudit(user.id, 'chat.disappear_timer', { conversationId: conv.id, disappearSec: sec });
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, disappearSec: sec });
+        return sendJson(res, 200, { ok: true, disappearSec: sec, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Pin / Unpin Important Message in Chat
+    if (pathname === '/api/btalk/messages/pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        if (!body.messageId || conv.pinnedMessageId === body.messageId) {
+          conv.pinnedMessageId = null;
+        } else {
+          const msg = store.db.messages.find((m) => m.id === body.messageId && m.conversationId === conv.id && !m.deletedAt);
+          if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
+          conv.pinnedMessageId = msg.id;
+        }
+        store.saveNow();
+        pushToUsers(conv.memberIds, 'conversation-updated', { conversationId: conv.id, pinnedMessageId: conv.pinnedMessageId });
+        return sendJson(res, 200, { ok: true, conversation: serializeConversation(conv, user.id) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // 1-Tap AI Chat Summary in User's Chosen Language
+    if (pathname === '/api/btalk/conversations/summarize' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
+        if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
+        const nowMs = Date.now();
+        const lines = store.db.messages
+          .filter((m) => m.conversationId === conv.id && !m.deletedAt && m.text && (!m.expiresAt || new Date(m.expiresAt).getTime() > nowMs))
+          .slice(-40)
+          .map((m) => {
+            const s = store.db.users.find((u) => u.id === m.senderId);
+            return {
+              time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              speaker: s?.displayName || 'Participant',
+              text: m.text
+            };
+          });
+        const targetLang = SUPPORTED_LANGS.includes(body.targetLang) ? body.targetLang : (user.listenLang || 'en');
+        const notes = await generateSmartNotes(lines, targetLang, conv.title || 'BTalk Chat');
+        store.logAudit(user.id, 'chat.ai_summary', { conversationId: conv.id, targetLang });
+        return sendJson(res, 200, { ok: true, summary: notes });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }

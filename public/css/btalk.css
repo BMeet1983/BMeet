@@ -1467,3 +1467,27 @@ body.assist-text-mode #manualVoiceInput {
 .bt-otp-intro {
   padding: 16px 6px;
 }
+.bt-pinned-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(37, 99, 235, 0.14);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.3);
+  font-size: 0.78rem;
+  color: var(--text);
+}
+.bt-scam-alert {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #FECACA;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+[data-theme="light"] .bt-scam-alert {
+  color: #991B1B;
+}

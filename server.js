@@ -480,11 +480,11 @@ const server = http.createServer(async (req, res) => {
     const apkCandidates = isBTalk
       ? [
           path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'btalk', 'debug', 'app-btalk-debug.apk'),
-          path.join(__dirname, 'releases', 'BTalk-v1.8.apk')
+          path.join(__dirname, 'releases', 'BTalk-latest.apk')
         ]
       : [
           path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'bmeet', 'debug', 'app-bmeet-debug.apk'),
-          path.join(__dirname, 'releases', 'BMeet-v1.8.apk'),
+          path.join(__dirname, 'releases', 'BMeet-latest.apk'),
           path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
         ];
     const apkFile = apkCandidates.find((p) => fs.existsSync(p));
@@ -492,7 +492,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 404, { error: 'Android APK not built on this server yet.' });
     }
     const stat = fs.statSync(apkFile);
-    const outName = isBTalk ? 'BTalk-v1.8.apk' : 'BMeet-v1.8.apk';
+    const outName = isBTalk ? 'BTalk-latest.apk' : 'BMeet-latest.apk';
     res.writeHead(200, getSecurityHeaders({
       'Content-Type': 'application/vnd.android.package-archive',
       'Content-Disposition': `attachment; filename="${outName}"`,

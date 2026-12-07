@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=1.8">
-  <link rel="stylesheet" href="/css/btalk.css?v=1.8">
-  <link rel="stylesheet" href="/css/shell.css?v=1.8">
+  <link rel="stylesheet" href="/styles.css?v=1.9">
+  <link rel="stylesheet" href="/css/btalk.css?v=1.9">
+  <link rel="stylesheet" href="/css/shell.css?v=1.9">
 </head>
 <body>
 
@@ -1074,18 +1074,18 @@
             </div>
           </div>
 
-          <!-- One-Tap Chat-to-Meet Escalation Controls -->
+          <!-- One-Tap Chat-to-Meet & Screen Share Escalation Controls -->
           <div class="bt-chat-head-actions">
-            <button class="btn btn-outline btn-xs" onclick="BTalkApp.startChatToMeet('text-voice')" title="Start Text-to-Voice Assist Call (For Non-Speaking / Deaf)">✍️ Text-Call</button>
             <button class="btn btn-outline btn-xs" onclick="BTalkApp.startChatToMeet('voice')" title="Start Voice Call">📞 Voice</button>
             <button class="btn btn-blue btn-xs" onclick="BTalkApp.startChatToMeet('video')" title="Start Video Call">📹 Video</button>
-            <button class="btn btn-orange-soft btn-xs" onclick="BTalkApp.startChatToMeet('group-meet')" title="Upgrade to BMeet Group Meeting">👥 BMeet</button>
-            <button class="btn btn-outline btn-xs" id="btAutoTrToggleBtn" onclick="BTalkApp.toggleAutoTranslateThread()" title="Auto-translate incoming messages">🌐 Auto</button>
+            <button class="btn btn-teal-soft btn-xs" onclick="BTalkApp.startScreenShareCall()" title="Start Video Call with Screen Share">🖥️ Screen</button>
+            <button class="btn btn-outline btn-xs" onclick="BTalkApp.startChatToMeet('text-voice')" title="Start Text-to-Voice Assist Call (Non-Speaking / Deaf)">✍️ Text</button>
+            <button class="btn btn-orange-soft btn-xs" onclick="BTalkApp.startChatToMeet('group-meet')" title="Upgrade to BMeet Group Call">👥 Group</button>
             <button class="btn btn-outline btn-xs" onclick="BTalkApp.reportActiveChat()" title="Report or Block">🛡️</button>
           </div>
         </div>
 
-        <!-- Per-Chat Live Two-Way Translation & Universal Accessibility Bar -->
+        <!-- Per-Chat Live Two-Way Translation, Disappearing Timer, AI Summary & Universal Accessibility Bar -->
         <div id="btChatLangBar" class="bt-chat-lang-bar">
           <div class="bt-clb-item">
             <label for="btChatWriteLang">✍️ Write:</label>
@@ -1099,7 +1099,7 @@
             </select>
           </div>
           <div class="bt-clb-item">
-            <label for="btChatReadLang">🔊 Read/Hear:</label>
+            <label for="btChatReadLang">🔊 Read:</label>
             <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged()">
               <option value="en">English</option>
               <option value="bn">বাংলা</option>
@@ -1110,12 +1110,23 @@
             </select>
           </div>
           <button type="button" class="btn btn-teal-soft btn-xxs" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 Translate: ON</button>
+          <select id="btChatTimerSelect" class="bt-clb-assist" onchange="BTalkApp.setChatDisappearTimer(this.value)" title="Disappearing Secret Message Timer">
+            <option value="0">⏱️ Timer: Off</option>
+            <option value="30">⏱️ 30 sec</option>
+            <option value="300">⏱️ 5 min</option>
+            <option value="86400">⏱️ 24 hr</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.summarizeActiveChat()" title="1-Tap AI Chat Summary in your language">✨ Summary</button>
           <select id="btChatAssistMini" class="bt-clb-assist" onchange="setAssistMode(this.value)" title="Accessibility Mode (Deaf/Mute or Blind)">
             <option value="standard">♿ All</option>
             <option value="text-assist">✍️ Mute/Deaf</option>
             <option value="voice-assist">🔊 Blind</option>
           </select>
         </div>
+
+        <!-- Pinned Message & AI Summary Strip -->
+        <div id="btPinnedMsgBar" class="bt-pinned-bar hidden"></div>
+        <div id="btChatSummaryBox" class="bt-smart-box hidden" style="margin:6px 10px 0;"></div>
 
         <div id="btMessagesFeed" class="bt-messages"></div>
 
@@ -1665,6 +1676,32 @@
   </div>
 </main>
 
+<!-- ==================== VIEW 9b: DEDICATED FULL-SCREEN MY PROFILE, ACCOUNT & PIN SETTINGS PAGE ==================== -->
+<main id="myProfileView" class="app-page-view hidden">
+  <div class="app-page-header">
+    <div class="app-page-head-left">
+      <button class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
+      <div>
+        <h2 class="app-page-title">👤 My Profile &amp; Account</h2>
+        <div class="app-page-sub">Profile Details, Account Settings &amp; Security PIN</div>
+      </div>
+    </div>
+  </div>
+  <div id="myProfilePageBody" class="wa-contacts-card"></div>
+</main>
+
+<!-- App Security PIN Lock Screen Overlay -->
+<div id="btPinLockOverlay" class="modal-backdrop hidden" style="z-index:9999;background:rgba(5,12,28,0.96);">
+  <div class="modal-box center-text" style="max-width:340px;">
+    <img src="/btalk-logo.png" alt="BTalk" style="width:62px;height:62px;border-radius:16px;margin:0 auto 10px;display:block;">
+    <h3 style="margin:0 0 4px;">🔐 BTalk Locked</h3>
+    <p class="small-muted" style="margin:0 0 12px;">Enter your Security PIN to unlock your chats &amp; contacts.</p>
+    <div id="btPinUnlockErr" class="bt-error-box hidden"></div>
+    <input type="password" id="btPinUnlockInput" inputmode="numeric" maxlength="6" placeholder="Enter PIN" style="width:100%;text-align:center;font-size:1.35rem;letter-spacing:8px;padding:10px;border-radius:10px;border:1px solid var(--bimi-line);background:var(--bimi-card-2);color:var(--text);margin-bottom:10px;" onkeydown="if(event.key==='Enter') BTalkApp.verifyUnlockPin()">
+    <button type="button" class="btn btn-teal full-w" onclick="BTalkApp.verifyUnlockPin()">🔓 Unlock</button>
+  </div>
+</div>
+
 <!-- ==================== VIEW 10: UNIFIED ADMIN CONTROL PANEL (/admin & /admin/login) ==================== -->
 <main id="adminAppView" class="app-page-view hidden">
   <div class="app-page-header">
@@ -1734,14 +1771,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=1.8"></script>
-<script src="/js/android-app.js?v=1.8"></script>
-<script src="/js/i18n.js?v=1.8"></script>
-<script src="/js/webrtc.js?v=1.8"></script>
-<script src="/js/voice-ai.js?v=1.8"></script>
-<script src="/js/native-contacts.js?v=1.8"></script>
-<script src="/js/app.js?v=1.8"></script>
-<script src="/js/btalk.js?v=1.8"></script>
-<script src="/js/shell.js?v=1.8"></script>
+<script src="/flavor.js?v=1.9"></script>
+<script src="/js/android-app.js?v=1.9"></script>
+<script src="/js/i18n.js?v=1.9"></script>
+<script src="/js/webrtc.js?v=1.9"></script>
+<script src="/js/voice-ai.js?v=1.9"></script>
+<script src="/js/native-contacts.js?v=1.9"></script>
+<script src="/js/app.js?v=1.9"></script>
+<script src="/js/btalk.js?v=1.9"></script>
+<script src="/js/shell.js?v=1.9"></script>
 </body>
 </html>
