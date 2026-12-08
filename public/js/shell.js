@@ -547,8 +547,8 @@ const BimiShell = {
 
   persistPhoneContacts() {
     try {
-      // Persist locally on device only (never silently uploaded to server)
-      localStorage.setItem('bmeet_saved_phone_contacts_v1', JSON.stringify(this.syncedPhoneContacts.slice(0, 1500)));
+      // Persist locally on device only (up to 5,000 total contacts for instant search)
+      localStorage.setItem('bmeet_saved_phone_contacts_v1', JSON.stringify(this.syncedPhoneContacts.slice(0, 5000)));
     } catch (_) {}
   },
 
@@ -728,23 +728,21 @@ const BimiShell = {
       await BTalkApp.loadContacts();
     }
 
-    // Update honest capability status banner on Contacts page
-    const statusText = document.getElementById('waContactsStatusText');
+    // Auto-load TOTAL phone contacts cleanly on Android when opening Contacts for the first time
     const caps = typeof BMeetContacts !== 'undefined'
       ? BMeetContacts.detectCapabilities()
       : { hasNativeFullAccess: false, hasWebContactPicker: false, isSecure: false };
-
-    if (statusText) {
-      const syncEnabled = Boolean(BTalkApp.user?.contactSyncEnabled);
-      if (caps.hasNativeFullAccess) {
-        statusText.innerHTML = `🔒 <strong>Privacy-First Contacts:</strong> Phone contacts are only accessed when you tap <strong>Sync Phone Contacts</strong>. Sync is <strong>${syncEnabled ? 'ON' : 'OFF'}</strong>. You can also add contacts manually anytime.`;
-      } else if (caps.hasWebContactPicker) {
-        statusText.innerHTML = `🔒 <strong>Android Contact Picker Ready:</strong> Phone contacts are never uploaded without permission. Sync is <strong>${syncEnabled ? 'ON' : 'OFF'}</strong>.`;
-      } else {
-        statusText.innerHTML = `🔒 <strong>Private BTalk Contact Book:</strong> Add contacts manually without phone permission, or tap <strong>Sync Phone Contacts / .vcf</strong> with explicit consent. Your contacts are private to you only.`;
-      }
+    if (caps.hasNativeFullAccess && this.syncedPhoneContacts.length === 0 && !this._autoLoadedNativeContacts) {
+      this._autoLoadedNativeContacts = true;
+      BMeetContacts.loadNativeAndroidContacts().then((res) => {
+        if (res && res.ok && Array.isArray(res.contacts) && res.contacts.length) {
+          BTalkApp.addImportedContacts(res.contacts, false);
+          this.mergeLocalUnmatchedContacts(res.contacts);
+        }
+      }).catch(() => {});
     }
-    this.updateContactSyncControlsUi();
+
+    this._contactsPageLimit = 50;
     this.filterFullContactsLocal();
   },
 
@@ -860,14 +858,30 @@ const BimiShell = {
       ? BMeetContacts.filterContacts(combined, q)
       : combined;
 
+    const qLow = q.toLowerCase();
+    const qDigits = q.replace(/[^0-9]/g, '');
+    const matchRank = (item) => {
+      if (!qLow) return 0;
+      const nm = String(item.name || '').trim().toLowerCase();
+      const ph = String(item.digits || item.phone || '').replace(/[^0-9]/g, '');
+      if (nm === qLow) return 0; // Exact name match -> ALWAYS #1 first!
+      if (nm.startsWith(qLow)) return 1; // Starts with searched name -> right at top!
+      if (nm.split(/\s+/).some((w) => w.startsWith(qLow))) return 2; // Word prefix match
+      if (qDigits && ph && (ph === qDigits || ph.endsWith(qDigits) || ph.startsWith(qDigits))) return 2;
+      return 3; // Partial match
+    };
+
     all.sort((a, b) => {
-      // Registered/saved BTalk contacts surface first, then alphabetical
+      if (qLow) {
+        const mr = matchRank(a) - matchRank(b);
+        if (mr !== 0) return mr;
+      }
       const rankA = a.registered ? 0 : (a.saved ? 1 : 2);
       const rankB = b.registered ? 0 : (b.saved ? 1 : 2);
       if (rankA !== rankB) return rankA - rankB;
       return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
     });
-    if (sub) sub.textContent = `${all.length} contact${all.length === 1 ? '' : 's'}`;
+    if (sub) sub.textContent = q ? `${all.length} of ${combined.length} contacts` : `${combined.length} total contact${combined.length === 1 ? '' : 's'}`;
 
     if (!all.length) {
       box.innerHTML = `<div class="bt-empty-clean">No contacts found${q ? ` for "<strong>${escapeHtml(q)}</strong>"` : ''}.<br><button class="btn btn-teal btn-xs" style="margin-top:10px;" onclick="BimiShell.openManualAddContactModal()">+ Add Contact</button></div>`;

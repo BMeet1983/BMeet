@@ -427,6 +427,30 @@ body {
   font-weight: 700 !important;
 }
 
+/* Floating BTalk AI Button right above New Chat / Contacts FAB (WhatsApp-style) */
+.bt-ai-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 142px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--bt-surface);
+  color: var(--bt-accent);
+  border: 2px solid var(--bt-accent);
+  box-shadow: 0 3px 10px rgba(0, 128, 105, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 40;
+}
+
+.bt-ai-fab:active {
+  transform: scale(0.95);
+  background: var(--bt-accent-soft);
+}
+
 /* Floating Action Button (New Chat / Contacts) */
 .bt-fab {
   position: fixed;
@@ -451,7 +475,8 @@ body {
   background: var(--bt-accent-dark);
 }
 
-.bt-app-shell.mobile-chat-open .bt-fab {
+.bt-app-shell.mobile-chat-open .bt-fab,
+.bt-app-shell.mobile-chat-open .bt-ai-fab {
   display: none !important;
 }
 
