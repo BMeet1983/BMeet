@@ -646,6 +646,7 @@ const server = http.createServer(async (req, res) => {
       turnConfigured: ice.turnConfigured,
       voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant'),
       btalkEnabled: true,
+      smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
       database: btalk?.store?.pgConnected ? 'netlify-postgres' : 'local-json',
       postgresConnected: Boolean(btalk?.store?.pgConnected),
       postgresLastSyncedAt: btalk?.store?.pgLastSyncedAt || null
