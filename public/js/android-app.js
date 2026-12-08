@@ -10,7 +10,7 @@ const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
   DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
   DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '3.0',
+  APP_VERSION: '3.1',
   PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk',
   PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
   _lastBackPressAt: 0,
@@ -146,8 +146,98 @@ const BMeetAndroid = {
     // Aggressively clear any legacy Service Worker or Cache Storage from earlier APK builds
     this.clearLegacyNativeCache();
 
-    // Non-blocking startup connectivity check so user knows immediately if backend server URL needs updating
+    // Non-blocking startup connectivity & auto-update check
     this.checkStartupConnectivity();
+    this.checkForLiveUpdate(true);
+  },
+
+  async checkForLiveUpdate(silent = false) {
+    try {
+      const base = this.isNative() ? this.getServerUrl() : '';
+      const r = await fetch(`${base}/api/app-version?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return false;
+      const info = await r.json();
+      if (!info?.version) return false;
+      this._latestServerInfo = info;
+      const curParts = String(this.APP_VERSION || '0').split('.').map(Number);
+      const srvParts = String(info.version || '0').split('.').map(Number);
+      const isNewer = (srvParts[0] || 0) > (curParts[0] || 0)
+        || ((srvParts[0] || 0) === (curParts[0] || 0) && (srvParts[1] || 0) > (curParts[1] || 0));
+      if (isNewer) {
+        const banner = document.getElementById('btAutoUpdateBanner');
+        const txt = document.getElementById('btAutoUpdateText');
+        if (txt) txt.textContent = `✨ New Update Ready (v${info.version}) — Tap to Update!`;
+        if (banner) banner.classList.remove('hidden');
+        return true;
+      } else if (!silent && typeof showToast === 'function') {
+        showToast(`✅ You are on the latest version (v${this.APP_VERSION})`);
+      }
+    } catch (_) {}
+    return false;
+  },
+
+  async applyLiveUpdate() {
+    document.getElementById('btAutoUpdateBanner')?.classList.add('hidden');
+    if (this.isNative()) {
+      this.downloadLatestApk();
+      return;
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.update().catch(() => {})));
+      }
+    } catch (_) {}
+    window.location.reload();
+  },
+
+  installPullToRefresh() {
+    if (this._ptrInstalled) return;
+    this._ptrInstalled = true;
+    let startY = 0;
+    let pulling = false;
+    const pill = () => document.getElementById('btPullRefreshPill');
+
+    window.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const feed = document.getElementById('btMessagesFeed');
+      const inScrolledFeed = e.target && feed && feed.contains(e.target) && feed.scrollTop > 10;
+      if (scrollTop <= 4 && !inScrolledFeed) {
+        startY = e.touches[0].clientY;
+        pulling = true;
+      } else {
+        pulling = false;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!pulling || !e.touches || !e.touches.length) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy > 75) {
+        pill()?.classList.remove('hidden');
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', async (e) => {
+      if (!pulling) return;
+      pulling = false;
+      const endY = e.changedTouches?.[0]?.clientY || startY;
+      const dy = endY - startY;
+      if (dy > 95) {
+        const hasNew = await this.checkForLiveUpdate(false);
+        setTimeout(() => pill()?.classList.add('hidden'), 600);
+        if (!hasNew && !this.isNative()) {
+          window.location.reload();
+        }
+      } else {
+        pill()?.classList.add('hidden');
+      }
+    }, { passive: true });
   },
 
   async clearLegacyNativeCache() {
@@ -314,4 +404,8 @@ BMeetAndroid.installNetworkBridge();
 window.addEventListener('DOMContentLoaded', () => {
   BMeetAndroid.initNativeUi();
   BMeetAndroid.syncSettingsUi();
+  BMeetAndroid.installPullToRefresh();
+  if (!BMeetAndroid.isNative()) {
+    BMeetAndroid.checkForLiveUpdate(true);
+  }
 });

@@ -372,13 +372,45 @@ const BMeetRTC = {
     }
   },
 
-  // Dynamic Audio Ducking: smoothly lowers remote speaker volume to 18% while AI translated voice speaks
+  // Dynamic Audio Ducking & Cross-Language Raw Voice Suppression so translated voice plays crystal-clear!
+  _duckedNow: false,
   setAudioDucking(isDucked) {
+    this._duckedNow = Boolean(isDucked);
     document.querySelectorAll('video[data-remote-peer]').forEach((vid) => {
-      vid.volume = isDucked ? 0.18 : 1.0;
+      const peerId = vid.getAttribute('data-remote-peer');
+      const isCrossLang = vid.dataset.crossLangMuted === '1';
+      if (isDucked) {
+        vid.volume = 0.04;
+      } else if (isCrossLang) {
+        vid.volume = 0.08;
+      } else {
+        vid.volume = 1.0;
+      }
+      if (!peerId) return;
     });
     const badge = document.getElementById('duckingStatus');
     if (badge) badge.classList.toggle('hidden', !isDucked);
+  },
+
+  syncCrossLanguageVolumes(participants = [], myPeerId = '', myListenLang = 'en', translateEnabled = true) {
+    document.querySelectorAll('video[data-remote-peer]').forEach((vid) => {
+      const peerId = vid.getAttribute('data-remote-peer');
+      const p = (participants || []).find((x) => x.id === peerId);
+      const shouldSuppressRaw = Boolean(
+        translateEnabled &&
+        p &&
+        p.id !== myPeerId &&
+        p.speakLang &&
+        myListenLang &&
+        p.speakLang !== myListenLang
+      );
+      vid.dataset.crossLangMuted = shouldSuppressRaw ? '1' : '0';
+      if (this._duckedNow) {
+        vid.volume = 0.04;
+      } else {
+        vid.volume = shouldSuppressRaw ? 0.08 : 1.0;
+      }
+    });
   },
 
   // Local Meeting Recording (WebM video + audio saved directly to device)

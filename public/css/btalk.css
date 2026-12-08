@@ -2701,3 +2701,92 @@ body.assist-text-mode #manualVoiceInput {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* Always-Visible Global Top Share Link Pill (Never hidden until photo selection!) */
+.bt-global-share-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: linear-gradient(135deg, #4F46E5, #F59E0B);
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+}
+.bt-global-share-pill:active {
+  transform: scale(0.95);
+}
+@media (max-width: 390px) {
+  .bt-global-share-pill {
+    padding: 6px 9px;
+    font-size: 0.74rem;
+  }
+}
+
+/* Email / Mobile OTP Mode Switch Tabs */
+.bt-otp-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.bt-otp-mode-btn {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--bimi-line);
+  background: var(--bimi-card-2);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+.bt-otp-mode-btn.active {
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.32);
+}
+
+/* Pull-to-Refresh Pill & Automatic Same-Link Update Banner */
+.bt-pull-refresh-pill {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9998;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #312E81, #4F46E5);
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+.bt-auto-update-banner {
+  position: fixed;
+  top: 60px;
+  left: 10px;
+  right: 10px;
+  max-width: 440px;
+  margin: 0 auto;
+  z-index: 9997;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1E1B4B, #312E81);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  color: #FFFFFF;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}

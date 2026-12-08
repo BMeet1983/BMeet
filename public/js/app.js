@@ -835,6 +835,13 @@ function connectRoomStream(isReconnect = false) {
     applyAssistModeUI(AppState.assistMode, false);
     checkAssistPeerBanner();
     BMeetRTC.startQualityMonitor(updateNetworkQualityUI);
+    syncCallLanguageControls();
+    BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
+
+    // Auto-start live voice translation on joining call when Translate is ON so Bengali -> English/Hindi voice works immediately!
+    if (AppState.callTranslationEnabled !== false && AppState.assistMode !== 'text-assist' && !VoiceAI.listening) {
+      try { toggleLiveVoiceRecognition(true); } catch (_) {}
+    }
 
     if (AppState.assistMode === 'voice-assist') {
       // Blind / Voice-First Mode: audio-first focus + auto-announce + auto-start live speech translation
@@ -898,6 +905,7 @@ function connectRoomStream(isReconnect = false) {
     renderVideoGrid();
     renderParticipantsList();
     checkAssistPeerBanner();
+    BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
   });
 
   es.addEventListener('chat', async (e) => {
@@ -1156,12 +1164,28 @@ function syncCallTranslationPrefToBackend() {
   }
 }
 
+function syncCallLanguageControls() {
+  const s = AppState.speakLang || 'bn';
+  const l = AppState.listenLang || 'en';
+  const ls = document.getElementById('liveSpeakLang');
+  const ll = document.getElementById('liveListenLang');
+  const cs = document.getElementById('callSubLangSelect');
+  const cc = document.getElementById('callChatLangSelect');
+  if (ls) ls.value = s;
+  if (ll) ll.value = l;
+  if (cs) cs.value = s;
+  if (cc) cc.value = s;
+}
+
 function toggleCallTranslation() {
   AppState.callTranslationEnabled = !(AppState.callTranslationEnabled !== false);
   updateCallTranslationBtn();
   if (!AppState.callTranslationEnabled && VoiceAI.listening) {
     toggleLiveVoiceRecognition();
+  } else if (AppState.callTranslationEnabled && !VoiceAI.listening) {
+    toggleLiveVoiceRecognition(true);
   }
+  BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
   syncCallTranslationPrefToBackend();
   showToast(
     AppState.callTranslationEnabled
@@ -1173,8 +1197,16 @@ function toggleCallTranslation() {
 function onLiveLanguageChanged() {
   AppState.speakLang = document.getElementById('liveSpeakLang').value;
   AppState.listenLang = document.getElementById('liveListenLang').value;
+  syncCallLanguageControls();
   postRoomEvent({ type: 'media-state', speakLang: AppState.speakLang, listenLang: AppState.listenLang });
   syncCallTranslationPrefToBackend();
+  BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
+
+  // Restart speech recognizer in the newly selected speak language if active
+  if (VoiceAI.listening) {
+    VoiceAI.stopRecognition();
+    toggleLiveVoiceRecognition(true);
+  }
 
   const sName = VOICE_LANGS[AppState.speakLang]?.name;
   const lName = VOICE_LANGS[AppState.listenLang]?.name;
@@ -1186,14 +1218,16 @@ function onLiveLanguageChanged() {
   renderChatList();
 }
 
-function toggleLiveVoiceRecognition() {
+function toggleLiveVoiceRecognition(silentAuto = false) {
   const btn = document.getElementById('voiceListenBtn');
   if (VoiceAI.listening) {
     VoiceAI.stopRecognition();
-    btn.textContent = '🎙 Live Translate';
-    btn.classList.remove('btn-danger');
-    btn.classList.add('btn-teal');
-    showToast('🎙 Live Speech Translator Paused');
+    if (btn) {
+      btn.textContent = '🎙 Live Translate';
+      btn.classList.remove('btn-danger');
+      btn.classList.add('btn-teal');
+    }
+    if (!silentAuto) showToast('🎙 Live Speech Translator Paused');
     VoiceAI.announceStatus('Live translation paused', AppState.listenLang);
     checkAssistPeerBanner();
   } else {
@@ -1207,11 +1241,15 @@ function toggleLiveVoiceRecognition() {
       }
     );
     if (ok) {
-      btn.textContent = '⏹ Stop Translating';
-      btn.classList.remove('btn-teal');
-      btn.classList.add('btn-danger');
+      if (btn) {
+        btn.textContent = '⏹ Stop Translating';
+        btn.classList.remove('btn-teal');
+        btn.classList.add('btn-danger');
+      }
       document.getElementById('assistPeerBanner')?.classList.add('hidden');
-      showToast(`🎙 Listening in ${VOICE_LANGS[AppState.speakLang]?.name}... Spoken words stream live as captions!`);
+      if (!silentAuto) {
+        showToast(`🎙 Listening in ${VOICE_LANGS[AppState.speakLang]?.name}... Spoken words translate live!`);
+      }
       VoiceAI.announceStatus('Live speech translation active', AppState.listenLang);
     }
   }
@@ -1220,12 +1258,12 @@ function toggleLiveVoiceRecognition() {
 function onCallMsgLangChanged(lang, silent = false) {
   if (!lang) return;
   AppState.speakLang = lang;
-  const subSel = document.getElementById('callSubLangSelect');
-  const chatSel = document.getElementById('callChatLangSelect');
-  const meetSel = document.getElementById('meetingSpeakLang');
-  if (subSel && subSel.value !== lang) subSel.value = lang;
-  if (chatSel && chatSel.value !== lang) chatSel.value = lang;
-  if (meetSel && meetSel.value !== lang) meetSel.value = lang;
+  syncCallLanguageControls();
+  postRoomEvent({ type: 'media-state', speakLang: AppState.speakLang, listenLang: AppState.listenLang });
+  if (VoiceAI.listening) {
+    VoiceAI.stopRecognition();
+    toggleLiveVoiceRecognition(true);
+  }
   if (!silent && typeof showToast === 'function') {
     const label = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[lang]?.name) || lang;
     showToast(`🌐 Language: ${label}`);
@@ -1703,13 +1741,19 @@ function renderParticipantsList() {
   `).join('');
 }
 
-function sendChatMsg(customText = null) {
+async function sendChatMsg(customText = null) {
   const inp = document.getElementById('chatInput');
-  const text = (customText !== null ? String(customText) : (inp?.value || '')).trim();
-  if (!text) return;
+  const raw = (customText !== null ? String(customText) : (inp?.value || '')).trim();
+  if (!raw) return;
   if (customText === null && inp) inp.value = '';
-  const lang = document.getElementById('callChatLangSelect')?.value || AppState.speakLang || 'bn';
-  postRoomEvent({ type: 'chat', text, lang });
+  const targetLang = document.getElementById('callChatLangSelect')?.value || AppState.speakLang || 'bn';
+  let finalText = raw;
+  const autoTr = document.getElementById('autoTranslateChatChk')?.checked !== false;
+  if (autoTr && typeof VoiceAI !== 'undefined') {
+    const res = await VoiceAI.translateDirect(raw, 'auto', targetLang, false);
+    if (res?.translated) finalText = res.translated;
+  }
+  postRoomEvent({ type: 'chat', text: finalText, lang: targetLang });
 }
 
 async function renderChatList() {

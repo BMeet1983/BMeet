@@ -27,7 +27,7 @@ const BTalkApp = {
   aiMessages: [],
   aiLang: 'bn',
   aiOpen: false,
-  otpState: { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: false },
+  otpState: { mode: 'email', otpId: '', email: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: false },
   replyToMsg: null,
   editingMsg: null,
   forwardMsg: null,
@@ -272,9 +272,28 @@ const BTalkApp = {
       document.getElementById(id)?.classList.toggle('hidden', k !== step);
     });
     document.getElementById('btPasswordFormsBox')?.classList.add('hidden');
-    if (step === 'phone') setTimeout(() => document.getElementById('btOtpPhone')?.focus(), 80);
+    if (step === 'phone') {
+      this.switchOtpAuthMode(this.otpState.mode || 'email');
+    }
     if (step === 'code') setTimeout(() => document.getElementById('btOtpCodeInput')?.focus(), 80);
-    if (step === 'names') setTimeout(() => document.getElementById('btOtpDisplayName')?.focus(), 80);
+    if (step === 'names') {
+      const extraRow = document.getElementById('btOtpExtraContactRow');
+      if (extraRow) extraRow.classList.toggle('hidden', this.otpState.mode === 'email');
+      setTimeout(() => document.getElementById('btOtpDisplayName')?.focus(), 80);
+    }
+  },
+
+  switchOtpAuthMode(mode = 'email') {
+    const m = mode === 'phone' ? 'phone' : 'email';
+    this.otpState.mode = m;
+    this.showAuthError('');
+    document.getElementById('btOtpTabEmail')?.classList.toggle('active', m === 'email');
+    document.getElementById('btOtpTabPhone')?.classList.toggle('active', m === 'phone');
+    document.getElementById('btOtpEmailWrap')?.classList.toggle('hidden', m !== 'email');
+    document.getElementById('btOtpPhoneWrap')?.classList.toggle('hidden', m !== 'phone');
+    const btn = document.getElementById('btOtpSendBtn');
+    if (btn) btn.textContent = m === 'email' ? 'Send Email OTP →' : 'Send Mobile OTP →';
+    setTimeout(() => document.getElementById(m === 'email' ? 'btOtpEmail' : 'btOtpPhone')?.focus(), 60);
   },
 
   togglePasswordAuthMode() {
@@ -295,28 +314,49 @@ const BTalkApp = {
   async requestPhoneOtp(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     this.showAuthError('');
-    const countryCode = document.getElementById('btOtpCC')?.value || '+91';
-    const phone = (document.getElementById('btOtpPhone')?.value || this.otpState.phone || '').trim();
-    if (!phone || phone.replace(/[^0-9]/g, '').length < 7) {
-      return this.showAuthError('Please enter a valid mobile number (at least 7 digits).');
+    const mode = this.otpState.mode === 'phone' ? 'phone' : 'email';
+    let payload;
+    if (mode === 'email') {
+      const email = (document.getElementById('btOtpEmail')?.value || this.otpState.email || '').trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return this.showAuthError('Please enter a valid Email ID (e.g. name@gmail.com).');
+      }
+      payload = { mode: 'email', email };
+    } else {
+      const countryCode = document.getElementById('btOtpCC')?.value || '+91';
+      const phone = (document.getElementById('btOtpPhone')?.value || this.otpState.phone || '').trim();
+      if (!phone || phone.replace(/[^0-9]/g, '').length < 7) {
+        return this.showAuthError('Please enter a valid mobile number (at least 7 digits).');
+      }
+      payload = { mode: 'phone', countryCode, phone };
     }
     const { ok, data } = await this.api('/api/btalk/auth/otp-request', {
       method: 'POST',
-      body: { countryCode, phone }
+      body: payload
     });
     if (!ok) return this.showAuthError(data.error || 'Could not send OTP.');
 
     this.otpState.otpId = data.otpId;
-    this.otpState.countryCode = data.countryCode;
-    this.otpState.phone = data.phone;
+    this.otpState.mode = data.mode || mode;
+    this.otpState.email = data.email || '';
+    this.otpState.countryCode = data.countryCode || '+91';
+    this.otpState.phone = data.phone || '';
 
+    const targetLabel = this.otpState.mode === 'email'
+      ? this.otpState.email
+      : `${this.otpState.countryCode} ${this.otpState.phone}`;
     const infoEl = document.getElementById('btOtpSentInfo');
-    if (infoEl) infoEl.textContent = `Enter the 6-digit OTP sent to ${data.countryCode} ${data.phone}`;
+    if (infoEl) {
+      infoEl.textContent = data.emailSent
+        ? `6-digit OTP emailed to ${targetLabel} from ${data.senderEmail || 'bikash.5.3.2017@gmail.com'}`
+        : `Enter the 6-digit OTP for ${targetLabel}`;
+    }
 
     const demoBanner = document.getElementById('btOtpDemoBanner');
     if (demoBanner) {
       if (data.demoOtp) {
-        demoBanner.innerHTML = `📲 <strong>SMS OTP Code:</strong> <span style="font-size:1.1rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">Tap to auto-fill or type above</small>`;
+        const lbl = this.otpState.mode === 'email' ? '📧 Email OTP Code' : '📲 SMS OTP Code';
+        demoBanner.innerHTML = `${lbl}: <span style="font-size:1.15rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">Tap to auto-fill or type above</small>`;
         demoBanner.style.cursor = 'pointer';
         demoBanner.onclick = () => {
           const inp = document.getElementById('btOtpCodeInput');
@@ -324,13 +364,14 @@ const BTalkApp = {
         };
         demoBanner.classList.remove('hidden');
       } else {
-        demoBanner.classList.add('hidden');
+        demoBanner.innerHTML = `✅ <strong>OTP emailed to ${escapeHtml(targetLabel)}</strong><br><small style="opacity:0.8;">Check Inbox / Spam from ${escapeHtml(data.senderEmail || 'bikash.5.3.2017@gmail.com')}</small>`;
+        demoBanner.classList.remove('hidden');
       }
     }
     const codeInp = document.getElementById('btOtpCodeInput');
     if (codeInp) codeInp.value = '';
     this.showOtpStep('code');
-    showToast(`📲 OTP sent to ${data.countryCode} ${data.phone}`);
+    showToast(data.emailSent ? `📧 OTP emailed to ${targetLabel}` : `🔑 OTP ready for ${targetLabel}`);
   },
 
   async verifyPhoneOtp(e) {
@@ -341,6 +382,7 @@ const BTalkApp = {
       method: 'POST',
       body: {
         otpId: this.otpState.otpId,
+        email: this.otpState.email,
         countryCode: this.otpState.countryCode,
         phone: this.otpState.phone,
         otp
@@ -349,7 +391,7 @@ const BTalkApp = {
     if (!ok) return this.showAuthError(data.error || 'Invalid OTP. Please try again.');
 
     if (!data.isNewUser && data.token && data.user) {
-      this.otpState = { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
+      this.otpState = { mode: 'email', otpId: '', email: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
       await this.onAuthSuccess(data.token, data.user);
       showToast(`✅ Welcome back to BTalk, ${data.user.displayName}!`);
       return;
@@ -360,7 +402,7 @@ const BTalkApp = {
     const prev = document.getElementById('btOtpPhotoPreview');
     if (prev) prev.textContent = '📷';
     this.showOtpStep('photo');
-    showToast('✅ Phone verified! Add your profile photo.');
+    showToast('✅ Verified! Add your profile photo.');
   },
 
   handleOtpPhotoSelect(e) {
@@ -402,12 +444,14 @@ const BTalkApp = {
     if (!displayName || displayName.length < 2) {
       return this.showAuthError('Please enter your BTalk Display Name.');
     }
+    const extraEmail = (document.getElementById('btOtpExtraEmail')?.value || '').trim().toLowerCase();
     const { ok, data } = await this.api('/api/btalk/auth/otp-complete', {
       method: 'POST',
       body: {
         verificationToken: this.otpState.verificationToken,
         displayName,
         fullName,
+        email: this.otpState.email || extraEmail,
         avatarDataUrl: this.otpState.avatarDataUrl || '',
         speakLang,
         listenLang,
@@ -417,7 +461,7 @@ const BTalkApp = {
     });
     if (!ok) return this.showAuthError(data.error || 'Could not finish profile setup.');
 
-    this.otpState = { otpId: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
+    this.otpState = { mode: 'email', otpId: '', email: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
     await this.onAuthSuccess(data.token, data.user);
     showToast(`🎉 Welcome to BTalk, ${data.user.displayName}!`);
   },
@@ -1448,6 +1492,18 @@ const BTalkApp = {
       method: 'POST',
       body: { speakLang, listenLang, translationConsent: true }
     });
+    // Also immediately translate any text already typed in the chat input box when switching Send language!
+    const msgInp = document.getElementById('btMsgInput');
+    const draft = (msgInp?.value || '').trim();
+    if ((which === 'send' || which === 'both') && draft) {
+      const trDraft = await this.api('/api/btalk/translate', {
+        method: 'POST',
+        body: { text: draft, source: 'auto', target: speakLang, feature: 'btalk-draft', grantConsent: true }
+      });
+      if (trDraft.ok && trDraft.data?.translated && msgInp) {
+        msgInp.value = trDraft.data.translated;
+      }
+    }
     await this.retranslateActiveChatMessages(which);
     const sName = VOICE_LANGS[speakLang]?.name || speakLang;
     const lName = VOICE_LANGS[listenLang]?.name || listenLang;
@@ -2079,10 +2135,13 @@ const BTalkApp = {
     this.updateSelectionBar();
 
     if (this.autoTranslateThread) {
-      const target = this.user?.listenLang || 'en';
-      this.messages.slice(-10).forEach((m) => {
-        if (!m.deletedAt && m.text && m.senderId !== myId && !this.translatedCache[m.id] && m.lang !== target) {
-          this.translateMessage(m.id, true);
+      const target = document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en';
+      this.messages.slice(-15).forEach((m) => {
+        if (!m.deletedAt && m.text && m.senderId !== myId && !this.translatedCache[m.id]) {
+          const detected = this.detectQuickTextScript(m.text);
+          if (detected !== target) {
+            this.translateMessage(m.id, true, target);
+          }
         }
       });
     }
@@ -2290,12 +2349,11 @@ const BTalkApp = {
     let finalText = text;
     const detected = this.detectQuickTextScript(text);
 
-    // If user typed in a different language than their selected Send language (e.g., typed English while Send = বাংলা/हिन्दी),
-    // automatically translate before sending so it arrives & displays in their chosen Send language!
-    if (this.autoTranslateThread && detected !== speakLang) {
+    // Automatically translate written text into the user's chosen Send language (supports English, Banglish, Hindi, Bengali & all 14 languages!)
+    if (this.autoTranslateThread && (detected !== speakLang || detected === 'en')) {
       const trRes = await this.api('/api/btalk/translate', {
         method: 'POST',
-        body: { text, source: detected, target: speakLang, feature: 'btalk-send', grantConsent: true }
+        body: { text, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
       });
       if (trRes.ok && trRes.data?.translated) {
         finalText = trRes.data.translated;

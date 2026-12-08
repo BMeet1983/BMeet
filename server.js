@@ -15,6 +15,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 const { createBTalkModule } = require('./src/btalk');
 
 // Lightweight zero-dependency .env loader (never overwrites existing environment vars)
@@ -243,11 +244,77 @@ function httpsJsonRequest(urlString, options = {}, bodyStr = null) {
   });
 }
 
+const TRANSLATION_CACHE = new Map();
+const TTS_AUDIO_CACHE = new Map();
+
+function detectServerTextLang(text) {
+  const t = String(text || '');
+  if (/[\u0980-\u09FF]/.test(t)) return 'bn';
+  if (/[\u0900-\u097F]/.test(t)) return 'hi';
+  if (/[\u0C00-\u0C7F]/.test(t)) return 'te';
+  if (/[\u0B80-\u0BFF]/.test(t)) return 'ta';
+  if (/[\u0A80-\u0AFF]/.test(t)) return 'gu';
+  if (/[\u0C80-\u0CFF]/.test(t)) return 'kn';
+  if (/[\u0D00-\u0D7F]/.test(t)) return 'ml';
+  if (/[\u0A00-\u0A7F]/.test(t)) return 'pa';
+  if (/[\u0600-\u06FF]/.test(t)) return 'ar';
+  if (/[A-Za-z]/.test(t)) return 'en';
+  return 'auto';
+}
+
+function hasExpectedTargetScript(text, target) {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (target === 'bn') return /[\u0980-\u09FF]/.test(s);
+  if (target === 'hi' || target === 'mr') return /[\u0900-\u097F]/.test(s);
+  if (target === 'te') return /[\u0C00-\u0C7F]/.test(s);
+  if (target === 'ta') return /[\u0B80-\u0BFF]/.test(s);
+  if (target === 'gu') return /[\u0A80-\u0AFF]/.test(s);
+  if (target === 'kn') return /[\u0C80-\u0CFF]/.test(s);
+  if (target === 'ml') return /[\u0D00-\u0D7F]/.test(s);
+  if (target === 'pa') return /[\u0A00-\u0A7F]/.test(s);
+  if (target === 'ar' || target === 'ur') return /[\u0600-\u06FF]/.test(s);
+  return true;
+}
+
+async function translateViaGoogleFast(text, src, tgt) {
+  const sl = (!src || src === 'auto') ? 'auto' : src;
+  const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tgt)}&q=${encodeURIComponent(text)}`;
+  try {
+    const res = await httpsJsonRequest(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36'
+      }
+    });
+    if (res.status === 200 && res.data) {
+      let out = '';
+      if (Array.isArray(res.data)) {
+        if (typeof res.data[0] === 'string') {
+          out = res.data[0];
+        } else if (Array.isArray(res.data[0])) {
+          out = res.data.map((item) => (Array.isArray(item) ? item[0] : (typeof item === 'string' ? item : ''))).join('');
+        }
+      } else if (res.data.sentences) {
+        out = res.data.sentences.map((s) => s.trans || '').join('');
+      }
+      out = String(out || '').trim();
+      if (out) return out;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function translateViaGemini(text, src, tgt) {
   if (!GEMINI_API_KEY) return null;
-  const langNames = { en: 'English', bn: 'Bengali', hi: 'Hindi', te: 'Telugu', ta: 'Tamil', mr: 'Marathi' };
-  const prompt = `Translate the following spoken meeting sentence from ${langNames[src] || src} into natural conversational ${langNames[tgt] || tgt}. Return ONLY the translated sentence, nothing else:\n"${text}"`;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const langNames = {
+    en: 'English', bn: 'Bengali', hi: 'Hindi', te: 'Telugu', ta: 'Tamil', mr: 'Marathi',
+    gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi', ur: 'Urdu', es: 'Spanish', fr: 'French', ar: 'Arabic'
+  };
+  const prompt = `Translate the following sentence from ${langNames[src] || 'auto-detected language'} into natural conversational ${langNames[tgt] || tgt}. Return ONLY the translated sentence, nothing else:\n"${text}"`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
   const body = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] });
   try {
     const res = await httpsJsonRequest(url, {
@@ -262,11 +329,24 @@ async function translateViaGemini(text, src, tgt) {
 }
 
 async function translateViaMyMemory(text, src, tgt) {
-  const s = src === 'auto' ? 'en' : src;
-  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(s)}|${encodeURIComponent(tgt)}`;
+  const s = (!src || src === 'auto') ? detectServerTextLang(text) : src;
+  const srcCode = s === 'auto' ? 'en' : s;
+  if (srcCode === tgt) return null;
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(srcCode)}|${encodeURIComponent(tgt)}&de=support@brightcareertech.in`;
   try {
     const res = await httpsJsonRequest(url, { method: 'GET' });
-    return res.data?.responseData?.translatedText || null;
+    const cand = String(res.data?.responseData?.translatedText || '').trim();
+    if (cand && !/MYMEMORY WARNING/i.test(cand) && hasExpectedTargetScript(cand, tgt)) {
+      return cand;
+    }
+    const matches = Array.isArray(res.data?.matches) ? res.data.matches : [];
+    for (const m of matches) {
+      const t = String(m?.translation || '').trim();
+      if (t && !/MYMEMORY WARNING/i.test(t) && t.toLowerCase() !== text.toLowerCase() && hasExpectedTargetScript(t, tgt)) {
+        return t;
+      }
+    }
+    return null;
   } catch (_) {
     return null;
   }
@@ -274,22 +354,96 @@ async function translateViaMyMemory(text, src, tgt) {
 
 async function translateTextServer(text, source, target) {
   const clean = String(text || '').trim();
-  if (!clean || source === target) return { translated: clean, engine: 'direct' };
+  if (!clean) return { translated: clean, engine: 'direct' };
+  const detected = (!source || source === 'auto') ? detectServerTextLang(clean) : source;
+  // Note: Even if detected === target (e.g., Banglish typed in Latin letters while target is 'bn'),
+  // only skip if source explicitly matches target AND text already contains target script.
+  if (detected === target && hasExpectedTargetScript(clean, target) && source === target) {
+    return { translated: clean, engine: 'direct' };
+  }
+
+  const cacheKey = `${detected}|${target}|${clean}`;
+  if (TRANSLATION_CACHE.has(cacheKey)) {
+    return { translated: TRANSLATION_CACHE.get(cacheKey), engine: 'instant-cache' };
+  }
 
   const dictHit = PHRASE_DICT.find((entry) => Object.values(entry).some((v) => v === clean));
   if (dictHit && dictHit[target]) {
+    TRANSLATION_CACHE.set(cacheKey, dictHit[target]);
     return { translated: dictHit[target], engine: 'bmeet-instant-dict' };
   }
 
-  if (GEMINI_API_KEY) {
-    const gem = await translateViaGemini(clean, source, target);
-    if (gem) return { translated: gem, engine: 'gemini-flash' };
+  const saveCache = (val) => {
+    if (TRANSLATION_CACHE.size >= 2000) {
+      const firstKey = TRANSLATION_CACHE.keys().next().value;
+      if (firstKey) TRANSLATION_CACHE.delete(firstKey);
+    }
+    TRANSLATION_CACHE.set(cacheKey, val);
+  };
+
+  // 1. Primary fast neural Google Translate (works reliably for all 14 languages including EN<->BN<->HI)
+  const gFast = await translateViaGoogleFast(clean, source || 'auto', target);
+  if (gFast && (gFast.toLowerCase() !== clean.toLowerCase() || hasExpectedTargetScript(gFast, target))) {
+    saveCache(gFast);
+    return { translated: gFast, engine: 'google-neural' };
   }
 
-  const mm = await translateViaMyMemory(clean, source, target);
-  if (mm) return { translated: mm, engine: 'mymemory-cloud' };
+  // 2. Gemini AI (when configured)
+  if (GEMINI_API_KEY) {
+    const gem = await translateViaGemini(clean, detected, target);
+    if (gem) {
+      saveCache(gem);
+      return { translated: gem, engine: 'gemini-flash' };
+    }
+  }
+
+  // 3. MyMemory cloud fallback (strictly verified for target script)
+  const mm = await translateViaMyMemory(clean, detected, target);
+  if (mm) {
+    saveCache(mm);
+    return { translated: mm, engine: 'mymemory-cloud' };
+  }
 
   return { translated: clean, engine: 'fallback' };
+}
+
+function fetchTtsMp3(text, lang) {
+  return new Promise((resolve) => {
+    const cleanText = String(text || '').trim().slice(0, 200);
+    const tl = String(lang || 'en').replace(/[^a-zA-Z-]/g, '').slice(0, 10) || 'en';
+    if (!cleanText) return resolve(null);
+    const key = `${tl}|${cleanText}`;
+    if (TTS_AUDIO_CACHE.has(key)) return resolve(TTS_AUDIO_CACHE.get(key));
+
+    const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(cleanText)}`;
+    const req = https.get(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
+        'Referer': 'https://translate.google.com/'
+      }
+    }, (resp) => {
+      if (resp.statusCode !== 200) {
+        resp.resume();
+        return resolve(null);
+      }
+      const chunks = [];
+      resp.on('data', (c) => chunks.push(c));
+      resp.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        if (buf.length > 200) {
+          if (TTS_AUDIO_CACHE.size >= 250) {
+            const firstKey = TTS_AUDIO_CACHE.keys().next().value;
+            if (firstKey) TTS_AUDIO_CACHE.delete(firstKey);
+          }
+          TTS_AUDIO_CACHE.set(key, buf);
+          return resolve(buf);
+        }
+        resolve(null);
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.setTimeout(4000, () => { req.destroy(); resolve(null); });
+  });
 }
 
 async function synthesizeSarvamTTS(text, lang) {
@@ -349,6 +503,32 @@ function getSecurityHeaders(extra = {}) {
   };
 }
 
+function sendCompressed(req, res, status, headers, dataBuf) {
+  const buf = Buffer.isBuffer(dataBuf) ? dataBuf : Buffer.from(String(dataBuf), 'utf8');
+  const acceptsGzip = req && /\bgzip\b/i.test(String(req.headers?.['accept-encoding'] || ''));
+  if (acceptsGzip && buf.length >= 1024) {
+    zlib.gzip(buf, { level: 3 }, (err, gz) => {
+      if (err || !gz || res.headersSent) {
+        if (!res.headersSent) {
+          res.writeHead(status, getSecurityHeaders(headers));
+          res.end(buf);
+        }
+        return;
+      }
+      res.writeHead(status, getSecurityHeaders({
+        ...headers,
+        'Content-Encoding': 'gzip',
+        'Vary': 'Accept-Encoding',
+        'Content-Length': gz.length
+      }));
+      res.end(gz);
+    });
+    return;
+  }
+  res.writeHead(status, getSecurityHeaders({ ...headers, 'Content-Length': buf.length }));
+  res.end(buf);
+}
+
 function sendJson(res, status, obj) {
   const payload = JSON.stringify(obj);
   res.writeHead(status, getSecurityHeaders({
@@ -394,11 +574,10 @@ function serveStatic(req, res, pathname) {
           res.writeHead(404);
           return res.end('Not found');
         }
-        res.writeHead(200, getSecurityHeaders({
+        return sendCompressed(req, res, 200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store'
-        }));
-        res.end(html);
+        }, html);
       });
       return;
     }
@@ -409,6 +588,7 @@ function serveStatic(req, res, pathname) {
       ? 'application/manifest+json; charset=utf-8'
       : (MIME[ext] || 'application/octet-stream');
     const isImage = (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.ico');
+    const isCompressible = (ext === '.html' || ext === '.css' || ext === '.js' || ext === '.json' || ext === '.svg' || ext === '.webmanifest');
     const extraHeaders = {
       'Content-Type': contentType,
       'Cache-Control': isImage ? 'public, max-age=86400' : 'no-cache, no-store, must-revalidate'
@@ -418,6 +598,9 @@ function serveStatic(req, res, pathname) {
       extraHeaders['Expires'] = '0';
     }
     if (isSw) extraHeaders['Service-Worker-Allowed'] = '/';
+    if (isCompressible) {
+      return sendCompressed(req, res, 200, extraHeaders, data);
+    }
     res.writeHead(200, getSecurityHeaders(extraHeaders));
     res.end(data);
   });
@@ -469,6 +652,45 @@ const server = http.createServer(async (req, res) => {
   // 1b. Dynamic WebRTC ICE Servers (Public STUN + Env-Configured TURN credentials)
   if (pathname === '/api/ice-config' && req.method === 'GET') {
     return sendJson(res, 200, getIceServers());
+  }
+
+  // 1b-2. Live App Version Endpoint for Pull-to-Refresh & Auto-Update on the SAME Link
+  if (pathname === '/api/app-version' && req.method === 'GET') {
+    let version = '3.1';
+    let versionCode = 22;
+    try {
+      const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
+      const vm = gradleTxt.match(/versionName\s+"([^"]+)"/);
+      const cm = gradleTxt.match(/versionCode\s+(\d+)/);
+      if (vm && vm[1]) version = vm[1];
+      if (cm && cm[1]) versionCode = Number(cm[1]);
+    } catch (_) {}
+    return sendJson(res, 200, {
+      ok: true,
+      version,
+      versionCode,
+      btalkDownloadPath: `/download/BTalk-v${version}.apk`,
+      bmeetDownloadPath: `/download/BMeet-v${version}.apk`,
+      publicBtalkUrl: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
+      publicBmeetUrl: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk'
+    });
+  }
+
+  // 1b-3. Real Neural MP3 TTS Audio Proxy (Ensures crystal-clear translated voice on ALL Android phones & browsers!)
+  if (pathname === '/api/tts' && req.method === 'GET') {
+    const text = parsed.searchParams.get('text') || '';
+    const lang = parsed.searchParams.get('lang') || 'en';
+    const mp3 = await fetchTtsMp3(text, lang);
+    if (!mp3) {
+      res.writeHead(404, getSecurityHeaders({ 'Content-Type': 'text/plain' }));
+      return res.end('TTS unavailable');
+    }
+    res.writeHead(200, getSecurityHeaders({
+      'Content-Type': 'audio/mpeg',
+      'Content-Length': mp3.length,
+      'Cache-Control': 'public, max-age=86400'
+    }));
+    return res.end(mp3);
   }
 
   // 1c. Direct Latest Android APK Downloads (Unique versioned filename prevents Android Downloads mixing old & new APKs!)

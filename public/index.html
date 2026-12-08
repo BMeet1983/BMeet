@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=3.0">
-  <link rel="stylesheet" href="/css/btalk.css?v=3.0">
-  <link rel="stylesheet" href="/css/shell.css?v=3.0">
+  <link rel="stylesheet" href="/styles.css?v=3.1">
+  <link rel="stylesheet" href="/css/btalk.css?v=3.1">
+  <link rel="stylesheet" href="/css/shell.css?v=3.1">
 </head>
 <body>
 
@@ -75,6 +75,9 @@
         <option value="bn">🌐 বাংলা</option>
         <option value="hi">🌐 हिन्दी</option>
       </select>
+
+      <!-- Always-visible 1-Tap App Download Share Link Button (Works on EVERY screen without selecting a photo!) -->
+      <button type="button" class="bt-global-share-pill" id="topGlobalShareBtn" onclick="BTalkApp.openAppDownloadShareModal('bmeet')" title="Share BMeet / BTalk Download Link (WhatsApp, Telegram, BTalk)" aria-label="Share App Link">🔗<span>Share</span></button>
 
       <!-- Order requested: Profile first, then Dark/Light Mode, then Top-Right ⋮ Menu -->
       <button class="bimi-profile-btn" id="topProfileBtn" onclick="BTalkApp.openProfileModal()" title="Unified BMeet &amp; BTalk Profile">
@@ -426,6 +429,14 @@
         <option value="te">తెలుగు</option>
         <option value="ta">தமிழ்</option>
         <option value="mr">मराठी</option>
+        <option value="gu">ગુજરાતી</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="ml">മലയാളം</option>
+        <option value="pa">ਪੰਜਾਬੀ</option>
+        <option value="ur">اردو</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="ar">العربية</option>
       </select>
       <span class="v-arrow">→</span>
       <span class="v-lbl">🔊</span>
@@ -436,6 +447,14 @@
         <option value="te">తెలుగు</option>
         <option value="ta">தமிழ்</option>
         <option value="mr">मराठी</option>
+        <option value="gu">ગુજરાતી</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="ml">മലയാളം</option>
+        <option value="pa">ਪੰਜਾਬੀ</option>
+        <option value="ur">اردو</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="ar">العربية</option>
       </select>
 
       <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 Live Translate</button>
@@ -829,14 +848,22 @@
           <button type="button" class="btn btn-teal full-w" onclick="BTalkApp.showOtpStep('phone')">Continue →</button>
         </div>
 
-        <!-- Step 1: Input Your Phone Number -->
+        <!-- Step 1: Enter Email ID or Mobile Number (Optional Switch!) -->
         <form id="btOtpStepPhone" class="hidden" onsubmit="BTalkApp.requestPhoneOtp(event)">
-          <div class="center-text" style="margin-bottom:12px;">
+          <div class="center-text" style="margin-bottom:10px;">
             <img src="/btalk-logo.png" alt="BTalk" style="width:52px;height:52px;border-radius:14px;margin:0 auto 8px;display:block;">
-            <h3 style="margin:0 0 4px;">Enter Your Phone Number</h3>
-            <div class="small-muted" style="margin:0;">We will send a 6-digit OTP to verify your number — no password needed.</div>
+            <h3 style="margin:0 0 4px;" id="btOtpStepTitle">Sign In with Email or Mobile OTP</h3>
+            <div class="small-muted" id="btOtpStepSubtitle" style="margin:0;">Choose Email OTP or Mobile OTP — we will send a 6-digit code instantly.</div>
           </div>
-          <div class="bt-form-row">
+          <div class="bt-otp-mode-tabs">
+            <button type="button" id="btOtpTabEmail" class="bt-otp-mode-btn active" onclick="BTalkApp.switchOtpAuthMode('email')">📧 Email OTP</button>
+            <button type="button" id="btOtpTabPhone" class="bt-otp-mode-btn" onclick="BTalkApp.switchOtpAuthMode('phone')">📱 Mobile OTP</button>
+          </div>
+          <div class="bt-form-row" id="btOtpEmailWrap">
+            <label for="btOtpEmail">Email ID *</label>
+            <input type="email" id="btOtpEmail" placeholder="Enter your Gmail / Email ID" autocomplete="email">
+          </div>
+          <div class="bt-form-row hidden" id="btOtpPhoneWrap">
             <label for="btOtpPhone">Mobile Number *</label>
             <div class="bt-phone-group">
               <select id="btOtpCC">
@@ -847,10 +874,10 @@
                 <option value="+971">🇦🇪 +971</option>
                 <option value="+65">🇸🇬 +65</option>
               </select>
-              <input type="tel" id="btOtpPhone" placeholder="10-digit mobile number" autocomplete="tel" required>
+              <input type="tel" id="btOtpPhone" placeholder="10-digit mobile number" autocomplete="tel">
             </div>
           </div>
-          <button type="submit" class="btn btn-teal btn-lg full-w">Send OTP →</button>
+          <button type="submit" class="btn btn-teal btn-lg full-w" id="btOtpSendBtn">Send Email OTP →</button>
         </form>
 
         <!-- Step 2: Enter 6-Digit OTP -->
@@ -897,6 +924,10 @@
           <div class="bt-form-row">
             <label for="btOtpFullName">Your Own Full Name (Profile Name) *</label>
             <input type="text" id="btOtpFullName" placeholder="e.g. Bikash Chandra" required>
+          </div>
+          <div class="bt-form-row" id="btOtpExtraContactRow">
+            <label for="btOtpExtraEmail">Email ID (Optional — for Email OTP login anytime)</label>
+            <input type="email" id="btOtpExtraEmail" placeholder="name@gmail.com (optional)">
           </div>
           <div class="bt-grid-2">
             <div class="bt-form-row">
@@ -1078,7 +1109,7 @@
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet / BTalk Link</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 Copy ID (<span id="btMyIdBadge">BIMI-1001</span>)</button>
-                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v3.0</div>
+                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v3.1</div>
               </div>
             </div>
           </div>
@@ -2167,17 +2198,27 @@
 <!-- Screen-Reader ARIA Live Region for Blind / Visually Impaired Users -->
 <div id="bimiSrLive" class="sr-only" aria-live="assertive" role="status"></div>
 
+<!-- Pull-to-Refresh Indicator & Automatic Same-Link Update Banner -->
+<div id="btPullRefreshPill" class="bt-pull-refresh-pill hidden">🔄 Checking for latest update...</div>
+<div id="btAutoUpdateBanner" class="bt-auto-update-banner hidden">
+  <span id="btAutoUpdateText">✨ New Update Ready!</span>
+  <div style="display:flex;gap:6px;flex-shrink:0;">
+    <button type="button" class="btn btn-teal btn-xxs" onclick="BMeetAndroid.applyLiveUpdate()">⬇️ Update Now</button>
+    <button type="button" class="btn btn-ghost btn-xxs" onclick="document.getElementById('btAutoUpdateBanner').classList.add('hidden')">✕</button>
+  </div>
+</div>
+
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=3.0"></script>
-<script src="/js/android-app.js?v=3.0"></script>
-<script src="/js/i18n.js?v=3.0"></script>
-<script src="/js/webrtc.js?v=3.0"></script>
-<script src="/js/voice-ai.js?v=3.0"></script>
-<script src="/js/native-contacts.js?v=3.0"></script>
-<script src="/js/app.js?v=3.0"></script>
-<script src="/js/btalk.js?v=3.0"></script>
-<script src="/js/shell.js?v=3.0"></script>
+<script src="/flavor.js?v=3.1"></script>
+<script src="/js/android-app.js?v=3.1"></script>
+<script src="/js/i18n.js?v=3.1"></script>
+<script src="/js/webrtc.js?v=3.1"></script>
+<script src="/js/voice-ai.js?v=3.1"></script>
+<script src="/js/native-contacts.js?v=3.1"></script>
+<script src="/js/app.js?v=3.1"></script>
+<script src="/js/btalk.js?v=3.1"></script>
+<script src="/js/shell.js?v=3.1"></script>
 </body>
 </html>

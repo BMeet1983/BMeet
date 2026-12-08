@@ -135,23 +135,59 @@ class UnifiedStore {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
     }
+    this._scheduleAsyncWrite(true);
+  }
+
+  flushSync() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
     try {
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       const tmp = `${this.filePath}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.db, null, 2), 'utf8');
+      fs.writeFileSync(tmp, JSON.stringify(this.db), 'utf8');
       fs.renameSync(tmp, this.filePath);
     } catch (err) {
-      console.error('[BimiStore] Save failed:', err.message);
+      console.error('[BimiStore] Sync save failed:', err.message);
     }
+  }
+
+  _scheduleAsyncWrite(immediate = false) {
+    if (this._writing) {
+      this._pendingWrite = true;
+      return;
+    }
+    const run = async () => {
+      this._writing = true;
+      this._pendingWrite = false;
+      try {
+        const dir = path.dirname(this.filePath);
+        await fs.promises.mkdir(dir, { recursive: true });
+        const tmp = `${this.filePath}.${process.pid}.tmp`;
+        await fs.promises.writeFile(tmp, JSON.stringify(this.db), 'utf8');
+        await fs.promises.rename(tmp, this.filePath);
+      } catch (err) {
+        console.error('[BimiStore] Async save failed:', err.message);
+      } finally {
+        this._writing = false;
+        if (this._pendingWrite) {
+          this._pendingWrite = false;
+          this._scheduleAsyncWrite(false);
+        }
+      }
+    };
+    if (immediate) run();
+    else setImmediate(run);
   }
 
   scheduleSave() {
     if (this._saveTimer) return;
     this._saveTimer = setTimeout(() => {
       this._saveTimer = null;
-      this.saveNow();
-    }, 150);
+      this._scheduleAsyncWrite(false);
+    }, 180);
     if (this._saveTimer.unref) this._saveTimer.unref();
   }
 
