@@ -546,3 +546,36 @@ body {
 .bt-clean-dd button:hover {
   background: var(--bt-subtle);
 }
+
+/* Full-screen Active Chat Room: Hide Bottom Nav completely & anchor Composer flush to bottom */
+@media (max-width: 900px) {
+  body:not(.bt-in-chat-room) .bt-app-shell {
+    height: calc(100dvh - 116px - env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+body.bt-in-chat-room {
+  padding-bottom: 0 !important;
+}
+
+body.bt-in-chat-room #mobileDynNav {
+  display: none !important;
+}
+
+body.bt-in-chat-room #btWorkspace,
+body.bt-in-chat-room .bt-app-shell {
+  height: calc(100vh - 54px) !important;
+  height: calc(100dvh - 54px) !important;
+  max-height: calc(100dvh - 54px) !important;
+  padding-bottom: 0 !important;
+}
+
+body.bt-in-chat-room .bt-chat-panel {
+  height: 100% !important;
+}
+
+body.bt-in-chat-room .bt-composer-wrap {
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  background: var(--bt-surface) !important;
+  border-top: 1px solid var(--bt-border) !important;
+}

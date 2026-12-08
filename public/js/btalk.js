@@ -1458,6 +1458,8 @@ const BTalkApp = {
     document.getElementById('btAiChatPanel')?.classList.add('hidden');
     document.getElementById('btChatActive')?.classList.remove('hidden');
     document.getElementById('btWorkspace')?.classList.add('mobile-chat-open');
+    document.body.classList.add('bt-in-chat-room');
+    document.getElementById('mobileDynNav')?.classList.add('hidden');
 
     this.updateActiveChatHeader();
     this.syncChatLangBar();
@@ -1913,6 +1915,8 @@ const BTalkApp = {
     this.aiOpen = false;
     this.clearMessageSelection(true);
     document.getElementById('btWorkspace')?.classList.remove('mobile-chat-open');
+    document.body.classList.remove('bt-in-chat-room');
+    if (typeof BimiShell !== 'undefined') BimiShell.renderMobileBottomNav();
     this.renderConversationsList();
   },
 
@@ -1931,6 +1935,8 @@ const BTalkApp = {
     document.getElementById('btChatActive')?.classList.add('hidden');
     document.getElementById('btAiChatPanel')?.classList.remove('hidden');
     document.getElementById('btWorkspace')?.classList.add('mobile-chat-open');
+    document.body.classList.add('bt-in-chat-room');
+    document.getElementById('mobileDynNav')?.classList.add('hidden');
     this.renderConversationsList();
 
     const { ok, data } = await this.api('/api/btalk/ai/history');

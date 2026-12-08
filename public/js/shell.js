@@ -343,7 +343,13 @@ const BimiShell = {
       }
     }
 
-    document.getElementById('mobileDynNav')?.classList.remove('hidden');
+    // Hide bottom nav whenever inside an active Chat Room or Onboarding screen
+    if (route !== 'bitk-chats') {
+      document.body.classList.remove('bt-in-chat-room');
+    } else {
+      const wsOpen = document.getElementById('btWorkspace')?.classList.contains('mobile-chat-open');
+      document.body.classList.toggle('bt-in-chat-room', Boolean(wsOpen));
+    }
     this.renderMobileBottomNav();
 
     if (pushHistory) {
@@ -358,9 +364,12 @@ const BimiShell = {
     const bar = document.getElementById('mobileDynNav');
     if (!bar) return;
 
-    // Hide bottom bar while on OTP Login / Profile Setup onboarding so views never overlap
+    // Hide bottom bar while on OTP Login / Profile Setup OR inside an active Chat Room / Call
     const signedIn = typeof BTalkApp !== 'undefined' && Boolean(BTalkApp.user);
-    if (!signedIn && this.currentRoute !== 'admin' && this.currentRoute !== 'admin-login') {
+    const inChatRoom = document.body.classList.contains('bt-in-chat-room') ||
+      Boolean(document.getElementById('btWorkspace')?.classList.contains('mobile-chat-open'));
+    const inCall = !document.getElementById('meetingView')?.classList.contains('hidden');
+    if ((!signedIn && this.currentRoute !== 'admin' && this.currentRoute !== 'admin-login') || inChatRoom || inCall) {
       bar.classList.add('hidden');
       return;
     }
