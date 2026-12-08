@@ -645,7 +645,10 @@ const server = http.createServer(async (req, res) => {
       publicUrl: liveHttpsUrl,
       turnConfigured: ice.turnConfigured,
       voiceAiMode: SARVAM_API_KEY ? 'sarvam-neural' : (GEMINI_API_KEY ? 'gemini-flash' : 'hybrid-cloud-instant'),
-      btalkEnabled: true
+      btalkEnabled: true,
+      database: btalk?.store?.pgConnected ? 'netlify-postgres' : 'local-json',
+      postgresConnected: Boolean(btalk?.store?.pgConnected),
+      postgresLastSyncedAt: btalk?.store?.pgLastSyncedAt || null
     });
   }
 

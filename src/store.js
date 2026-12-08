@@ -91,7 +91,48 @@ class UnifiedStore {
     this.filePath = filePath;
     this.db = createEmptyDb();
     this._saveTimer = null;
+    this.pgDb = null;
+    this.pgConnected = false;
+    this.pgLastSyncedAt = null;
+    this.pgLastError = null;
+    this._writePromise = null;
     this.load();
+  }
+
+  _hydrateFromObject(parsed) {
+    if (!parsed || typeof parsed !== 'object') return false;
+    const def = createEmptyDb();
+    this.db = {
+      ...def,
+      ...parsed,
+      appConfig: {
+        ...def.appConfig,
+        ...(parsed.appConfig || {}),
+        modules: { ...def.appConfig.modules, ...(parsed.appConfig?.modules || {}) },
+        bottomNavLabels: { ...def.appConfig.bottomNavLabels, ...(parsed.appConfig?.bottomNavLabels || {}) },
+        pwa: { ...def.appConfig.pwa, ...(parsed.appConfig?.pwa || {}) },
+        security: { ...def.appConfig.security, ...(parsed.appConfig?.security || {}) }
+      }
+    };
+    let migrated = false;
+    if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.appName)) {
+      this.db.appConfig.appName = 'BMeet & BTalk';
+      migrated = true;
+    }
+    if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.shortName)) {
+      this.db.appConfig.shortName = 'BMeet';
+      migrated = true;
+    }
+    if (['B-MIT', 'B2M'].includes(this.db.appConfig.bottomNavLabels?.bmit)) {
+      this.db.appConfig.bottomNavLabels.bmit = 'BMeet';
+      migrated = true;
+    }
+    if (['BITK', 'B2B'].includes(this.db.appConfig.bottomNavLabels?.bitk)) {
+      this.db.appConfig.bottomNavLabels.bitk = 'BTalk';
+      migrated = true;
+    }
+    this.pruneExpiredSessions();
+    return migrated;
   }
 
   load() {
@@ -99,44 +140,86 @@ class UnifiedStore {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf8');
         const parsed = JSON.parse(raw);
-        const def = createEmptyDb();
-        this.db = {
-          ...def,
-          ...parsed,
-          appConfig: {
-            ...def.appConfig,
-            ...(parsed.appConfig || {}),
-            modules: { ...def.appConfig.modules, ...(parsed.appConfig?.modules || {}) },
-            bottomNavLabels: { ...def.appConfig.bottomNavLabels, ...(parsed.appConfig?.bottomNavLabels || {}) },
-            pwa: { ...def.appConfig.pwa, ...(parsed.appConfig?.pwa || {}) },
-            security: { ...def.appConfig.security, ...(parsed.appConfig?.security || {}) }
-          }
-        };
-        // Auto-migrate legacy B-MIT / BITK / B2B B2M labels cleanly to BMeet & BTalk
-        let migrated = false;
-        if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.appName)) {
-          this.db.appConfig.appName = 'BMeet & BTalk';
-          migrated = true;
+        if (this._hydrateFromObject(parsed)) {
+          this.scheduleSave();
         }
-        if (['B-MIT BITK', 'B2B B2M'].includes(this.db.appConfig.shortName)) {
-          this.db.appConfig.shortName = 'BMeet';
-          migrated = true;
-        }
-        if (['B-MIT', 'B2M'].includes(this.db.appConfig.bottomNavLabels?.bmit)) {
-          this.db.appConfig.bottomNavLabels.bmit = 'BMeet';
-          migrated = true;
-        }
-        if (['BITK', 'B2B'].includes(this.db.appConfig.bottomNavLabels?.bitk)) {
-          this.db.appConfig.bottomNavLabels.bitk = 'BTalk';
-          migrated = true;
-        }
-        if (migrated) this.scheduleSave();
       }
     } catch (err) {
       console.error('[BimiStore] Failed to load store, starting clean:', err.message);
       this.db = createEmptyDb();
     }
     this.pruneExpiredSessions();
+  }
+
+  async _writeToPostgres(jsonStr, attempt = 0) {
+    if (!this.pgDb || typeof this.pgDb.sql !== 'function') return false;
+    try {
+      await this.pgDb.sql`
+        INSERT INTO btalk_store_snapshots (store_key, payload, updated_at)
+        VALUES (${'primary'}, ${jsonStr}::jsonb, NOW())
+        ON CONFLICT (store_key)
+        DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+      `;
+      this.pgConnected = true;
+      this.pgLastSyncedAt = new Date().toISOString();
+      this.pgLastError = null;
+      return true;
+    } catch (err) {
+      if (attempt === 0) {
+        // Retry once in case an idle outbound connection was closed after 60s
+        return this._writeToPostgres(jsonStr, 1);
+      }
+      this.pgLastError = err && err.message ? err.message : String(err);
+      console.error('[BimiStore] Postgres save failed:', this.pgLastError);
+      return false;
+    }
+  }
+
+  async attachPostgres(pgDb) {
+    if (!pgDb || typeof pgDb.sql !== 'function') return false;
+    this.pgDb = pgDb;
+    try {
+      const rows = await pgDb.sql`
+        SELECT payload, updated_at
+        FROM btalk_store_snapshots
+        WHERE store_key = ${'primary'}
+        LIMIT 1
+      `;
+      if (rows && rows.length > 0 && rows[0].payload) {
+        const parsed = typeof rows[0].payload === 'string'
+          ? JSON.parse(rows[0].payload)
+          : rows[0].payload;
+        this._hydrateFromObject(parsed);
+        this.pgConnected = true;
+        this.pgLastSyncedAt = new Date().toISOString();
+        this.pgLastError = null;
+        console.log('[BimiStore] Loaded persistent state from Netlify Postgres:', {
+          users: this.db.users.length,
+          conversations: this.db.conversations.length,
+          messages: this.db.messages.length
+        });
+      } else {
+        await this._writeToPostgres(JSON.stringify(this.db));
+        console.log('[BimiStore] Seeded initial BTalk state into Netlify Postgres.');
+      }
+      return this.pgConnected;
+    } catch (err) {
+      this.pgLastError = err && err.message ? err.message : String(err);
+      console.error('[BimiStore] Postgres attach failed:', this.pgLastError);
+      return false;
+    }
+  }
+
+  async flushPostgres() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    if (!this.pgDb) return;
+    if (this._writePromise) {
+      try { await this._writePromise; } catch (_) {}
+    }
+    await this._writeToPostgres(JSON.stringify(this.db));
   }
 
   saveNow() {
@@ -171,24 +254,32 @@ class UnifiedStore {
     const run = async () => {
       this._writing = true;
       this._pendingWrite = false;
+      const jsonStr = JSON.stringify(this.db);
       try {
         const dir = path.dirname(this.filePath);
         await fs.promises.mkdir(dir, { recursive: true });
         const tmp = `${this.filePath}.${process.pid}.tmp`;
-        await fs.promises.writeFile(tmp, JSON.stringify(this.db), 'utf8');
+        await fs.promises.writeFile(tmp, jsonStr, 'utf8');
         await fs.promises.rename(tmp, this.filePath);
       } catch (err) {
-        console.error('[BimiStore] Async save failed:', err.message);
-      } finally {
-        this._writing = false;
-        if (this._pendingWrite) {
-          this._pendingWrite = false;
-          this._scheduleAsyncWrite(false);
-        }
+        console.error('[BimiStore] Async file save failed:', err.message);
+      }
+      if (this.pgDb) {
+        await this._writeToPostgres(jsonStr);
+      }
+      this._writing = false;
+      if (this._pendingWrite) {
+        this._pendingWrite = false;
+        this._scheduleAsyncWrite(false);
       }
     };
-    if (immediate) run();
-    else setImmediate(run);
+    if (immediate) {
+      this._writePromise = run();
+    } else {
+      setImmediate(() => {
+        this._writePromise = run();
+      });
+    }
   }
 
   scheduleSave() {
