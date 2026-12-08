@@ -6,10 +6,12 @@ export const config = {
     '/api/*',
     '/download/*',
     '/get-btalk',
-    '/get-bmeet',
-    '/invite/*',
-    '/btalk',
-    '/room/*'
+    '/get-bmeet'
+  ],
+  includedFiles: [
+    '../../server.js',
+    '../../src/**',
+    '../../android/app/build.gradle'
   ]
 };
 

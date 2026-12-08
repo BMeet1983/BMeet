@@ -494,7 +494,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 function getSecurityHeaders(extra = {}) {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -656,8 +656,8 @@ const server = http.createServer(async (req, res) => {
 
   // 1b-2. Live App Version Endpoint for Pull-to-Refresh & Auto-Update on the SAME Link
   if (pathname === '/api/app-version' && req.method === 'GET') {
-    let version = '3.1';
-    let versionCode = 22;
+    let version = '3.4';
+    let versionCode = 25;
     try {
       const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
       const vm = gradleTxt.match(/versionName\s+"([^"]+)"/);
@@ -711,7 +711,11 @@ const server = http.createServer(async (req, res) => {
         ];
     const apkFile = apkCandidates.find((p) => fs.existsSync(p));
     if (!apkFile) {
-      return sendJson(res, 404, { error: 'Android APK not built on this server yet.' });
+      const fallbackUrl = isBTalk
+        ? 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk'
+        : 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk';
+      res.writeHead(302, getSecurityHeaders({ Location: fallbackUrl, 'Cache-Control': 'no-cache' }));
+      return res.end();
     }
     let verTag = 'latest';
     try {

@@ -8,9 +8,11 @@
 
 const BMeetAndroid = {
   STORAGE_KEY: 'bmeet_android_server_url',
-  DEFAULT_EMULATOR_URL: 'http://10.0.2.2:3001',
-  DEFAULT_LAN_URL: 'http://192.168.0.106:3001',
-  APP_VERSION: '3.3',
+  CLOUD_MIGRATION_KEY: 'bmeet_migrated_netlify_v34',
+  DEFAULT_EMULATOR_URL: 'https://btalk-bctpl.netlify.app',
+  DEFAULT_CLOUD_URL: 'https://btalk-bctpl.netlify.app',
+  DEFAULT_LAN_URL: 'https://btalk-bctpl.netlify.app',
+  APP_VERSION: '3.4',
   PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk',
   PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
   _lastBackPressAt: 0,
@@ -36,9 +38,17 @@ const BMeetAndroid = {
 
   getServerUrl() {
     if (!this.isNative()) return '';
-    const saved = (localStorage.getItem(this.STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+    let saved = (localStorage.getItem(this.STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+    // Auto-upgrade any legacy local LAN IP saved from older builds to permanent 24x7 Netlify HTTPS
+    if (!localStorage.getItem(this.CLOUD_MIGRATION_KEY)) {
+      if (!saved || /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1|localhost)/i.test(saved)) {
+        saved = this.DEFAULT_CLOUD_URL;
+        localStorage.setItem(this.STORAGE_KEY, saved);
+      }
+      localStorage.setItem(this.CLOUD_MIGRATION_KEY, '1');
+    }
     if (saved && /^https?:\/\//i.test(saved)) return saved;
-    return this.isLikelyEmulator() ? this.DEFAULT_EMULATOR_URL : this.DEFAULT_LAN_URL;
+    return this.DEFAULT_CLOUD_URL;
   },
 
   setServerUrl(url) {

@@ -1,0 +1,9 @@
+node_modules/
+android/app/build/
+android/.gradle/
+android/capacitor-cordova-android-plugins/build/
+tmp/
+data/
+releases/
+.git/
+.netlify/

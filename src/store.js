@@ -7,12 +7,21 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
+const IS_READONLY_CLOUD = Boolean(
+  process.env.NETLIFY ||
+  process.env.NETLIFY_SERVER ||
+  process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+
 const DEFAULT_DATA_PATH = process.env.BIMI_DATA_FILE
   ? path.resolve(process.env.BIMI_DATA_FILE)
-  : path.join(__dirname, '..', 'data', 'bimi-connect.json');
+  : (IS_READONLY_CLOUD
+      ? path.join(os.tmpdir(), 'bimi-connect.json')
+      : path.join(__dirname, '..', 'data', 'bimi-connect.json'));
 
 const PLAN_QUOTAS = {
   free: { label: 'Bimi Free', monthlyPriceInr: 0, monthlyTranslationChars: 25000 },

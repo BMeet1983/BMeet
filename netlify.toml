@@ -2,11 +2,33 @@
   publish = "public"
   command = "npm run check"
 
+[build.environment]
+  NODE_VERSION = "24"
+
 [server]
-  region = "cmh"
+  region = "fra"
   size = "small"
-  included_files = ["server.js", "src/**", "public/**", "releases/**", "android/app/build.gradle"]
 
 [server.scale]
   min = 0
   max = 1
+
+[[redirects]]
+  from = "/btalk"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/btalk/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/room/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/invite/*"
+  to = "/index.html"
+  status = 200
