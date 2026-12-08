@@ -1235,17 +1235,16 @@
 
       <!-- Clean WhatsApp-Style Active Chat Panel -->
       <div id="btChatActive" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
-        <!-- Multi-Select Top Action Bar (Shows automatically when 1 or more messages/photos/videos are clicked/selected) -->
+        <!-- Multi-Select Top Action Bar (HIDDEN until 1+ messages/photos/videos/voice notes are selected -> shows ONLY Copy, Share, Delete!) -->
         <div id="btChatSelectBar" class="bt-chat-select-bar hidden">
           <div class="bt-sel-left">
             <button type="button" class="bt-icon-circle" onclick="BTalkApp.clearMessageSelection()" title="Cancel Selection" aria-label="Cancel Selection">✕</button>
             <strong id="btSelectCountText" class="bt-sel-count">1 selected</strong>
           </div>
           <div class="bt-sel-actions">
-            <button type="button" id="btSelectAllBtn" class="bt-sel-act-btn" onclick="BTalkApp.toggleSelectAllMessages()" title="Select / Unselect All" aria-label="Select All">☑️<span>All</span></button>
-            <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.copySelectedMessages()" title="Copy Selected" aria-label="Copy Selected">📋<span>Copy</span></button>
-            <button type="button" class="bt-sel-act-btn share" onclick="BTalkApp.openForwardModal()" title="Share / Forward to up to 5 Contacts" aria-label="Share">↪️<span>Share</span></button>
-            <button type="button" class="bt-sel-act-btn danger" onclick="BTalkApp.openDeleteOptionsModal()" title="Delete Selected (3 Options)" aria-label="Delete">🗑️<span>Delete</span></button>
+            <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.copySelectedMessages()" title="কপি (Copy)" aria-label="Copy">📋<span>Copy</span></button>
+            <button type="button" class="bt-sel-act-btn share" onclick="BTalkApp.openForwardModal()" title="শেয়ার (Share)" aria-label="Share">↪️<span>Share</span></button>
+            <button type="button" class="bt-sel-act-btn danger" onclick="BTalkApp.openDeleteOptionsModal()" title="ডিলিট (Delete)" aria-label="Delete">🗑️<span>Delete</span></button>
           </div>
         </div>
 
@@ -1260,15 +1259,15 @@
             </div>
           </div>
 
-          <!-- Top-Right Corner: Share App Link + Delete (3 Options) + ⋮ Chat Menu -->
+          <!-- Top-Right Corner: Clean WhatsApp Audio Call + Video Call + ⋮ Menu (Copy/Share/Delete stay HIDDEN until selection!) -->
           <div class="bt-chat-head-actions">
-            <button type="button" class="bt-icon-circle bt-top-share-btn" onclick="BTalkApp.openAppDownloadShareModal('bmeet')" title="Share BMeet / BTalk Download Link (WhatsApp, Telegram, BTalk)" aria-label="Share App Link">📲</button>
-            <button type="button" class="bt-icon-circle bt-top-del-btn" onclick="BTalkApp.openDeleteOptionsModal()" title="Delete Messages (3 Options)" aria-label="Delete Messages">🗑️</button>
+            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('voice')" title="অডিও কল (Audio Call)" aria-label="Audio Call">📞</button>
+            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('video')" title="ভিডিও কল (Video Call)" aria-label="Video Call">📹</button>
             <div class="bt-dd-wrap">
               <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" title="Chat Menu" aria-label="Chat Menu">⋮</button>
               <div id="btChatMoreMenu" class="bt-dd-menu hidden">
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 Contact Profile</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet / BTalk Link</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 Share BTalk Link</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 Audio Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 Video Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ Screen Share Call</button>

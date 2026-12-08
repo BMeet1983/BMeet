@@ -257,6 +257,23 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CALL_PERMS || requestCode == REQ_RECORD_AUDIO) {
+            boolean allGranted = grantResults != null && grantResults.length > 0;
+            if (allGranted) {
+                for (int r : grantResults) {
+                    if (r != PackageManager.PERMISSION_GRANTED) {
+                        allGranted = false;
+                        break;
+                    }
+                }
+            }
+            dispatchJs("__onNativeCallPermsResult", allGranted ? "granted" : "denied");
+        }
+    }
+
+    @Override
     public void onDestroy() {
         listeningActive = false;
         destroyRecognizer();

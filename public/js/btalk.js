@@ -1490,6 +1490,7 @@ const BTalkApp = {
       body: {
         targetUserId: targetUserId || '',
         savedContactId: savedContactId || '',
+        contactName: contactName || '',
         phone: contactPhone || '',
         query: contactPhone || contactName || '',
         mode,
@@ -1497,12 +1498,13 @@ const BTalkApp = {
       }
     });
     if (!ok) {
-      return showToast(data?.error || `⚠️ ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ রেজিস্টার করেনি।`);
+      return showToast(data?.error || 'কল শুরু করা যায়নি');
     }
     this.activeCallId = data.call.id;
     this.activeCall = data.call;
     const title = contactName || data.callee?.displayName || data.call.title || 'BTalk Call';
     showToast(`📞 ${title}-কে ${mode === 'video' ? 'ভিডিও' : 'অডিও'} কল যাচ্ছে...`);
+    this.loadConversations();
     this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, title, false);
   },
 
@@ -2309,24 +2311,19 @@ const BTalkApp = {
     if (sub) {
       if (this.activeConv.type === 'direct' && this.activeConv.otherUser) {
         sub.textContent = this.activeConv.otherUser.online
-          ? `🟢 Online · ${this.activeConv.otherUser.btalkId}`
-          : `${this.activeConv.otherUser.btalkId} · BTalk`;
+          ? '🟢 Online'
+          : (this.activeConv.otherUser.phone ? `${this.activeConv.otherUser.countryCode || ''} ${this.activeConv.otherUser.phone}`.trim() : this.activeConv.otherUser.btalkId);
       } else if (this.activeConv.type === 'direct') {
-        sub.textContent = `${this.activeConv.phone || 'Saved Contact'} · এখনো BTalk-এ নেই`;
+        sub.textContent = this.activeConv.phone || this.activeConv.savedPhone || 'BTalk';
       } else {
         sub.textContent = this.activeConv.subtitle || 'Group Conversation';
       }
     }
+    // Never show distracting "not saved / not registered" warning banners inside chat!
     const soloBanner = document.getElementById('btSoloContactBanner');
     if (soloBanner) {
-      const isSoloUnreg = this.activeConv.type === 'direct' && !this.activeConv.otherUser;
-      if (isSoloUnreg) {
-        soloBanner.innerHTML = `<span>⚠️ <strong>${escapeHtml(this.activeConv.title)}</strong> এখনো BTalk-এ রেজিস্টার করেনি (অথবা Email দিয়ে লগইন করেছে)। মেসেজ ও কল পেতে ওনাকে BTalk লিংক দিন অথবা Contacts সার্চে ওনার নাম/Email খুঁজুন।</span><button type="button" onclick="BTalkApp.openAppDownloadShareModal('btalk')">📲 লিংক দিন</button>`;
-        soloBanner.classList.remove('hidden');
-      } else {
-        soloBanner.classList.add('hidden');
-        soloBanner.innerHTML = '';
-      }
+      soloBanner.classList.add('hidden');
+      soloBanner.innerHTML = '';
     }
   },
 
@@ -3000,59 +2997,24 @@ const BTalkApp = {
     if (!this.isRecordingVoice) return;
     this._cancelVoiceFlag = false;
     if (this._smartVoiceMode) {
-      const captured = `${this._smartVoiceFinal || ''} ${this._smartVoicePartial || ''}`.trim();
       if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
       this._smartVoiceMode = false;
-      this.stopVoiceRecUi();
-      if (!captured) {
-        return showToast('🎙️ No speech detected — tap 🎙️ and speak clearly, then tap ➤.');
-      }
-      const targetLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
-      let finalText = captured;
-      if (this.autoTranslateThread) {
-        showToast(`🌐 Translating voice to ${(VOICE_LANGS[targetLang]?.name || targetLang)}...`);
-        const trRes = await this.api('/api/btalk/translate', {
-          method: 'POST',
-          body: { text: captured, source: 'auto', target: targetLang, feature: 'btalk-voice-send', grantConsent: true }
-        });
-        if (trRes.ok && trRes.data?.translated) {
-          finalText = trRes.data.translated;
-          if (this.user) this.user.translationConsent = true;
-        }
-      }
-      const { ok, data } = await this.api('/api/btalk/messages/send', {
-        method: 'POST',
-        body: {
-          conversationId: this.activeConvId,
-          kind: 'voice',
-          text: finalText,
-          lang: targetLang
-        }
-      });
-      if (!ok) return showToast(data?.error || 'Could not send voice message');
-      showToast(`🔊 Translated voice sent (${VOICE_LANGS[targetLang]?.name || targetLang})!`);
-      return;
     }
-    if (!this.voiceRecorder) return;
-    this.voiceRecorder.stop();
+    if (this.voiceRecorder && this.voiceRecorder.state !== 'inactive') {
+      try { this.voiceRecorder.stop(); } catch (_) {}
+    }
     this.stopVoiceRecUi();
   },
 
   cancelVoiceNoteRecording() {
     if (!this.isRecordingVoice) return;
     this._cancelVoiceFlag = true;
-    if (this._smartVoiceMode) {
-      if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
-      this._smartVoiceMode = false;
-      this._smartVoiceFinal = '';
-      this._smartVoicePartial = '';
-      this.stopVoiceRecUi();
-      showToast('🗑️ Voice recording cancelled');
-      return;
+    this._smartVoiceMode = false;
+    if (this.voiceRecorder && this.voiceRecorder.state !== 'inactive') {
+      try { this.voiceRecorder.stop(); } catch (_) {}
     }
-    if (this.voiceRecorder) this.voiceRecorder.stop();
     this.stopVoiceRecUi();
-    showToast('🗑️ Voice recording cancelled');
+    showToast('🗑️ ভয়েস রেকর্ডিং বাতিল হয়েছে');
   },
 
   stopVoiceRecUi() {
@@ -3067,102 +3029,124 @@ const BTalkApp = {
   },
 
   async toggleVoiceNoteRecording() {
-    if (!this.activeConvId) return;
+    if (!this.activeConvId) return showToast('আগে কোনো চ্যাট খুলুন।');
     const btn = document.getElementById('btVoiceNoteBtn');
     if (this.isRecordingVoice) {
       this.finishAndSendVoiceNote();
       return;
     }
 
-    // Smart Translated Voice Mode: uses Native Android SpeechRecognizer (in APK) or Chrome Speech API
-    // so spoken words are accurately captured, translated into the chosen language, and spoken as real translated voice!
-    const canSmartSpeech = typeof VoiceAI !== 'undefined' && (VoiceAI.hasNativeSpeech() || Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
-    if (this.autoTranslateThread && canSmartSpeech) {
-      this._smartVoiceMode = true;
-      this._smartVoiceFinal = '';
-      this._smartVoicePartial = '';
-      this._cancelVoiceFlag = false;
-      const listenLang = this.user?.speakLang || document.getElementById('btChatWriteLang')?.value || 'bn';
-      const targetLang = document.getElementById('btChatWriteLang')?.value || listenLang;
-      const recBar = document.getElementById('btVoiceRecBar');
-      const recTimer = document.getElementById('btVoiceRecTimer');
-      const started = VoiceAI.startRecognition(
-        () => listenLang,
-        (finalPhrase) => {
-          this._smartVoiceFinal = `${this._smartVoiceFinal} ${finalPhrase}`.trim();
-          this._smartVoicePartial = '';
-          if (recTimer) recTimer.textContent = `🎙️ "${this._smartVoiceFinal.slice(-55)}" · Tap ➤`;
-        },
-        (interimPhrase) => {
-          this._smartVoicePartial = interimPhrase;
-          const preview = `${this._smartVoiceFinal} ${interimPhrase}`.trim();
-          if (recTimer) recTimer.textContent = `🎙️ "${preview.slice(-55)}" · Tap ➤`;
-        }
-      );
-      if (started) {
-        this.isRecordingVoice = true;
-        btn?.classList.add('recording');
-        if (recBar) recBar.classList.remove('hidden');
-        let sec = 0;
-        const tgtName = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[targetLang]?.name) || targetLang;
-        if (recTimer) recTimer.textContent = `0:00 Speak now → Voice converts to ${tgtName} · Tap ➤`;
-        this._voiceRecInterval = setInterval(() => {
-          sec += 1;
-          if (!this._smartVoiceFinal && !this._smartVoicePartial && recTimer) {
-            const m = Math.floor(sec / 60);
-            const s = String(sec % 60).padStart(2, '0');
-            recTimer.textContent = `${m}:${s} Speak now → Voice converts to ${tgtName} · Tap ➤`;
-          }
-        }, 1000);
-        this.updateComposerSendState();
-        return;
+    // Request native Android Microphone permission cleanly BEFORE getUserMedia so recording NEVER fails silently!
+    try {
+      if (typeof waitForNativeCallPermissions === 'function') {
+        await waitForNativeCallPermissions(false);
       }
-      this._smartVoiceMode = false;
-    }
+    } catch (_) {}
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
       this.voiceChunks = [];
       this._cancelVoiceFlag = false;
-      const mr = new MediaRecorder(stream);
+      this._voiceRecStartedAt = Date.now();
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      let chosenMime = '';
+      if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+        chosenMime = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      }
+      const mr = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
       this.voiceRecorder = mr;
-      mr.ondataavailable = (ev) => { if (ev.data.size > 0) this.voiceChunks.push(ev.data); };
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) this.voiceChunks.push(ev.data);
+      };
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         if (this._cancelVoiceFlag) return;
-        const blob = new Blob(this.voiceChunks, { type: mr.mimeType || 'audio/webm' });
-        if (blob.size > 950 * 1024) return showToast('Voice note too long (>950 KB).');
+        const mime = mr.mimeType || chosenMime || 'audio/webm';
+        const blob = new Blob(this.voiceChunks, { type: mime });
+        if (!blob.size || blob.size < 200) {
+          return showToast('🎙️ ভয়েস খুব ছোট ছিল — একটু ধরে কথা বলুন, তারপর ➤ চাপুন।');
+        }
+        if (blob.size > 4.5 * 1024 * 1024) {
+          return showToast('ভয়েস রেকর্ডিং অনেক বড় (>4.5 MB)।');
+        }
+        const durationSec = Math.max(1, Math.round((Date.now() - (this._voiceRecStartedAt || Date.now())) / 1000));
+        const ext = mime.includes('mp4') ? 'm4a' : (mime.includes('ogg') ? 'ogg' : 'webm');
         const reader = new FileReader();
         reader.onload = async () => {
-          await this.api('/api/btalk/messages/send', {
-            method: 'POST',
-            body: {
-              conversationId: this.activeConvId,
-              kind: 'voice',
-              text: 'Voice Note',
-              attachment: { name: 'voice-note.webm', mime: blob.type, size: blob.size, dataUrl: reader.result }
+          const dataUrl = String(reader.result || '');
+          if (!dataUrl) return;
+          const tempId = 'tmp_vn_' + Date.now();
+          const tempMsg = {
+            id: tempId,
+            _optimistic: true,
+            conversationId: this.activeConvId,
+            senderId: this.user?.id || 'me',
+            senderName: this.user?.displayName || 'You',
+            kind: 'voice',
+            text: '',
+            lang: document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn',
+            attachment: { name: `voice-note.${ext}`, mime, size: blob.size, durationSec, dataUrl },
+            readBy: [this.user?.id || 'me'],
+            createdAt: new Date().toISOString()
+          };
+          this.messages.push(tempMsg);
+          this.renderMessages();
+
+          let reqBody = {
+            conversationId: this.activeConvId,
+            kind: 'voice',
+            text: '',
+            lang: tempMsg.lang,
+            attachment: { name: `voice-note.${ext}`, mime, size: blob.size, durationSec, dataUrl }
+          };
+          let { ok, status, data } = await this.api('/api/btalk/messages/send', { method: 'POST', body: reqBody });
+          if (!ok && status === 404 && (this.activeConv?.otherUser?.id || this.activeConv?.savedContactId)) {
+            const re = await this.api('/api/btalk/conversations/saved-direct', {
+              method: 'POST',
+              body: { savedContactId: this.activeConv.savedContactId || '', targetUserId: this.activeConv.otherUser?.id || '' }
+            });
+            if (re.ok && re.data?.conversation?.id) {
+              this.activeConvId = re.data.conversation.id;
+              this.activeConv = re.data.conversation;
+              reqBody.conversationId = this.activeConvId;
+              const retry = await this.api('/api/btalk/messages/send', { method: 'POST', body: reqBody });
+              ok = retry.ok; status = retry.status; data = retry.data;
             }
-          });
+          }
+          if (ok && data?.message) {
+            const idx = this.messages.findIndex((m) => m.id === tempId);
+            if (idx >= 0) this.messages[idx] = data.message;
+            this.renderMessages();
+            this.loadConversations();
+            showToast('🎙️ ভয়েস রেকর্ডিং পাঠানো হয়েছে!');
+          } else {
+            this.messages = this.messages.filter((m) => m.id !== tempId);
+            this.renderMessages();
+            showToast(data?.error || 'ভয়েস রেকর্ডিং পাঠানো যায়নি — ইন্টারনেট চেক করুন।');
+          }
         };
         reader.readAsDataURL(blob);
       };
-      mr.start();
+      mr.start(250);
       this.isRecordingVoice = true;
       btn?.classList.add('recording');
       const recBar = document.getElementById('btVoiceRecBar');
       const recTimer = document.getElementById('btVoiceRecTimer');
       if (recBar) recBar.classList.remove('hidden');
       let sec = 0;
-      if (recTimer) recTimer.textContent = '0:00 Recording voice... Tap ➤ to send';
+      if (recTimer) recTimer.textContent = '0:00 ভয়েস রেকর্ড হচ্ছে... পাঠাতে ➤ চাপুন';
       this._voiceRecInterval = setInterval(() => {
         sec += 1;
         const m = Math.floor(sec / 60);
         const s = String(sec % 60).padStart(2, '0');
-        if (recTimer) recTimer.textContent = `${m}:${s} Recording voice... Tap ➤ to send`;
+        if (recTimer) recTimer.textContent = `${m}:${s} ভয়েস রেকর্ড হচ্ছে... পাঠাতে ➤ চাপুন`;
       }, 1000);
       this.updateComposerSendState();
-    } catch (_) {
-      showToast('Microphone permission is required for voice messages.');
+    } catch (err) {
+      showToast('🎙️ মাইক্রোফোন পারমিশন Allow করুন যাতে ভয়েস রেকর্ড করা যায়।');
     }
   },
 

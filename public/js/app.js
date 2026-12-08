@@ -533,6 +533,38 @@ function toggleCallSpeaker() {
   showToast(AppState.speakerOn ? '🔊 স্পিকার চালু হয়েছে' : '🔈 ইয়ারপিস চালু হয়েছে');
 }
 
+let _nativePermsResolver = null;
+window.__onNativeCallPermsResult = function (result) {
+  if (typeof _nativePermsResolver === 'function') {
+    const fn = _nativePermsResolver;
+    _nativePermsResolver = null;
+    fn(result === 'granted');
+  }
+};
+
+function waitForNativeCallPermissions(needVideo = false) {
+  return new Promise((resolve) => {
+    try {
+      if (!window.BMeetNativeVoice || typeof window.BMeetNativeVoice.requestCallPermissions !== 'function') {
+        return resolve(true);
+      }
+      const already = window.BMeetNativeVoice.requestCallPermissions(Boolean(needVideo));
+      if (already) return resolve(true);
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        _nativePermsResolver = null;
+        resolve(Boolean(ok));
+      };
+      _nativePermsResolver = finish;
+      setTimeout(() => finish(false), 15000);
+    } catch (_) {
+      resolve(true);
+    }
+  });
+}
+
 async function launchBMeetDirect(opts = {}) {
   AppState.roomCode = String(opts.roomCode || generateRoomCode()).replace(/[^A-Z0-9-]/g, '').toUpperCase() || 'BT-CALL';
   AppState.returnToBTalk = true;
@@ -570,13 +602,10 @@ async function launchBMeetDirect(opts = {}) {
   const camBtn = document.getElementById('btnCam');
   if (camBtn) camBtn.classList.toggle('hidden', AppState.callAudioOnly);
 
-  // Request Android runtime mic/camera permissions + configure MODE_IN_COMMUNICATION audio routing!
+  // Wait cleanly for Android runtime Mic (+ Camera for Video Call) permission before calling getUserMedia!
   try {
-    const hadPerms = window.BMeetNativeVoice?.requestCallPermissions?.(!AppState.callAudioOnly);
+    await waitForNativeCallPermissions(!AppState.callAudioOnly);
     window.BMeetNativeVoice?.setCallAudioMode?.(true, true);
-    if (hadPerms === false) {
-      await new Promise((r) => setTimeout(r, 900));
-    }
   } catch (_) {}
 
   // Play gentle outgoing ringback sound immediately so caller hears ringing while waiting for pickup!
@@ -584,20 +613,22 @@ async function launchBMeetDirect(opts = {}) {
     startCallRingbackTone();
   }
 
-  // Audio calls acquire microphone ONLY (zero camera init delay, 10x lighter on weak 4G/5G!)
+  // Audio calls acquire microphone ONLY; Video calls acquire Camera + Mic cleanly!
   let stream = await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
   if (!stream) {
-    // One clean retry in case Android permission dialog was just approved
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 500));
     stream = await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
   }
   if (!stream) {
-    showToast('🎙️ মাইক্রোফোন পারমিশন Allow করুন যাতে অপরজন আপনার কথা শুনতে পায়।');
+    showToast(AppState.callAudioOnly
+      ? '🎙️ মাইক্রোফোন পারমিশন Allow করুন।'
+      : '📹 ক্যামেরা ও মাইক্রোফোন পারমিশন Allow করুন।');
   }
   if (AppState.callAudioOnly) {
     BMeetRTC.setCam(false);
     AppState.lowNetworkMode = true;
   } else {
+    BMeetRTC.setCam(true);
     AppState.lowNetworkMode = false;
   }
   await enterMeetingRoom();

@@ -3678,22 +3678,22 @@ function createBTalkModule(deps) {
         const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode) ? body.mode : 'voice';
         const roomCode = `BCT-TALK-${crypto.randomInt(1000, 9999)}`;
         const calleeIds = conv.memberIds.filter((id) => id !== user.id && !isBlockedBetween(user.id, id));
-        if (!calleeIds.length) {
-          return sendJson(res, 400, { error: 'এই কনট্যাক্ট এখনও BTalk-এ রেজিস্টার করেনি। শেয়ার বাটন থেকে BTalk লিংক পাঠান!' });
-        }
+        const callerLabel = user.phone
+          ? `${user.displayName} (${user.countryCode || '+91'} ${user.phone})`
+          : user.displayName;
 
         const call = {
           id: store.generateId('call'),
           conversationId: conv.id,
-          title: conv.type === 'group' ? conv.title : user.displayName,
+          title: conv.type === 'group' ? conv.title : (calleeIds.length ? user.displayName : (conv.title || conv.phone || 'BTalk Call')),
           isGroup: conv.type === 'group' || calleeIds.length > 1,
           callerId: user.id,
-          callerName: user.displayName,
+          callerName: callerLabel,
           calleeIds,
           joinedUserIds: [user.id],
           mode,
           roomCode,
-          status: 'ringing',
+          status: calleeIds.length ? 'ringing' : 'missed',
           translationEnabled: body.translationEnabled !== false,
           startedAt: new Date().toISOString(),
           endedAt: null
@@ -3799,8 +3799,101 @@ function createBTalkModule(deps) {
         }
 
         if (!target) {
-          return sendJson(res, 404, {
-            error: 'এই নম্বর বা নামে কোনো BTalk অ্যাকাউন্ট পাওয়া যায়নি। ওনার ফোনে BTalk-এ মোবাইল নম্বর যুক্ত থাকলে সাথে সাথে কল যাবে।'
+          // Even if the recipient has NOT joined BTalk yet (saved OR unsaved!), NEVER block the user:
+          // record the call + chat thread permanently so it stays in their history and links automatically when they join!
+          const fallbackLabel = String(body.contactName || body.phone || body.query || 'BTalk Call').trim().slice(0, 60);
+          const fallbackPhone = String(body.phone || body.query || '').trim().slice(0, 32);
+          let sc = body.savedContactId
+            ? ensureSavedContactsArray().find((x) => x.id === body.savedContactId && x.ownerUserId === user.id)
+            : null;
+          if (!sc && fallbackPhone) {
+            const pKey = normalizePhoneKey(fallbackPhone, '+91');
+            sc = ensureSavedContactsArray().find((x) => x.ownerUserId === user.id && (x.normalizedPhone === pKey || x.phone === fallbackPhone));
+            if (!sc) {
+              sc = {
+                id: store.generateId('sc'),
+                ownerUserId: user.id,
+                name: fallbackLabel,
+                countryCode: '+91',
+                phone: fallbackPhone,
+                normalizedPhone: pKey || '',
+                email: fallbackPhone.includes('@') ? fallbackPhone.toLowerCase() : '',
+                notes: '',
+                source: 'call-dial',
+                linkedUserId: null,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+              ensureSavedContactsArray().push(sc);
+            }
+          }
+          let conv = sc
+            ? store.db.conversations.find((c) => c.type === 'direct' && c.savedContactId === sc.id && c.memberIds.includes(user.id))
+            : null;
+          if (!conv && sc) {
+            conv = {
+              id: store.generateId('conv'),
+              type: 'direct',
+              savedContactId: sc.id,
+              title: sc.name,
+              phone: sc.phone || '',
+              memberIds: [user.id],
+              adminIds: [user.id],
+              createdBy: user.id,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            };
+            store.db.conversations.push(conv);
+          }
+          const roomCode = `BCT-CALL-${crypto.randomInt(1000, 9999)}`;
+          const callerLabel = user.phone
+            ? `${user.displayName} (${user.countryCode || '+91'} ${user.phone})`
+            : user.displayName;
+          const call = {
+            id: store.generateId('call'),
+            conversationId: conv ? conv.id : null,
+            title: fallbackLabel,
+            isGroup: false,
+            callerId: user.id,
+            callerName: callerLabel,
+            calleeIds: [],
+            joinedUserIds: [user.id],
+            mode,
+            roomCode,
+            status: 'missed',
+            translationEnabled: body.translationEnabled !== false,
+            startedAt: new Date().toISOString(),
+            endedAt: null
+          };
+          store.db.callSessions.push(call);
+          if (conv) {
+            const msg = {
+              id: store.generateId('msg'),
+              conversationId: conv.id,
+              senderId: user.id,
+              kind: 'meet-invite',
+              text: `${mode === 'video' ? '📹 ভিডিও কল' : '📞 অডিও কল'}`,
+              lang: user.speakLang || 'bn',
+              attachment: null,
+              meetMeta: { callId: call.id, roomCode, mode },
+              replyToId: null,
+              forwardedFrom: null,
+              editedAt: null,
+              deletedAt: null,
+              readBy: [user.id],
+              createdAt: call.startedAt
+            };
+            store.db.messages.push(msg);
+            conv.updatedAt = call.startedAt;
+            pushToUsers(conv.memberIds, 'message-new', { conversationId: conv.id, message: serializeMessage(msg) });
+          }
+          store.saveNow();
+          return sendJson(res, 201, {
+            ok: true,
+            pendingDelivery: true,
+            call: serializeCallForViewer(call, user.id),
+            callee: { displayName: fallbackLabel, phone: fallbackPhone },
+            conversationId: conv ? conv.id : null
           });
         }
         if (isBlockedBetween(user.id, target.id)) {
