@@ -1432,8 +1432,7 @@ const BTalkApp = {
       }
     }
     // NEVER drop the user into a fake empty call room where nobody rings!
-    showToast(`📩 ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ নেই — কল করতে আগে BTalk লিংক শেয়ার করুন।`);
-    this.openAppDownloadShareModal('btalk');
+    showToast(`⚠️ ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ রেজিস্টার করেনি।`);
   },
 
   async loadCallHistory() {
@@ -1475,16 +1474,10 @@ const BTalkApp = {
         const av = u.avatarDataUrl
           ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">`
           : escapeHtml(getInitials(u.displayName));
-        const badge = isReg
-          ? '<span class="bt-reg-pill">BTalk</span>'
-          : '<span class="bt-invite-pill">ইনভাইট</span>';
+        const badge = isReg ? '<span class="bt-reg-pill">BTalk</span>' : '';
         const subLine = isReg
-          ? (u.online ? '🟢 Online · কল করার জন্য প্রস্তুত' : (u.phone || 'BTalk ব্যবহারকারী'))
-          : `${u.phone || ''} · এখনো BTalk-এ নেই`;
-        const actionsHtml = isReg
-          ? `<button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
-             <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'video')" title="Video Call" aria-label="Video Call">📹</button>`
-          : `<button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')">📲 ইনভাইট</button>`;
+          ? (u.online ? '🟢 Online' : (u.phone || 'BTalk Contact'))
+          : (u.phone || 'Saved Contact');
         return `
           <div class="bt-clean-call-row">
             <div class="bt-clean-call-left">
@@ -1497,7 +1490,10 @@ const BTalkApp = {
                 <div class="bt-conv-preview">${escapeHtml(subLine)}</div>
               </div>
             </div>
-            <div class="bt-clean-call-btns">${actionsHtml}</div>
+            <div class="bt-clean-call-btns">
+              <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
+              <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'video')" title="Video Call" aria-label="Video Call">📹</button>
+            </div>
           </div>
         `;
       }).join('');

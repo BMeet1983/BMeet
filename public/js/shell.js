@@ -954,13 +954,13 @@ const BimiShell = {
         ? `<img src="${escapeHtml(item.user.avatarDataUrl)}" alt="">`
         : escapeHtml(getInitials(item.name));
       const subText = item.displayPhone || item.phone || item.email || 'BTalk User';
-      const statusBadge = isReg
-        ? '<span class="bt-reg-pill">BTalk</span>'
-        : '<span class="bt-invite-pill">ইনভাইট</span>';
+      const statusBadge = isReg ? '<span class="bt-reg-pill">BTalk</span>' : '';
       const callBtns = isReg
         ? `<button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','voice','${escapeHtml(item.name).replace(/'/g, '')}')" title="Audio Call">${icoPhone}</button>
            <button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','video','${escapeHtml(item.name).replace(/'/g, '')}')" title="Video Call">${icoVideo}</button>`
-        : `<button class="btn btn-outline btn-xxs" onclick="event.stopPropagation(); BTalkApp.openAppDownloadShareModal('btalk')">📲 ইনভাইট</button>`;
+        : (!item.savedContactId
+            ? `<button class="btn btn-teal btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">+ Save</button>`
+            : `<span class="bt-reg-pill" style="margin-left:0;">Saved ✓</span>`);
       return `
         <div class="wa-contact-row" onclick="BimiShell.openChatFromContactRow(${idx})">
           <div class="wa-contact-left">
