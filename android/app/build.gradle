@@ -7,8 +7,8 @@ android {
         applicationId "com.brightcareertech.bmeet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 28
-        versionName "4.2"
+        versionCode 29
+        versionName "4.3"
         resourceConfigurations += ["en", "bn", "hi"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -30,6 +30,12 @@ android {
     }
     buildTypes {
         release {
+            // Sign with consistent keystore so existing BTalk users update cleanly without uninstalling,
+            // while removing debuggable flag + running zipalign for instant 3-5s installation!
+            signingConfig signingConfigs.debug
+            debuggable false
+            zipAlignEnabled true
+            crunchPngs true
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -303,6 +303,7 @@ const BTalkApp = {
 
   async requestPhoneOtp(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (this._otpRequesting) return;
     this.showAuthError('');
     const mode = this.otpState.mode === 'phone' ? 'phone' : 'email';
     let payload;
@@ -320,10 +321,36 @@ const BTalkApp = {
       }
       payload = { mode: 'phone', countryCode, phone };
     }
-    const { ok, data } = await this.api('/api/btalk/auth/otp-request', {
-      method: 'POST',
-      body: payload
-    });
+
+    // Immediate visual feedback: dim/fade button & lock against accidental double/triple taps!
+    this._otpRequesting = true;
+    const sendBtn = document.getElementById('btOtpSendBtn');
+    const origBtnText = sendBtn ? sendBtn.textContent : '';
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.style.opacity = '0.52';
+      sendBtn.style.pointerEvents = 'none';
+      sendBtn.textContent = mode === 'email' ? 'ওটিপি পাঠানো হচ্ছে... (Sending...)' : 'ওটিপি তৈরি হচ্ছে...';
+    }
+
+    let ok = false;
+    let data = {};
+    try {
+      const res = await this.api('/api/btalk/auth/otp-request', {
+        method: 'POST',
+        body: payload
+      });
+      ok = res.ok;
+      data = res.data || {};
+    } finally {
+      this._otpRequesting = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.style.opacity = '';
+        sendBtn.style.pointerEvents = '';
+        sendBtn.textContent = origBtnText || (mode === 'email' ? 'Send Email OTP →' : 'Send Mobile OTP →');
+      }
+    }
     if (!ok) return this.showAuthError(data.error || 'Could not send OTP.');
 
     this.otpState.otpId = data.otpId;

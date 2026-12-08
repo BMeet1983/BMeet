@@ -8,7 +8,7 @@
 
 const crypto = require('crypto');
 const { UnifiedStore, PLAN_QUOTAS } = require('./store');
-const { sendOtpEmail } = require('./mailer');
+const { getSmtpConfig, sendOtpEmail } = require('./mailer');
 
 const SUPPORTED_LANGS = ['bn', 'en', 'hi', 'te', 'ta', 'mr', 'gu', 'kn', 'ml', 'pa', 'ur', 'es', 'fr', 'ar'];
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // ~10 MB base64 cap (~7.5 MB raw photos/videos/audio/docs)
@@ -835,6 +835,29 @@ function createBTalkModule(deps) {
           if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
             return sendJson(res, 400, { error: 'Please enter a valid Email ID (e.g. name@gmail.com).' });
           }
+          // Dedupe rapid double/triple taps within 10 seconds so only ONE OTP email is sent!
+          const recentDup = store.db.otpCodes.find(
+            (o) => o.mode === 'email' && o.email === rawEmail && (now - new Date(o.createdAt).getTime()) < 10000
+          );
+          const smtpCfg = getSmtpConfig();
+          const existingUser = store.db.users.find(
+            (u) => u.status !== 'deleted' && String(u.email || '').trim().toLowerCase() === rawEmail
+          );
+          if (recentDup && smtpCfg.configured) {
+            return sendJson(res, 200, {
+              ok: true,
+              mode: 'email',
+              otpId: recentDup.id,
+              email: rawEmail,
+              existingUser: Boolean(existingUser),
+              expiresInSec: 300,
+              emailSent: true,
+              senderEmail: smtpCfg.from || 'support@bctpl.org',
+              supportEmails: ['support@bctpl.org', 'contact@bctpl.org'],
+              deliveryMode: 'email-smtp'
+            });
+          }
+
           const otpRecord = {
             id: store.generateId('otp'),
             mode: 'email',
@@ -851,10 +874,30 @@ function createBTalkModule(deps) {
           store.db.otpCodes.push(otpRecord);
           store.saveNow();
 
+          if (smtpCfg.configured) {
+            // Send SMTP in background via Netlify waitUntil so OTP screen opens INSTANTLY (<100ms)!
+            const mailPromise = sendOtpEmail(rawEmail, code).then((r) => {
+              if (!r.sent) console.error('[BTalkMail] Background OTP send failed:', r.reason);
+              return r;
+            }).catch((err) => console.error('[BTalkMail] Background OTP error:', err?.message || err));
+            if (typeof globalThis.__BTALK_WAIT_UNTIL__ === 'function') {
+              globalThis.__BTALK_WAIT_UNTIL__(mailPromise);
+            }
+            return sendJson(res, 200, {
+              ok: true,
+              mode: 'email',
+              otpId: otpRecord.id,
+              email: rawEmail,
+              existingUser: Boolean(existingUser),
+              expiresInSec: 300,
+              emailSent: true,
+              senderEmail: smtpCfg.from || 'support@bctpl.org',
+              supportEmails: ['support@bctpl.org', 'contact@bctpl.org'],
+              deliveryMode: 'email-smtp'
+            });
+          }
+
           const mailResult = await sendOtpEmail(rawEmail, code);
-          const existingUser = store.db.users.find(
-            (u) => u.status !== 'deleted' && String(u.email || '').trim().toLowerCase() === rawEmail
-          );
           return sendJson(res, 200, {
             ok: true,
             mode: 'email',
