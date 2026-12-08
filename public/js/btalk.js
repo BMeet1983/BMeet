@@ -3,7 +3,43 @@
    Modular zero-dependency client wired cleanly alongside existing BMeet. */
 
 const BTalkApp = {
-  token: localStorage.getItem('bimi_token') || '',
+  readPersistentToken() {
+    let tok = '';
+    try { tok = localStorage.getItem('bimi_token') || ''; } catch (_) {}
+    if (!tok) {
+      try {
+        const m = document.cookie.match(/(?:^|;\s*)bimi_token_p=([^;]+)/);
+        if (m && m[1]) {
+          tok = decodeURIComponent(m[1]);
+          localStorage.setItem('bimi_token', tok);
+        }
+      } catch (_) {}
+    }
+    return tok;
+  },
+  savePersistentToken(tok) {
+    if (!tok) return;
+    this.token = tok;
+    try { localStorage.setItem('bimi_token', tok); } catch (_) {}
+    try {
+      const tenYears = 10 * 365 * 24 * 60 * 60;
+      document.cookie = `bimi_token_p=${encodeURIComponent(tok)}; path=/; max-age=${tenYears}; SameSite=Lax`;
+    } catch (_) {}
+  },
+  clearPersistentToken() {
+    this.token = '';
+    try { localStorage.removeItem('bimi_token'); } catch (_) {}
+    try { localStorage.removeItem('bimi_user_cache'); } catch (_) {}
+    try { document.cookie = 'bimi_token_p=; path=/; max-age=0; SameSite=Lax'; } catch (_) {}
+  },
+  token: (() => {
+    try {
+      const ls = localStorage.getItem('bimi_token') || '';
+      if (ls) return ls;
+      const m = document.cookie.match(/(?:^|;\s*)bimi_token_p=([^;]+)/);
+      return m && m[1] ? decodeURIComponent(m[1]) : '';
+    } catch (_) { return ''; }
+  })(),
   user: null,
   plans: null,
   sse: null,
@@ -111,9 +147,7 @@ const BTalkApp = {
       const res = await fetch(path, { ...options, headers });
       let data = {};
       try { data = await res.json(); } catch (_) {}
-      if (res.status === 401 && this.token && !path.includes('/auth/')) {
-        this.clearSession();
-      }
+      // NEVER auto-logout on transient 401/network errors — user stays logged in until explicit Sign Out!
       return { ok: res.ok, status: res.status, data };
     } catch (err) {
       const srv = (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative())
@@ -128,10 +162,8 @@ const BTalkApp = {
   },
 
   clearSession() {
-    this.token = '';
+    this.clearPersistentToken();
     this.user = null;
-    localStorage.removeItem('bimi_token');
-    localStorage.removeItem('bimi_user_cache');
     this.stopRealtimeSync();
     if (this.sse) {
       try { this.sse.close(); } catch (_) {}
@@ -152,16 +184,21 @@ const BTalkApp = {
   },
 
   async refreshMe() {
-    const { ok, status, data } = await this.api('/api/btalk/me');
+    const { ok, data } = await this.api('/api/btalk/me');
     if (!ok || !data.user) {
-      // ONLY clear persistent login on genuine 401 Unauthorized — NEVER log out on temporary 4G/5G hiccup!
-      if (status === 401) {
-        this.clearSession();
-        return false;
+      // NEVER wipe permanent login automatically! Keep cached session active until user explicitly taps Sign Out.
+      if (!this.user && this.token) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('bimi_user_cache') || 'null');
+          if (cached && cached.id) this.user = cached;
+        } catch (_) {}
       }
       return Boolean(this.user);
     }
     this.user = data.user;
+    if (data.permanentToken && data.permanentToken !== this.token) {
+      this.savePersistentToken(data.permanentToken);
+    }
     try { localStorage.setItem('bimi_user_cache', JSON.stringify(data.user)); } catch (_) {}
     this.plans = data.plans || null;
     if (this.user.assistMode && typeof applyAssistModeUI === 'function') {
@@ -215,16 +252,27 @@ const BTalkApp = {
     const gate = document.getElementById('btAuthGate');
     const ws = document.getElementById('btWorkspace');
     if (!gate || !ws) return;
-    if (this.user) {
+    if (!this.token) {
+      this.token = this.readPersistentToken();
+    }
+    if (!this.user && this.token) {
+      try {
+        const cached = JSON.parse(localStorage.getItem('bimi_user_cache') || 'null');
+        if (cached && cached.id) this.user = cached;
+      } catch (_) {}
+    }
+    if (this.user || this.token) {
       gate.classList.add('hidden');
       ws.classList.remove('hidden');
       const idEl = document.getElementById('btMyIdBadge');
-      if (idEl) idEl.textContent = this.user.btalkId;
-      this.autoTranslateThread = this.user.translationConsent !== false;
-      this.syncGlobalLangBar();
-      this.syncChatLangBar();
-      if (this.user.appLockEnabled && sessionStorage.getItem('btalk_pin_unlocked') !== '1') {
-        this.lockAppWithPin();
+      if (idEl && this.user?.btalkId) idEl.textContent = this.user.btalkId;
+      if (this.user) {
+        this.autoTranslateThread = this.user.translationConsent !== false;
+        this.syncGlobalLangBar();
+        this.syncChatLangBar();
+        if (this.user.appLockEnabled && sessionStorage.getItem('btalk_pin_unlocked') !== '1') {
+          this.lockAppWithPin();
+        }
       }
     } else {
       gate.classList.remove('hidden');
@@ -597,15 +645,14 @@ const BTalkApp = {
   },
 
   async onAuthSuccess(token, user) {
-    this.token = token;
+    this.savePersistentToken(token);
     this.user = user;
-    localStorage.setItem('bimi_token', token);
+    try { localStorage.setItem('bimi_user_cache', JSON.stringify(user)); } catch (_) {}
     await this.refreshMe();
     this.connectStream();
     await Promise.all([
       this.loadConversations(),
-      this.loadContacts(),
-      this.loadScheduledMeetings()
+      this.loadContacts()
     ]);
     if (typeof BimiShell !== 'undefined' && typeof BimiShell.onAuthStateChanged === 'function') {
       BimiShell.onAuthStateChanged();

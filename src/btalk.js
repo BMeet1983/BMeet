@@ -158,6 +158,57 @@ function createBTalkModule(deps) {
     }
   }
 
+  const PERMANENT_TOKEN_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000; // 10-year WhatsApp-style permanent login
+  const TOKEN_HMAC_SECRET = process.env.BTALK_TOKEN_SECRET ||
+    crypto.createHash('sha256')
+      .update(`bctpl-btalk-permanent-auth-v1:${process.env.SMTP_USER || 'support@bctpl.org'}`)
+      .digest('hex');
+
+  function hashTokenForRevocation(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex').slice(0, 32);
+  }
+
+  function isTokenRevoked(token) {
+    if (!Array.isArray(store.db.revokedTokens) || !token) return false;
+    return store.db.revokedTokens.includes(hashTokenForRevocation(token));
+  }
+
+  function createPermanentToken(user) {
+    const now = Date.now();
+    const payload = {
+      uid: user.id,
+      btalkId: user.btalkId || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      cc: user.countryCode || '+91',
+      name: user.displayName || 'BTalk User',
+      iat: now,
+      exp: now + PERMANENT_TOKEN_TTL_MS
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', TOKEN_HMAC_SECRET).update(encoded).digest('base64url');
+    return `bt1.${encoded}.${sig}`;
+  }
+
+  function verifyPermanentToken(token) {
+    if (!token || typeof token !== 'string' || !token.startsWith('bt1.')) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [, encoded, sig] = parts;
+    const expected = crypto.createHmac('sha256', TOKEN_HMAC_SECRET).update(encoded).digest('base64url');
+    try {
+      const a = Buffer.from(sig);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+      const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      if (!payload || !payload.uid) return null;
+      if (payload.exp && Date.now() > payload.exp) return null;
+      return payload;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function getBearerToken(req, parsed) {
     const auth = req.headers.authorization || '';
     if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
@@ -168,11 +219,82 @@ function createBTalkModule(deps) {
   function getAuthUser(req, parsed) {
     const token = getBearerToken(req, parsed);
     if (!token) return null;
+    if (isTokenRevoked(token)) return null;
     const now = Date.now();
-    const session = store.db.sessions.find((s) => s.token === token && s.expiresAt > now);
-    if (!session) return null;
-    const user = store.db.users.find((u) => u.id === session.userId && u.status !== 'deleted');
-    if (!user || user.status === 'suspended') return null;
+    let session = store.db.sessions.find((s) => s.token === token && s.expiresAt > now);
+    if (session) {
+      const user = store.db.users.find((u) => u.id === session.userId && u.status !== 'deleted');
+      if (user && user.status !== 'suspended') return { user, session };
+    }
+
+    // Fallback: Self-verifying 10-year signed token (survives server restarts, cold starts & deploys!)
+    const verified = verifyPermanentToken(token);
+    if (!verified) return null;
+
+    let user = store.db.users.find((u) => u.status !== 'deleted' && u.id === verified.uid);
+    if (!user && verified.email) {
+      const em = String(verified.email).trim().toLowerCase();
+      user = store.db.users.find((u) => u.status !== 'deleted' && String(u.email || '').trim().toLowerCase() === em);
+    }
+    if (!user && verified.phone) {
+      user = store.db.users.find((u) => u.status !== 'deleted' && u.phone === verified.phone);
+    }
+    if (user && user.status === 'suspended') return null;
+
+    // If a fresh cold instance hasn't synced yet, restore verified user cleanly from signed token
+    if (!user) {
+      const nowIso = new Date().toISOString();
+      const { salt, hash } = store.hashSecret(crypto.randomBytes(16).toString('hex'));
+      user = {
+        id: verified.uid,
+        btalkId: verified.btalkId || store.generateBTalkId(),
+        username: `bt_${String(verified.uid).slice(-6)}`,
+        displayName: verified.name || 'BTalk User',
+        fullName: verified.name || 'BTalk User',
+        countryCode: verified.cc || '+91',
+        phone: verified.phone || '',
+        phoneVisible: false,
+        phoneVisibility: 'contacts',
+        profilePhotoVisibility: 'everyone',
+        onlineVisibility: 'everyone',
+        bioVisibility: 'everyone',
+        avatarDataUrl: '',
+        contactDiscoveryEnabled: true,
+        contactSyncEnabled: false,
+        contactSyncConsentAt: null,
+        email: verified.email || '',
+        bio: 'Available on BTalk',
+        speakLang: 'bn',
+        listenLang: 'bn',
+        pinSalt: salt,
+        pinHash: hash,
+        verified: false,
+        role: 'user',
+        plan: 'free',
+        translationUsedChars: 0,
+        translationBonusChars: 0,
+        translationConsent: true,
+        smartNotesConsent: false,
+        accessibilityMode: false,
+        assistMode: 'standard',
+        dpdpConsentAt: nowIso,
+        status: 'active',
+        createdAt: nowIso,
+        lastSeenAt: nowIso
+      };
+      store.db.users.push(user);
+    }
+
+    session = {
+      token,
+      userId: user.id,
+      createdAt: verified.iat || now,
+      expiresAt: verified.exp || (now + PERMANENT_TOKEN_TTL_MS)
+    };
+    if (!store.db.sessions.some((s) => s.token === token)) {
+      store.db.sessions.push(session);
+      store.scheduleSave();
+    }
     return { user, session };
   }
 
@@ -990,16 +1112,19 @@ function createBTalkModule(deps) {
           }
           existing.lastSeenAt = new Date().toISOString();
           linkIncomingContactsForUser(existing);
-          const token = crypto.randomBytes(32).toString('hex');
+          const token = createPermanentToken(existing);
           store.db.sessions.push({
             token,
             userId: existing.id,
             createdAt: Date.now(),
-            expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000
+            expiresAt: Date.now() + PERMANENT_TOKEN_TTL_MS
           });
           store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
           store.logAudit(existing.id, rec.mode === 'email' ? 'user.email_otp_login' : 'user.otp_login', {});
           store.saveNow();
+          if (typeof store.flushPostgres === 'function' && store.pgDb) {
+            await store.flushPostgres().catch(() => {});
+          }
           return sendJson(res, 200, {
             ok: true,
             isNewUser: false,
@@ -1064,15 +1189,18 @@ function createBTalkModule(deps) {
           existing.speakLang = speakLang;
           existing.listenLang = listenLang;
           linkIncomingContactsForUser(existing);
-          const token = crypto.randomBytes(32).toString('hex');
+          const token = createPermanentToken(existing);
           store.db.sessions.push({
             token,
             userId: existing.id,
             createdAt: Date.now(),
-            expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000
+            expiresAt: Date.now() + PERMANENT_TOKEN_TTL_MS
           });
           store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
           store.saveNow();
+          if (typeof store.flushPostgres === 'function' && store.pgDb) {
+            await store.flushPostgres().catch(() => {});
+          }
           return sendJson(res, 200, { ok: true, token, user: sanitizePublicUser(existing, existing.id) });
         }
 
@@ -1121,16 +1249,19 @@ function createBTalkModule(deps) {
         };
         store.db.users.push(user);
         linkIncomingContactsForUser(user);
-        const token = crypto.randomBytes(32).toString('hex');
+        const token = createPermanentToken(user);
         store.db.sessions.push({
           token,
           userId: user.id,
           createdAt: Date.now(),
-          expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000
+          expiresAt: Date.now() + PERMANENT_TOKEN_TTL_MS
         });
         store.db.otpCodes = store.db.otpCodes.filter((o) => o.id !== rec.id);
         store.logAudit(user.id, 'user.otp_register', { countryCode: rec.countryCode });
         store.saveNow();
+        if (typeof store.flushPostgres === 'function' && store.pgDb) {
+          await store.flushPostgres().catch(() => {});
+        }
 
         return sendJson(res, 201, {
           ok: true,
@@ -1216,15 +1347,22 @@ function createBTalkModule(deps) {
 
     if (pathname === '/api/btalk/auth/logout' && req.method === 'POST') {
       store.db.sessions = store.db.sessions.filter((s) => s.token !== session.token);
+      if (!Array.isArray(store.db.revokedTokens)) store.db.revokedTokens = [];
+      store.db.revokedTokens.push(hashTokenForRevocation(session.token));
+      if (store.db.revokedTokens.length > 1000) store.db.revokedTokens.splice(0, store.db.revokedTokens.length - 1000);
       store.logAudit(user.id, 'user.logout', {});
       store.saveNow();
       return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === '/api/btalk/me' && req.method === 'GET') {
+      const permanentToken = session.token && session.token.startsWith('bt1.')
+        ? session.token
+        : createPermanentToken(user);
       return sendJson(res, 200, {
         ok: true,
         user: sanitizePublicUser(user, user.id),
+        permanentToken,
         plans: PLAN_QUOTAS
       });
     }
