@@ -317,6 +317,8 @@ const BTalkApp = {
     if (step === 'names') {
       const extraRow = document.getElementById('btOtpExtraContactRow');
       if (extraRow) extraRow.classList.toggle('hidden', this.otpState.mode === 'email');
+      const extraPhoneRow = document.getElementById('btOtpExtraPhoneRow');
+      if (extraPhoneRow) extraPhoneRow.classList.toggle('hidden', this.otpState.mode !== 'email');
       setTimeout(() => document.getElementById('btOtpDisplayName')?.focus(), 80);
     }
   },
@@ -525,6 +527,7 @@ const BTalkApp = {
     }
     const finalDisplay = displayName.length >= 2 ? displayName : 'BTalk User';
     const extraEmail = (document.getElementById('btOtpExtraEmail')?.value || '').trim().toLowerCase();
+    const extraPhone = (document.getElementById('btOtpExtraPhone')?.value || '').replace(/[^0-9]/g, '').trim();
     const { ok, data } = await this.api('/api/btalk/auth/otp-complete', {
       method: 'POST',
       body: {
@@ -532,6 +535,7 @@ const BTalkApp = {
         displayName: finalDisplay,
         fullName: fullName || finalDisplay,
         email: this.otpState.email || extraEmail,
+        phone: this.otpState.phone || extraPhone,
         avatarDataUrl: this.otpState.avatarDataUrl || '',
         speakLang,
         listenLang,
@@ -1415,14 +1419,21 @@ const BTalkApp = {
 
   async callSavedContact(savedContactId, targetUserId, mode = 'voice', contactName = '', contactPhone = '') {
     if (targetUserId) {
-      return this.quickDirectCall(targetUserId, mode);
+      return this.quickDirectCall(targetUserId, mode, contactName);
     }
-    // Saved phone contact not yet registered on BTalk: start a live BTalk Audio/Video call room directly (DO NOT jump back to Chats!)
-    const roomCode = 'BTK-' + Math.random().toString(36).slice(2, 8).toUpperCase();
-    showToast(mode === 'video'
-      ? `📹 Starting Video Call room for ${contactName || 'Contact'}...`
-      : `📞 Starting Audio Call room for ${contactName || 'Contact'}...`);
-    this.joinCallRoom(roomCode, mode, null, true);
+    // Check live on server if this saved contact has registered on BTalk since last load
+    if (savedContactId) {
+      const check = await this.api('/api/btalk/conversations/saved-direct', {
+        method: 'POST',
+        body: { savedContactId }
+      });
+      if (check.ok && check.data?.conversation?.otherUser?.id) {
+        return this.quickDirectCall(check.data.conversation.otherUser.id, mode, contactName || check.data.conversation.otherUser.displayName);
+      }
+    }
+    // NEVER drop the user into a fake empty call room where nobody rings!
+    showToast(`📩 ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ নেই — কল করতে আগে BTalk লিংক শেয়ার করুন।`);
+    this.openAppDownloadShareModal('btalk');
   },
 
   async loadCallHistory() {
@@ -1438,10 +1449,17 @@ const BTalkApp = {
     if (!el) return;
 
     const q = (document.getElementById('btChatListSearch')?.value || '').trim().toLowerCase();
-    const callContacts = this.getAllCallTabContacts().filter((c) => {
-      if (!q) return true;
-      return c.displayName.toLowerCase().includes(q) || String(c.phone || '').toLowerCase().includes(q);
-    });
+    const callContacts = this.getAllCallTabContacts()
+      .filter((c) => {
+        if (!q) return true;
+        return c.displayName.toLowerCase().includes(q) || String(c.phone || '').toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        const ra = a.userId ? 0 : 1;
+        const rb = b.userId ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+        return a.displayName.localeCompare(b.displayName);
+      });
     this._callTabContacts = callContacts;
 
     let html = `
@@ -1453,11 +1471,20 @@ const BTalkApp = {
 
     if (callContacts.length) {
       html += callContacts.map((u, idx) => {
+        const isReg = Boolean(u.userId);
         const av = u.avatarDataUrl
           ? `<img src="${escapeHtml(u.avatarDataUrl)}" alt="">`
           : escapeHtml(getInitials(u.displayName));
-        const scArg = u.savedContactId ? `'${u.savedContactId}'` : 'null';
-        const uidArg = u.userId ? `'${u.userId}'` : 'null';
+        const badge = isReg
+          ? '<span class="bt-reg-pill">BTalk</span>'
+          : '<span class="bt-invite-pill">ইনভাইট</span>';
+        const subLine = isReg
+          ? (u.online ? '🟢 Online · কল করার জন্য প্রস্তুত' : (u.phone || 'BTalk ব্যবহারকারী'))
+          : `${u.phone || ''} · এখনো BTalk-এ নেই`;
+        const actionsHtml = isReg
+          ? `<button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
+             <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'video')" title="Video Call" aria-label="Video Call">📹</button>`
+          : `<button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')">📲 ইনভাইট</button>`;
         return `
           <div class="bt-clean-call-row">
             <div class="bt-clean-call-left">
@@ -1466,14 +1493,11 @@ const BTalkApp = {
                 ${u.online ? '<span class="bt-online-dot"></span>' : ''}
               </div>
               <div style="min-width:0;flex:1;">
-                <div class="bt-conv-name">${escapeHtml(u.displayName)}</div>
-                <div class="bt-conv-preview">${escapeHtml(u.phone || 'BTalk Contact')}</div>
+                <div class="bt-conv-name">${escapeHtml(u.displayName)}${badge}</div>
+                <div class="bt-conv-preview">${escapeHtml(subLine)}</div>
               </div>
             </div>
-            <div class="bt-clean-call-btns">
-              <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'voice')" title="Audio Call" aria-label="Audio Call">📞</button>
-              <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.callSavedContactByIndex(${idx}, 'video')" title="Video Call" aria-label="Video Call">📹</button>
-            </div>
+            <div class="bt-clean-call-btns">${actionsHtml}</div>
           </div>
         `;
       }).join('');
@@ -2213,10 +2237,23 @@ const BTalkApp = {
     if (sub) {
       if (this.activeConv.type === 'direct' && this.activeConv.otherUser) {
         sub.textContent = this.activeConv.otherUser.online
-          ? `Online • ${this.activeConv.otherUser.btalkId}`
-          : `${this.activeConv.otherUser.btalkId} • @${this.activeConv.otherUser.username}`;
+          ? `🟢 Online · ${this.activeConv.otherUser.btalkId}`
+          : `${this.activeConv.otherUser.btalkId} · BTalk`;
+      } else if (this.activeConv.type === 'direct') {
+        sub.textContent = `${this.activeConv.phone || 'Saved Contact'} · এখনো BTalk-এ নেই`;
       } else {
         sub.textContent = this.activeConv.subtitle || 'Group Conversation';
+      }
+    }
+    const soloBanner = document.getElementById('btSoloContactBanner');
+    if (soloBanner) {
+      const isSoloUnreg = this.activeConv.type === 'direct' && !this.activeConv.otherUser;
+      if (isSoloUnreg) {
+        soloBanner.innerHTML = `<span>⚠️ <strong>${escapeHtml(this.activeConv.title)}</strong> এখনো BTalk-এ রেজিস্টার করেনি (অথবা Email দিয়ে লগইন করেছে)। মেসেজ ও কল পেতে ওনাকে BTalk লিংক দিন অথবা Contacts সার্চে ওনার নাম/Email খুঁজুন।</span><button type="button" onclick="BTalkApp.openAppDownloadShareModal('btalk')">📲 লিংক দিন</button>`;
+        soloBanner.classList.remove('hidden');
+      } else {
+        soloBanner.classList.add('hidden');
+        soloBanner.innerHTML = '';
       }
     }
   },
@@ -2568,18 +2605,23 @@ const BTalkApp = {
     this.messages.push(tempMsg);
     this.renderMessages();
 
-    // Only call cloud translate when typed script actually differs from chosen Send language (0ms delay when same!)
+    // Fast non-blocking translate (1.5s cap so sending NEVER stalls or fails!)
     if (needsTranslate) {
-      const trRes = await this.api('/api/btalk/translate', {
-        method: 'POST',
-        body: { text, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
-      });
-      if (trRes.ok && trRes.data?.translated) {
-        finalText = trRes.data.translated;
-        tempMsg.text = finalText;
-        this.renderMessages();
-        if (this.user) this.user.translationConsent = true;
-      }
+      try {
+        const trRes = await Promise.race([
+          this.api('/api/btalk/translate', {
+            method: 'POST',
+            body: { text, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
+          }),
+          new Promise((r) => setTimeout(() => r({ ok: false }), 1500))
+        ]);
+        if (trRes?.ok && trRes.data?.translated) {
+          finalText = trRes.data.translated;
+          tempMsg.text = finalText;
+          this.renderMessages();
+          if (this.user) this.user.translationConsent = true;
+        }
+      } catch (_) {}
     }
 
     const payload = {
@@ -2703,34 +2745,48 @@ const BTalkApp = {
     });
   },
 
-  compressImageFile(file, maxDim = 1080, quality = 0.74) {
+  compressImageFile(file, maxDim = 900, quality = 0.68) {
     return new Promise((resolve) => {
-      if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif') {
+      if (!file) return resolve(null);
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      if (isGif) {
         return this.readFileAsDataUrl(file).then(resolve).catch(() => resolve(null));
       }
       const reader = new FileReader();
       reader.onload = () => {
+        const rawUrl = String(reader.result || '');
         const img = new Image();
         img.onload = () => {
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          // Iteratively compress until comfortably under 260KB base64 so Android photos NEVER stall or fail!
+          const steps = [
+            { dim: maxDim, q: quality },
+            { dim: 720, q: 0.56 },
+            { dim: 520, q: 0.46 }
+          ];
+          let out = rawUrl;
+          for (const st of steps) {
+            let w = img.width || 640;
+            let h = img.height || 640;
+            if (w > st.dim || h > st.dim) {
+              if (w >= h) { h = Math.max(1, Math.round((h * st.dim) / w)); w = st.dim; }
+              else { w = Math.max(1, Math.round((w * st.dim) / h)); h = st.dim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            try {
+              out = canvas.toDataURL('image/jpeg', st.q);
+            } catch (_) {
+              break;
+            }
+            if (out.length <= 260000) break;
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          try {
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          } catch (_) {
-            resolve(String(reader.result || ''));
-          }
+          resolve(out);
         };
-        img.onerror = () => resolve(String(reader.result || ''));
-        img.src = String(reader.result || '');
+        img.onerror = () => resolve(rawUrl || null);
+        img.src = rawUrl;
       };
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(file);
@@ -2738,65 +2794,91 @@ const BTalkApp = {
   },
 
   async handleFileSelected(e, explicitKind = 'auto') {
-    const files = Array.from(e.target.files || []).slice(0, 200);
+    const files = Array.from(e.target.files || []).slice(0, 20);
     e.target.value = '';
-    if (!files.length || !this.activeConvId) return;
+    if (!files.length) return;
+    if (!this.activeConvId) {
+      return showToast('আগে কোনো চ্যাট খুলুন, তারপর ছবি পাঠান।');
+    }
 
     let sent = 0;
     let skipped = 0;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      const fname = String(file.name || 'photo.jpg');
+      const ftype = String(file.type || '').toLowerCase();
       let kind = explicitKind;
       if (!kind || kind === 'auto') {
-        if (file.type.startsWith('image/')) kind = 'image';
-        else if (file.type.startsWith('video/')) kind = 'video';
-        else if (file.type.startsWith('audio/')) kind = 'audio';
+        if (ftype.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(fname)) kind = 'image';
+        else if (ftype.startsWith('video/') || /\.(mp4|mov|webm|mkv|3gp)$/i.test(fname)) kind = 'video';
+        else if (ftype.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(fname)) kind = 'audio';
         else kind = 'file';
       }
-      if (kind !== 'image' && file.size > 7 * 1024 * 1024) {
+      if (kind !== 'image' && file.size > 1.2 * 1024 * 1024) {
         skipped += 1;
+        showToast('ফাইলটি ১.২ MB-এর বেশি — ছোট ফাইল সিলেক্ট করুন।');
         continue;
       }
-      if (files.length === 1) {
-        showToast(`Sending ${kind === 'image' ? 'photo' : kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : 'file'}...`);
-      } else {
-        showToast(`Sending ${i + 1} / ${files.length}...`);
-      }
+      showToast(files.length === 1
+        ? (kind === 'image' ? '🖼️ ছবি পাঠানো হচ্ছে...' : '📎 ফাইল পাঠানো হচ্ছে...')
+        : `পাঠানো হচ্ছে ${i + 1} / ${files.length}...`);
       try {
         const dataUrl = kind === 'image'
           ? await this.compressImageFile(file)
           : await this.readFileAsDataUrl(file);
-        if (!dataUrl || dataUrl.length > 9.5 * 1024 * 1024) {
+        if (!dataUrl || dataUrl.length > 1.5 * 1024 * 1024) {
           skipped += 1;
+          if (files.length === 1) showToast('ছবি/ফাইলটি অনেক বড় — আবার চেষ্টা করুন।');
           continue;
         }
-        const mime = kind === 'image' && dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : (file.type || 'application/octet-stream');
+        const mime = kind === 'image' && dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : (file.type || 'image/jpeg');
+        const tempId = 'tmp_img_' + Date.now() + '_' + i;
+        const tempMsg = {
+          id: tempId,
+          _optimistic: true,
+          conversationId: this.activeConvId,
+          senderId: this.user?.id || 'me',
+          senderName: this.user?.displayName || 'You',
+          kind,
+          text: (kind === 'image' || kind === 'video') ? '' : fname,
+          attachment: { name: fname, mime, size: Math.round((dataUrl.length * 3) / 4), dataUrl },
+          readBy: [this.user?.id || 'me'],
+          createdAt: new Date().toISOString()
+        };
+        this.messages.push(tempMsg);
+        this.renderMessages();
+
         const { ok, data } = await this.api('/api/btalk/messages/send', {
           method: 'POST',
           body: {
             conversationId: this.activeConvId,
             kind,
-            text: (kind === 'image' || kind === 'video') ? '' : file.name,
-            attachment: { name: file.name, mime, size: Math.round((dataUrl.length * 3) / 4), dataUrl }
+            text: (kind === 'image' || kind === 'video') ? '' : fname,
+            attachment: { name: fname, mime, size: Math.round((dataUrl.length * 3) / 4), dataUrl }
           }
         });
-        if (ok && data.message) {
+        if (ok && data?.message) {
           sent += 1;
-          if (!this.messages.some((m) => m.id === data.message.id)) {
+          const idx = this.messages.findIndex((m) => m.id === tempId);
+          if (idx >= 0) {
+            this.messages[idx] = data.message;
+          } else if (!this.messages.some((m) => m.id === data.message.id)) {
             this.messages.push(data.message);
-            this.renderMessages();
           }
+          this.renderMessages();
           this.loadConversations();
-        } else if (files.length === 1) {
-          showToast(data?.error || 'Upload failed');
+        } else {
+          this.messages = this.messages.filter((m) => m.id !== tempId);
+          this.renderMessages();
+          showToast(data?.error || 'ছবি পাঠানো যায়নি — ইন্টারনেট চেক করুন।');
         }
-      } catch (_) {}
+      } catch (err) {
+        showToast('ছবি পড়তে বা পাঠাতে সমস্যা হয়েছে — আবার চেষ্টা করুন।');
+      }
     }
 
     if (files.length > 1) {
-      showToast(`Sent ${sent} file${sent !== 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}`);
-    } else if (skipped) {
-      showToast('Please choose a file under 7 MB.');
+      showToast(`✅ ${sent}টি ফাইল পাঠানো হয়েছে${skipped ? ` (${skipped}টি বাদ গেছে)` : ''}`);
     }
   },
 
@@ -3094,32 +3176,38 @@ const BTalkApp = {
     }
   },
 
-  async quickDirectCall(targetUserId, mode = 'voice') {
+  async quickDirectCall(targetUserId, mode = 'voice', callTitle = '') {
     const { ok, data } = await this.api('/api/btalk/calls/start-group', {
       method: 'POST',
       body: { participantIds: [targetUserId], mode, translationEnabled: true }
     });
-    if (!ok) return showToast(data.error || 'Could not start call');
+    if (!ok) return showToast(data.error || 'কল শুরু করা যায়নি');
     this.activeCallId = data.call.id;
     this.activeCall = data.call;
-    showToast(`📞 Calling...`);
-    this.joinCallRoom(data.call.roomCode, mode, data.call.id, true);
+    showToast(`📞 ${callTitle || 'কল'} রিং হচ্ছে...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, callTitle || data.call.title || 'BTalk Call', false);
   },
 
   async startChatToMeet(mode) {
     if (!this.activeConvId) return;
+    if (this.activeConv?.type === 'direct' && !this.activeConv?.otherUser) {
+      showToast(`📩 ${this.activeConv.title} এখনো BTalk-এ রেজিস্টার করেনি — কল করতে আগে BTalk লিংক পাঠান।`);
+      this.openAppDownloadShareModal('btalk');
+      return;
+    }
     const { ok, data } = await this.api('/api/btalk/calls/start', {
       method: 'POST',
       body: { conversationId: this.activeConvId, mode, translationEnabled: true }
     });
-    if (!ok) return showToast(data.error || 'Could not start call');
+    if (!ok) return showToast(data.error || 'কল শুরু করা যায়নি');
     this.activeCallId = data.call.id;
     this.activeCall = data.call;
-    showToast(`📞 Connecting ${mode === 'voice' ? 'Voice Call' : mode === 'video' ? 'Video Call' : 'BMeet Group Meeting'}...`);
-    this.joinCallRoom(data.call.roomCode, mode, data.call.id, data.call.translationEnabled !== false);
+    const title = this.activeConv?.title || data.call.title || 'BTalk Call';
+    showToast(`📞 ${title}-কে কল যাচ্ছে...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, data.call.translationEnabled !== false, title, false);
   },
 
-  joinCallRoom(roomCode, mode = 'video', callId = null, translationEnabled = true) {
+  joinCallRoom(roomCode, mode = 'video', callId = null, translationEnabled = true, callTitle = '', isIncoming = false) {
     if (callId) this.activeCallId = callId;
     if (mode === 'text-voice' && typeof setAssistMode === 'function') {
       setAssistMode('text-assist', false);
@@ -3130,10 +3218,12 @@ const BTalkApp = {
         roomCode,
         audioOnly,
         callId: callId || this.activeCallId || null,
+        callTitle: callTitle || this.activeConv?.title || 'BTalk Call',
+        isIncoming,
         translationEnabled: translationEnabled !== false,
-        displayName: this.user?.displayName || 'Bimi User',
+        displayName: this.user?.displayName || 'BTalk User',
         speakLang: this.user?.speakLang || 'bn',
-        listenLang: this.user?.listenLang || 'en',
+        listenLang: this.user?.listenLang || 'bn',
         returnToBTalk: true
       });
     }
@@ -3168,6 +3258,7 @@ const BTalkApp = {
     document.getElementById('incAcceptVideoBtn')?.classList.toggle('hidden', !isVideoCall);
     document.getElementById('incomingCallModal')?.classList.remove('hidden');
 
+    if (typeof startIncomingCallTone === 'function') startIncomingCallTone();
     if (navigator.vibrate) {
       try { navigator.vibrate([220, 120, 220, 120, 220]); } catch (_) {}
     }
@@ -3240,19 +3331,23 @@ const BTalkApp = {
 
   async acceptIncomingCall(mode) {
     if (!this.incomingCall) return;
-    const call = this.incomingCall.call;
+    const payload = this.incomingCall;
+    const call = payload.call;
     this.incomingCall = null;
+    if (typeof stopIncomingCallTone === 'function') stopIncomingCallTone();
     this.closeModal('incomingCallModal');
     this.activeCallId = call.id;
     this.activeCall = call;
     await this.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: call.id, action: 'accept' } });
-    this.joinCallRoom(call.roomCode, mode, call.id, call.translationEnabled !== false);
+    const callerTitle = payload.caller?.displayName || payload.conversationTitle || call.callerName || 'BTalk Call';
+    this.joinCallRoom(call.roomCode, mode, call.id, call.translationEnabled !== false, callerTitle, true);
   },
 
   async declineIncomingCall() {
     if (!this.incomingCall) return;
     const call = this.incomingCall.call;
     this.incomingCall = null;
+    if (typeof stopIncomingCallTone === 'function') stopIncomingCallTone();
     this.closeModal('incomingCallModal');
     await this.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: call.id, action: 'decline' } });
   },

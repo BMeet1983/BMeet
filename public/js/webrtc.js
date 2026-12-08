@@ -463,27 +463,28 @@ const BMeetRTC = {
   _duckedNow: false,
   setAudioDucking(isDucked) {
     this._duckedNow = Boolean(isDucked);
-    document.querySelectorAll('video[data-remote-peer]').forEach((vid) => {
-      const peerId = vid.getAttribute('data-remote-peer');
-      const isCrossLang = vid.dataset.crossLangMuted === '1';
+    document.querySelectorAll('#btRemoteAudioSink audio').forEach((aud) => {
+      const isCrossLang = aud.dataset.crossLangMuted === '1';
       if (isDucked) {
-        vid.volume = 0.04;
+        aud.volume = 0.06;
       } else if (isCrossLang) {
-        vid.volume = 0.08;
+        aud.volume = 0.15;
       } else {
-        vid.volume = 1.0;
+        aud.volume = 1.0;
       }
-      if (!peerId) return;
     });
     const badge = document.getElementById('duckingStatus');
     if (badge) badge.classList.toggle('hidden', !isDucked);
   },
 
   syncCrossLanguageVolumes(participants = [], myPeerId = '', myListenLang = 'en', translateEnabled = true) {
-    document.querySelectorAll('video[data-remote-peer]').forEach((vid) => {
-      const peerId = vid.getAttribute('data-remote-peer');
+    const voiceChangeOn = Boolean(typeof VoiceAI !== 'undefined' && VoiceAI.listening);
+    document.querySelectorAll('#btRemoteAudioSink audio').forEach((aud) => {
+      const peerId = String(aud.id || '').replace(/^remote-audio-/, '');
       const p = (participants || []).find((x) => x.id === peerId);
+      // ONLY lower raw voice when Live Voice Translation is actually active for different languages — otherwise ALWAYS 100% loud & clear!
       const shouldSuppressRaw = Boolean(
+        voiceChangeOn &&
         translateEnabled &&
         p &&
         p.id !== myPeerId &&
@@ -491,11 +492,11 @@ const BMeetRTC = {
         myListenLang &&
         p.speakLang !== myListenLang
       );
-      vid.dataset.crossLangMuted = shouldSuppressRaw ? '1' : '0';
+      aud.dataset.crossLangMuted = shouldSuppressRaw ? '1' : '0';
       if (this._duckedNow) {
-        vid.volume = 0.04;
+        aud.volume = 0.06;
       } else {
-        vid.volume = shouldSuppressRaw ? 0.08 : 1.0;
+        aud.volume = shouldSuppressRaw ? 0.15 : 1.0;
       }
     });
   },

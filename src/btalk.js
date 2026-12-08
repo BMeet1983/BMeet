@@ -1386,7 +1386,12 @@ function createBTalkModule(deps) {
           }
         }
         if (typeof body.bio === 'string') user.bio = body.bio.trim().slice(0, 180);
-        if (typeof body.email === 'string') user.email = body.email.trim().slice(0, 100);
+        let linkedContactInfoChanged = false;
+        if (typeof body.email === 'string') {
+          const nextEmail = body.email.trim().toLowerCase().slice(0, 100);
+          if (nextEmail !== user.email) linkedContactInfoChanged = true;
+          user.email = nextEmail;
+        }
         if (typeof body.phone === 'string' && body.phone.trim()) {
           const normP = normalizePhone(body.countryCode || user.countryCode || '+91', body.phone);
           if (normP.phone.length >= 7) {
@@ -1394,7 +1399,11 @@ function createBTalkModule(deps) {
             if (clash) return sendJson(res, 409, { error: 'That phone number is already used by another account.' });
             user.countryCode = normP.countryCode;
             user.phone = normP.phone;
+            linkedContactInfoChanged = true;
           }
+        }
+        if (linkedContactInfoChanged) {
+          try { linkIncomingContactsForUser(user); } catch (_) {}
         }
         if (typeof body.avatarDataUrl === 'string') {
           if (body.avatarDataUrl === '') {
@@ -1627,15 +1636,23 @@ function createBTalkModule(deps) {
       const qLower = q.toLowerCase().replace(/^@/, '');
       const qUpper = q.toUpperCase();
       const qDigits = q.replace(/[^0-9]/g, '');
+      const qPhoneKey = qDigits.length >= 7 ? normalizePhoneKey(qDigits) : '';
 
       const matches = store.db.users
         .filter((u) => {
           if (u.id === user.id || u.status !== 'active') return false;
           if (isBlockedBetween(user.id, u.id)) return false;
           if (u.btalkId === qUpper || u.btalkId.includes(qUpper)) return true;
-          if (u.username && u.username.includes(qLower)) return true;
-          if (u.displayName.toLowerCase().includes(qLower)) return true;
-          if (u.phoneVisible && qDigits.length >= 6 && u.phone.includes(qDigits)) return true;
+          if (u.username && u.username.toLowerCase().includes(qLower)) return true;
+          if (u.displayName && u.displayName.toLowerCase().includes(qLower)) return true;
+          if (u.fullName && u.fullName.toLowerCase().includes(qLower)) return true;
+          if (u.email && u.email.toLowerCase().includes(qLower)) return true;
+          if (qDigits.length >= 6 && u.phone && u.contactDiscoveryEnabled !== false) {
+            const uKey = normalizePhoneKey(u.phone);
+            if (u.phone.includes(qDigits) || (qPhoneKey && uKey && (uKey === qPhoneKey || uKey.endsWith(qPhoneKey) || qPhoneKey.endsWith(uKey)))) {
+              return true;
+            }
+          }
           return false;
         })
         .slice(0, 20)

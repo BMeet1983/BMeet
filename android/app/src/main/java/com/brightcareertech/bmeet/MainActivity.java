@@ -26,6 +26,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_RECORD_AUDIO = 4091;
+    private static final int REQ_CALL_PERMS = 4092;
     private boolean voiceBridgeAdded = false;
     private SpeechRecognizer speechRecognizer = null;
     private TextToSpeech nativeTts = null;
@@ -318,6 +319,44 @@ public class MainActivity extends BridgeActivity {
                 if (nativeTts != null) {
                     try { nativeTts.stop(); } catch (Exception ignored) {}
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean requestCallPermissions(boolean needVideo) {
+            boolean hasMic = ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            boolean hasCam = !needVideo || ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+            if (hasMic && hasCam) return true;
+            mainHandler.post(() -> {
+                ArrayList<String> req = new ArrayList<>();
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    req.add(Manifest.permission.RECORD_AUDIO);
+                }
+                if (needVideo && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    req.add(Manifest.permission.CAMERA);
+                }
+                if (!req.isEmpty()) {
+                    ActivityCompat.requestPermissions(MainActivity.this, req.toArray(new String[0]), REQ_CALL_PERMS);
+                }
+            });
+            return false;
+        }
+
+        @JavascriptInterface
+        public void setCallAudioMode(boolean inCall, boolean speakerOn) {
+            mainHandler.post(() -> {
+                try {
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am == null) return;
+                    if (inCall) {
+                        muteRecognizerBeep(false);
+                        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                        am.setSpeakerphoneOn(speakerOn);
+                    } else {
+                        am.setSpeakerphoneOn(false);
+                        am.setMode(AudioManager.MODE_NORMAL);
+                    }
+                } catch (Exception ignored) {}
             });
         }
     }

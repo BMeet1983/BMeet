@@ -7,8 +7,8 @@ android {
         applicationId "com.brightcareertech.bmeet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 30
-        versionName "4.4"
+        versionCode 31
+        versionName "4.5"
         resourceConfigurations += ["en", "bn", "hi"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

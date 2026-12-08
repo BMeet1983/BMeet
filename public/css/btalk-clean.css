@@ -497,19 +497,195 @@ body {
   border: none !important;
 }
 
-/* Strict Audio Call Isolation UI (No broken video tiles during Audio Call!) */
+/* Strict Audio Call Isolation UI — NEVER use display:none on video carrying WebRTC audio on Android WebView! */
 #meetingView.bt-audio-call-mode .video-tile video {
-  display: none !important;
+  opacity: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  position: absolute !important;
+  pointer-events: none !important;
 }
 
+#meetingView.bt-audio-call-mode #btnCam,
 #meetingView.bt-audio-call-mode #dockCamBtn,
 #meetingView.bt-audio-call-mode #btnStudioLight,
 #meetingView.bt-audio-call-mode #lowNetBtn {
   display: none !important;
 }
 
-#meetingView.bt-audio-call-mode {
-  background: #0B141A !important;
+#meetingView.bt-clean-call-view {
+  background: linear-gradient(180deg, #0B141A 0%, #111B21 100%) !important;
+}
+
+#meetingView.bt-clean-call-view .bt-call-topbar {
+  background: rgba(11, 20, 26, 0.92) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 10px 14px !important;
+  min-height: 58px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.bt-call-back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  font-size: 1.1rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bt-call-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-call-pill-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bt-call-lang-drawer {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bt-call-lang-drawer.hidden {
+  display: none !important;
+}
+
+.bt-call-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#meetingView.bt-clean-call-view .tile-top-badges,
+#meetingView.bt-clean-call-view .tile-pin-btn {
+  display: none !important;
+}
+
+#meetingView.bt-audio-call-mode .video-tile {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#meetingView.bt-audio-call-mode .video-tile.self-tile {
+  display: none !important;
+}
+
+#meetingView.bt-audio-call-mode .video-tile.self-tile:only-child {
+  display: flex !important;
+}
+
+#meetingView.bt-audio-call-mode .big-avatar {
+  width: 112px !important;
+  height: 112px !important;
+  font-size: 2.4rem !important;
+  box-shadow: 0 0 0 12px rgba(0, 168, 132, 0.16), 0 0 0 24px rgba(0, 168, 132, 0.07) !important;
+}
+
+#meetingView.bt-clean-call-view .bt-clean-call-dock {
+  justify-content: center !important;
+  gap: 14px !important;
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+#meetingView.bt-clean-call-view .bt-clean-call-dock .dock-btn {
+  min-width: 58px !important;
+  height: 58px !important;
+  border-radius: 50% !important;
+  padding: 6px !important;
+}
+
+#meetingView.bt-clean-call-view .bt-clean-call-dock .dock-end {
+  background: #EF4444 !important;
+  color: #FFFFFF !important;
+}
+
+/* Friendly Banner Inside Solo (Not-Yet-Registered) Contact Chat */
+.bt-solo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: #FEF3C7;
+  color: #92400E;
+  border-bottom: 1px solid #FDE68A;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.bt-solo-banner.hidden {
+  display: none !important;
+}
+
+.bt-solo-banner button {
+  flex-shrink: 0;
+  background: #008069;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Registered BTalk vs Invite Status Pills */
+.bt-reg-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #D9FDD3;
+  color: #006B56;
+  font-size: 0.68rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.bt-invite-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: #64748B;
+  font-size: 0.66rem;
+  font-weight: 600;
+  vertical-align: middle;
 }
 
 /* Compact Dropdown Menu */

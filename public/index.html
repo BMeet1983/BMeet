@@ -377,84 +377,96 @@
   </div>
 </div>
 
-<!-- ==================== VIEW 4: LIVE BMEET MEETING STAGE ==================== -->
-<section id="meetingView" class="meeting-view hidden">
-  <!-- Meeting Header -->
-  <div class="meet-topbar">
+<!-- ==================== VIEW 4: CLEAN WHATSAPP-STYLE CALL STAGE ==================== -->
+<section id="meetingView" class="meeting-view bt-clean-call-view hidden">
+  <!-- Dedicated Remote WebRTC Audio Sink (Guarantees Crystal-Clear Audio Playback on Android WebView!) -->
+  <div id="btRemoteAudioSink" style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;" aria-hidden="true"></div>
+
+  <!-- Clean Minimal BTalk Call Top Header -->
+  <div class="meet-topbar bt-call-topbar">
     <div class="meet-left">
-      <button class="app-back-btn" style="padding:5px 9px;font-size:0.78rem;" onclick="leaveMeeting()" title="Back">← Back</button>
-      <img src="/icon.svg" alt="BMeet" class="mini-logo">
-      <div>
+      <button class="bt-call-back-btn" onclick="leaveMeeting()" title="End / Back" aria-label="Back">←</button>
+      <div style="min-width:0;">
         <div class="meet-room-title">
-          <strong id="meetRoomBadge">BCT-2026</strong>
-          <span class="net-badge good" id="netQualityBadge" title="Live Connection Quality">
+          <strong id="btCallTitleName">BTalk Call</strong>
+          <span id="meetRoomBadge" class="hidden">BT-CALL</span>
+          <span class="net-badge good hidden" id="netQualityBadge" title="Live Connection Quality">
             <span class="net-bars"><i></i><i></i><i></i></span>
             <span id="netQualityLabel">Good</span>
           </span>
           <span class="rec-badge hidden" id="recIndicator">● REC <span id="recTimer">00:00</span></span>
-          <span class="lock-badge hidden" id="lockIndicator">🔒 Locked</span>
-          <span class="lobby-badge hidden" id="lobbyIndicator">🛡️ Lobby ON</span>
+          <span class="lock-badge hidden" id="lockIndicator">🔒</span>
+          <span class="lobby-badge hidden" id="lobbyIndicator">🛡️</span>
         </div>
-        <div class="meet-meta" id="meetClockText">00:00 • BMeet HD • Bright Career Tech</div>
+        <div class="meet-meta" id="meetClockText">রিং হচ্ছে...</div>
       </div>
     </div>
 
-    <div class="meet-center-voice">
-      <span class="v-lbl">🎙</span>
-      <select id="liveSpeakLang" class="mini-select" onchange="onLiveLanguageChanged()" title="Language You Speak">
-        <option value="bn">বাংলা</option>
-        <option value="en">English</option>
-        <option value="hi">हिन्दी</option>
-        <option value="te">తెలుగు</option>
-        <option value="ta">தமிழ்</option>
-        <option value="mr">मराठी</option>
-        <option value="gu">ગુજરાતી</option>
-        <option value="kn">ಕನ್ನಡ</option>
-        <option value="ml">മലയാളം</option>
-        <option value="pa">ਪੰਜਾਬੀ</option>
-        <option value="ur">اردو</option>
-        <option value="es">Español</option>
-        <option value="fr">Français</option>
-        <option value="ar">العربية</option>
-      </select>
-      <span class="v-arrow">→</span>
-      <span class="v-lbl">🔊</span>
-      <select id="liveListenLang" class="mini-select" onchange="onLiveLanguageChanged()" title="Language You Hear">
-        <option value="en">English</option>
-        <option value="bn">বাংলা</option>
-        <option value="hi">हिन्दी</option>
-        <option value="te">తెలుగు</option>
-        <option value="ta">தமிழ்</option>
-        <option value="mr">मराठी</option>
-        <option value="gu">ગુજરાતી</option>
-        <option value="kn">ಕನ್ನಡ</option>
-        <option value="ml">മലയാളം</option>
-        <option value="pa">ਪੰਜਾਬੀ</option>
-        <option value="ur">اردو</option>
-        <option value="es">Español</option>
-        <option value="fr">Français</option>
-        <option value="ar">العربية</option>
-      </select>
-
-      <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 ভয়েস চেঞ্জ</button>
-      <button class="btn btn-teal-soft btn-xs" id="callTranslateToggleBtn" onclick="toggleCallTranslation()" title="দুই দিকের লাইভ ভয়েস অনুবাদ চালু বা বন্ধ করুন">🌐 অনুবাদ: চালু</button>
-      <button class="btn btn-gold btn-xs" id="demoRunBtn" onclick="toggleFourLangDemoInRoom()">▶ 4-Lang Demo</button>
-      <select id="liveAssistMode" class="mini-select" onchange="setAssistMode(this.value)" aria-label="Call Assist Mode" title="Switch Accessibility Mode Live">
-        <option value="standard">♿ Standard</option>
-        <option value="text-assist">✍️ Text/Captions</option>
-        <option value="voice-assist">🔊 Voice-First</option>
-      </select>
-      <button class="icon-mini active" id="ttsToggleBtn" onclick="toggleVoiceAudioOutput()" title="Translated Voice Audio ON/OFF">🔊</button>
+    <div class="bt-call-top-actions">
+      <button type="button" class="bt-call-pill-btn" id="btCallLangToggleBtn" onclick="toggleCallLangPanel()" title="ভয়েস অনুবাদ / ভাষা">🌐 ভাষা</button>
+      <button type="button" class="bt-call-pill-btn" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="কলে আরও মানুষ যোগ করুন">➕</button>
     </div>
 
-    <div class="meet-right">
-      <button class="btn btn-outline btn-xs" id="lowNetBtn" onclick="toggleLowNetworkMode()" title="Audio-Only / Low Network Mode">📶 Low Data</button>
-      <button class="btn btn-teal-soft btn-xs" id="copyRoomLinkBtn" onclick="copyMeetingLinkQuick()" title="Copy Meeting Link">🔗 Copy Link</button>
-      <button class="btn btn-outline btn-xs" id="layoutBtn" onclick="toggleGridLayout()" title="Switch Grid / Spotlight">⊞ Spotlight</button>
-      <button class="btn btn-blue btn-xs" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="Search &amp; Add BTalk Contacts to This Call">➕ Add People</button>
-      <button class="btn btn-outline btn-xs" onclick="openShareModal()">📤 Invite</button>
-      <button class="icon-mini" id="meetThemeToggleBtn" onclick="toggleTheme()" title="Theme">☀️</button>
-      <button class="close-x sm-x" onclick="leaveMeeting()" title="Leave Meeting">✕</button>
+    <!-- Collapsible Language & Voice Change Panel (Hidden by Default for Ultra-Clean Call Screen!) -->
+    <div class="meet-center-voice bt-call-lang-drawer hidden" id="btCallLangDrawer">
+      <div class="bt-call-lang-row">
+        <span class="v-lbl">🎙</span>
+        <select id="liveSpeakLang" class="mini-select" onchange="onLiveLanguageChanged()" title="আপনি যে ভাষায় বলবেন">
+          <option value="bn">বাংলা</option>
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="te">తెలుగు</option>
+          <option value="ta">தமிழ்</option>
+          <option value="mr">मराठी</option>
+          <option value="gu">ગુજરાતી</option>
+          <option value="kn">ಕನ್ನಡ</option>
+          <option value="ml">മലയാളം</option>
+          <option value="pa">ਪੰਜਾਬੀ</option>
+          <option value="ur">اردو</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="ar">العربية</option>
+        </select>
+        <span class="v-arrow">→</span>
+        <span class="v-lbl">🔊</span>
+        <select id="liveListenLang" class="mini-select" onchange="onLiveLanguageChanged()" title="আপনি যে ভাষায় শুনবেন">
+          <option value="en">English</option>
+          <option value="bn">বাংলা</option>
+          <option value="hi">हिन्दी</option>
+          <option value="te">తెలుగు</option>
+          <option value="ta">தமிழ்</option>
+          <option value="mr">मराठी</option>
+          <option value="gu">ગુજરાતી</option>
+          <option value="kn">ಕನ್ನಡ</option>
+          <option value="ml">മലയാളം</option>
+          <option value="pa">ਪੰਜਾਬੀ</option>
+          <option value="ur">اردو</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="ar">العربية</option>
+        </select>
+      </div>
+      <div class="bt-call-lang-row">
+        <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 ভয়েস চেঞ্জ</button>
+        <button class="btn btn-teal-soft btn-xs" id="callTranslateToggleBtn" onclick="toggleCallTranslation()">🌐 অনুবাদ: চালু</button>
+        <button class="icon-mini active" id="ttsToggleBtn" onclick="toggleVoiceAudioOutput()" title="অনুবাদ সাউন্ড">🔊</button>
+        <button type="button" class="btn btn-ghost btn-xxs" onclick="toggleCallLangPanel()">✕</button>
+      </div>
+      <!-- Hidden legacy elements kept strictly for JS compatibility -->
+      <button class="hidden" id="demoRunBtn" onclick="toggleFourLangDemoInRoom()"></button>
+      <select id="liveAssistMode" class="hidden" onchange="setAssistMode(this.value)">
+        <option value="standard">Standard</option>
+        <option value="text-assist">Text/Captions</option>
+        <option value="voice-assist">Voice-First</option>
+      </select>
+    </div>
+
+    <!-- Hidden legacy right controls kept strictly for JS compatibility -->
+    <div class="meet-right hidden">
+      <button id="lowNetBtn" onclick="toggleLowNetworkMode()"></button>
+      <button id="copyRoomLinkBtn" onclick="copyMeetingLinkQuick()"></button>
+      <button id="layoutBtn" onclick="toggleGridLayout()"></button>
+      <button id="meetThemeToggleBtn" onclick="toggleTheme()"></button>
     </div>
   </div>
 
@@ -507,8 +519,8 @@
       <!-- Dynamic Video Grid -->
       <div id="videoGrid" class="video-grid count-1"></div>
 
-      <!-- Dual Live Subtitles & Type-to-Speak Assist Overlay -->
-      <div id="subtitlesBox" class="subtitles-box" role="region" aria-label="Live Captions and Type-to-Speak">
+      <!-- Dual Live Subtitles & Type-to-Speak Assist Overlay (Hidden by Default — opens only when user taps ভাষা / Captions!) -->
+      <div id="subtitlesBox" class="subtitles-box hidden" role="region" aria-label="Live Captions and Type-to-Speak">
         <div class="sub-head">
           <span class="sub-tag" id="subBoxTag">🌐 Many-to-Many Live Voice Translator &amp; Captions</span>
           <span id="duckingStatus" class="duck-badge hidden">🎚 Audio Ducking 18%</span>
@@ -677,73 +689,49 @@
 
   <!-- Bottom Floating Glass Control Dock (Collapsible on Mobile) -->
   <footer class="meet-dock" id="meetDock">
-    <div class="dock-shell">
-      <!-- Primary Controls (Always Visible on Desktop & Mobile) -->
+    <div class="dock-shell bt-clean-call-dock">
+      <!-- Clean WhatsApp-Style Call Controls -->
       <div class="dock-primary">
-        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="Toggle Microphone">
-          <span>🎙️</span><small>Mic</small>
+        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="Mic Mute/Unmute">
+          <span>🎙️</span><small>মাইক</small>
+        </button>
+        <button class="dock-btn active" id="btnSpeaker" onclick="toggleCallSpeaker()" title="Speaker On/Off">
+          <span>🔊</span><small>স্পিকার</small>
         </button>
         <button class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" title="Toggle Camera">
-          <span>📹</span><small>Camera</small>
+          <span>📹</span><small>ক্যামেরা</small>
         </button>
-        <button class="dock-btn" id="btnScreen" onclick="toggleScreenShare()" title="Present Screen">
+        <button class="dock-btn" id="btnCallVoiceAI" onclick="toggleCallLangPanel()" title="Voice Translation">
+          <span>🌐</span><small>অনুবাদ</small>
+        </button>
+        <button class="dock-btn hidden" id="btnScreen" onclick="toggleScreenShare()" title="Present Screen">
           <span>🖥️</span><small>Present</small>
         </button>
-        <div class="react-wrap">
-          <button class="dock-btn" id="btnReact" onclick="toggleReactionPicker()" title="Quick Emoji Reactions">
-            <span>😊</span><small>React</small>
-          </button>
-          <div id="reactionPicker" class="reaction-picker hidden">
-            <button onclick="sendReaction('👍')">👍</button>
-            <button onclick="sendReaction('❤️')">❤️</button>
-            <button onclick="sendReaction('👏')">👏</button>
-            <button onclick="sendReaction('😂')">😂</button>
-            <button onclick="sendReaction('🎉')">🎉</button>
-            <button onclick="sendReaction('🔥')">🔥</button>
-            <button onclick="sendReaction('🙌')">🙌</button>
-            <button onclick="sendReaction('💯')">💯</button>
-          </div>
+        <div class="react-wrap hidden">
+          <button class="dock-btn" id="btnReact" onclick="toggleReactionPicker()"><span>😊</span></button>
+          <div id="reactionPicker" class="reaction-picker hidden"></div>
         </div>
-        <button class="dock-btn" id="btnChatDock" onclick="openDrawerTab('chat')" title="Live Chat">
+        <button class="dock-btn hidden" id="btnChatDock" onclick="openDrawerTab('chat')">
           <span>🗨️</span><small>Chat</small>
           <span id="chatUnreadBadge" class="dock-badge hidden">0</span>
         </button>
-        <button class="dock-btn mobile-only-btn" id="btnDockMore" onclick="toggleMobileDockMore()" title="More Controls">
+        <button class="dock-btn hidden" id="btnDockMore" onclick="toggleMobileDockMore()">
           <span>⋯</span><small>More</small>
         </button>
       </div>
 
-      <!-- Secondary Controls (Inline on Desktop, Collapsible Glass Tray on Mobile) -->
-      <div class="dock-secondary" id="dockSecondary">
-        <button class="dock-btn" id="btnHand" onclick="toggleRaiseHand()" title="Raise Hand">
-          <span>✋</span><small>Hand</small>
-        </button>
-        <button class="dock-btn" id="btnStudioLight" onclick="toggleStudioLight()" title="AI Studio Light">
-          <span>✨</span><small>Light</small>
-        </button>
-        <button class="dock-btn" id="btnRecord" onclick="toggleRecording()" title="Record Video">
-          <span>⏺️</span><small>Record</small>
-        </button>
-        <button class="dock-btn" id="btnCC" onclick="toggleSubtitlesBox()" title="Toggle Live Subtitles">
-          <span>💬</span><small>CC / AI</small>
-        </button>
-        <button class="dock-btn" id="btnTranscriptDock" onclick="openDrawerTab('transcript')" title="Live Transcript">
-          <span>📜</span><small>Transcript</small>
-        </button>
-        <button class="dock-btn" onclick="openDrawerTab('people')" title="Participants & Host Controls">
-          <span>👥</span><small>People</small>
-        </button>
-        <button class="dock-btn" onclick="openDrawerTab('polls')" title="Polls, Pods & Notes">
-          <span>📊</span><small>Tools</small>
-        </button>
-        <button class="dock-btn" onclick="copyMeetingLinkQuick()" title="Copy Meeting Link">
-          <span>🔗</span><small>Link</small>
-        </button>
+      <!-- Hidden secondary BMeet controls (kept for JS reference safety) -->
+      <div class="dock-secondary hidden" id="dockSecondary">
+        <button class="dock-btn" id="btnHand" onclick="toggleRaiseHand()"><span>✋</span></button>
+        <button class="dock-btn" id="btnStudioLight" onclick="toggleStudioLight()"><span>✨</span></button>
+        <button class="dock-btn" id="btnRecord" onclick="toggleRecording()"><span>⏺️</span></button>
+        <button class="dock-btn" id="btnCC" onclick="toggleSubtitlesBox()"><span>💬</span></button>
+        <button class="dock-btn" id="btnTranscriptDock" onclick="openDrawerTab('transcript')"><span>📜</span></button>
       </div>
 
-      <!-- End Call Button -->
-      <button class="dock-btn dock-end" onclick="leaveMeeting()" title="Leave Meeting">
-        <span>📞</span><small>Leave</small>
+      <!-- Big Red End Call Button -->
+      <button class="dock-btn dock-end" onclick="leaveMeeting()" title="কল কাটুন">
+        <span>📞</span><small>কাটুন</small>
       </button>
     </div>
   </footer>
@@ -913,6 +901,10 @@
           <div class="bt-form-row hidden" id="btOtpExtraContactRow">
             <label for="btOtpExtraEmail">Email ID (Optional)</label>
             <input type="email" id="btOtpExtraEmail" placeholder="name@gmail.com (optional)">
+          </div>
+          <div class="bt-form-row hidden" id="btOtpExtraPhoneRow">
+            <label for="btOtpExtraPhone">মোবাইল নম্বর (ঐচ্ছিক — বন্ধুরা সহজে খুঁজে পাবে)</label>
+            <input type="tel" id="btOtpExtraPhone" placeholder="10-digit mobile number (optional)" inputmode="tel">
           </div>
           <div class="bt-grid-2">
             <div class="bt-form-row">
@@ -1351,7 +1343,8 @@
           <button type="button" class="bt-clb-pill-btn" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 ON</button>
         </div>
 
-        <!-- Pinned Message & AI Summary Strip -->
+        <!-- Pinned Message, Solo Unregistered Warning & AI Summary Strip -->
+        <div id="btSoloContactBanner" class="bt-solo-banner hidden"></div>
         <div id="btPinnedMsgBar" class="bt-pinned-bar hidden"></div>
         <div id="btChatSummaryBox" class="bt-smart-box hidden" style="margin:6px 10px 0;"></div>
 
@@ -1391,7 +1384,7 @@
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btVideoInput').click()">🎬 Video (ভিডিও)</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btAudioInput').click()">🎵 Audio (অডিও)</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📄 Documents (ডকুমেন্টস)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet Download Link</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 BTalk লিংক শেয়ার করুন</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ Automatic Messages ▸</button>
                 <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 Share Contact</button>
                 <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>

@@ -434,12 +434,118 @@ function switchBimiModule(mod) {
   }
 }
 
+// ==================== CALL AUDIO TONES (RINGBACK + INCOMING RING) & CLEAN UI CONTROLS ====================
+let _btRingbackTimer = null;
+let _btRingbackCtx = null;
+let _btIncomingToneTimer = null;
+
+function _playToneBurst(freq1, freq2, durSec, gainVal = 0.08) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!_btRingbackCtx || _btRingbackCtx.state === 'closed') {
+      _btRingbackCtx = new AudioCtx();
+    }
+    if (_btRingbackCtx.state === 'suspended') {
+      _btRingbackCtx.resume().catch(() => {});
+    }
+    const now = _btRingbackCtx.currentTime;
+    const g = _btRingbackCtx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gainVal, now + 0.025);
+    g.gain.setValueAtTime(gainVal, now + Math.max(0.05, durSec - 0.03));
+    g.gain.linearRampToValueAtTime(0.0001, now + durSec);
+    g.connect(_btRingbackCtx.destination);
+    [freq1, freq2].filter(Boolean).forEach((f) => {
+      const osc = _btRingbackCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.connect(g);
+      osc.start(now);
+      osc.stop(now + durSec + 0.02);
+    });
+  } catch (_) {}
+}
+
+function startCallRingbackTone() {
+  stopCallRingbackTone();
+  const playPattern = () => {
+    _playToneBurst(440, 480, 0.38, 0.075);
+    setTimeout(() => {
+      if (_btRingbackTimer) _playToneBurst(440, 480, 0.38, 0.075);
+    }, 520);
+  };
+  playPattern();
+  _btRingbackTimer = setInterval(playPattern, 3200);
+}
+
+function stopCallRingbackTone() {
+  if (_btRingbackTimer) {
+    clearInterval(_btRingbackTimer);
+    _btRingbackTimer = null;
+  }
+}
+
+function startIncomingCallTone() {
+  stopIncomingCallTone();
+  const playRing = () => {
+    _playToneBurst(523.25, 659.25, 0.28, 0.11);
+    setTimeout(() => {
+      if (_btIncomingToneTimer) _playToneBurst(659.25, 783.99, 0.34, 0.11);
+    }, 340);
+  };
+  playRing();
+  _btIncomingToneTimer = setInterval(playRing, 2400);
+}
+
+function stopIncomingCallTone() {
+  if (_btIncomingToneTimer) {
+    clearInterval(_btIncomingToneTimer);
+    _btIncomingToneTimer = null;
+  }
+}
+
+function toggleCallLangPanel() {
+  const drawer = document.getElementById('btCallLangDrawer');
+  if (!drawer) return;
+  const willShow = drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !willShow);
+  const sub = document.getElementById('subtitlesBox');
+  if (sub && !willShow && !VoiceAI.listening) {
+    sub.classList.add('hidden');
+  }
+}
+
+function toggleCallSpeaker() {
+  AppState.speakerOn = !AppState.speakerOn;
+  const btn = document.getElementById('btnSpeaker');
+  if (btn) {
+    btn.classList.toggle('active', AppState.speakerOn);
+    btn.classList.toggle('off', !AppState.speakerOn);
+    const sp = btn.querySelector('span');
+    const sm = btn.querySelector('small');
+    if (sp) sp.textContent = AppState.speakerOn ? '🔊' : '🔈';
+    if (sm) sm.textContent = AppState.speakerOn ? 'স্পিকার' : 'ইয়ারপিস';
+  }
+  try {
+    window.BMeetNativeVoice?.setCallAudioMode?.(true, Boolean(AppState.speakerOn));
+  } catch (_) {}
+  showToast(AppState.speakerOn ? '🔊 স্পিকার চালু হয়েছে' : '🔈 ইয়ারপিস চালু হয়েছে');
+}
+
 async function launchBMeetDirect(opts = {}) {
   AppState.roomCode = String(opts.roomCode || generateRoomCode()).replace(/[^A-Z0-9-]/g, '').toUpperCase() || 'BT-CALL';
   AppState.returnToBTalk = true;
   AppState.callAudioOnly = Boolean(opts.audioOnly);
+  AppState.callTitle = opts.callTitle || 'BTalk Call';
+  AppState.isIncomingCallJoin = Boolean(opts.isIncoming);
+  AppState.speakerOn = true;
   AppState.callTranslationEnabled = opts.translationEnabled !== false;
   updateCallTranslationBtn();
+  const titleEl = document.getElementById('btCallTitleName');
+  if (titleEl) titleEl.textContent = AppState.callTitle;
+  const clockEl = document.getElementById('meetClockText');
+  if (clockEl) clockEl.textContent = AppState.isIncomingCallJoin ? 'সংযুক্ত হচ্ছে...' : 'রিং হচ্ছে...';
   const nameInp = document.getElementById('grNameInput');
   if (nameInp && opts.displayName) nameInp.value = opts.displayName;
   const spk = document.getElementById('grSpeakLang');
@@ -454,16 +560,40 @@ async function launchBMeetDirect(opts = {}) {
   document.getElementById('notificationsView')?.classList.add('hidden');
   document.getElementById('settingsView')?.classList.add('hidden');
   document.getElementById('incomingCallModal')?.classList.add('hidden');
+  document.getElementById('btCallLangDrawer')?.classList.add('hidden');
+  document.getElementById('subtitlesBox')?.classList.add('hidden');
 
   const meetEl = document.getElementById('meetingView');
   if (meetEl) {
     meetEl.classList.toggle('bt-audio-call-mode', AppState.callAudioOnly);
   }
-  const camBtn = document.getElementById('dockCamBtn');
+  const camBtn = document.getElementById('btnCam');
   if (camBtn) camBtn.classList.toggle('hidden', AppState.callAudioOnly);
 
+  // Request Android runtime mic/camera permissions + configure MODE_IN_COMMUNICATION audio routing!
+  try {
+    const hadPerms = window.BMeetNativeVoice?.requestCallPermissions?.(!AppState.callAudioOnly);
+    window.BMeetNativeVoice?.setCallAudioMode?.(true, true);
+    if (hadPerms === false) {
+      await new Promise((r) => setTimeout(r, 900));
+    }
+  } catch (_) {}
+
+  // Play gentle outgoing ringback sound immediately so caller hears ringing while waiting for pickup!
+  if (!AppState.isIncomingCallJoin) {
+    startCallRingbackTone();
+  }
+
   // Audio calls acquire microphone ONLY (zero camera init delay, 10x lighter on weak 4G/5G!)
-  await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
+  let stream = await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
+  if (!stream) {
+    // One clean retry in case Android permission dialog was just approved
+    await new Promise((r) => setTimeout(r, 700));
+    stream = await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
+  }
+  if (!stream) {
+    showToast('🎙️ মাইক্রোফোন পারমিশন Allow করুন যাতে অপরজন আপনার কথা শুনতে পায়।');
+  }
   if (AppState.callAudioOnly) {
     BMeetRTC.setCam(false);
     AppState.lowNetworkMode = true;
@@ -880,9 +1010,12 @@ function connectRoomStream(isReconnect = false) {
     }
 
     if (isReconnect) {
-      showToast('✅ Reconnected to BMeet room seamlessly!');
-    } else {
-      showToast(`🎥 Joined BMeet Room ${AppState.roomCode} (${AppState.role === 'host' ? 'Host' : 'Participant'})`);
+      showToast('✅ কল পুনরায় যুক্ত হয়েছে');
+    } else if ((AppState.participants || []).length > 1) {
+      stopCallRingbackTone();
+      const other = AppState.participants.find((p) => p.id !== AppState.peerId);
+      const tEl = document.getElementById('btCallTitleName');
+      if (other && tEl) tEl.textContent = other.name;
     }
 
     if (AppState.pendingAutoDemo) {
@@ -893,11 +1026,14 @@ function connectRoomStream(isReconnect = false) {
 
   es.addEventListener('peer-joined', (e) => {
     const data = JSON.parse(e.data);
+    stopCallRingbackTone();
     AppState.participants = data.participants || [];
+    const tEl = document.getElementById('btCallTitleName');
+    if (data.peer?.name && tEl) tEl.textContent = data.peer.name;
     renderVideoGrid();
     renderParticipantsList();
     checkAssistPeerBanner();
-    showToast(`👋 ${data.peer.name} joined the meeting`);
+    showToast(`🟢 ${data.peer.name} কলে যুক্ত হয়েছেন`);
     VoiceAI.announceStatus(`${data.peer.name} joined the call.`, AppState.listenLang);
 
     // Existing peers initiate WebRTC offer to newly joined peer
@@ -1031,13 +1167,38 @@ function postRoomEvent(payload) {
   }).catch(() => {});
 }
 
+function ensureRemoteAudioPlayback(remotePeerId, stream) {
+  const sink = document.getElementById('btRemoteAudioSink');
+  if (!sink || !stream) return;
+  let aud = document.getElementById(`remote-audio-${remotePeerId}`);
+  if (!aud) {
+    aud = document.createElement('audio');
+    aud.id = `remote-audio-${remotePeerId}`;
+    aud.autoplay = true;
+    aud.playsInline = true;
+    aud.setAttribute('playsinline', '');
+    aud.setAttribute('autoplay', '');
+    sink.appendChild(aud);
+  }
+  if (aud.srcObject !== stream) aud.srcObject = stream;
+  aud.muted = false;
+  aud.volume = 1.0;
+  aud.play().catch(() => {});
+}
+
 function attachRemoteStream(remotePeerId, stream) {
+  stopCallRingbackTone();
+  ensureRemoteAudioPlayback(remotePeerId, stream);
   const vid = document.querySelector(`video[data-remote-peer="${remotePeerId}"]`);
   if (vid) {
     vid.srcObject = stream;
+    vid.muted = true; // Audio plays cleanly through dedicated <audio> sink to prevent Android WebView mute/echo!
     vid.classList.remove('hidden');
+    vid.play().catch(() => {});
     const fb = vid.parentElement?.querySelector('.tile-avatar-fallback');
-    if (fb) fb.classList.add('hidden');
+    if (fb && !AppState.callAudioOnly && stream.getVideoTracks().length > 0) {
+      fb.classList.add('hidden');
+    }
     BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
   }
 }
@@ -1140,8 +1301,13 @@ function renderVideoGrid() {
     if (src) selfVid.srcObject = src;
   }
   for (const [rid, stream] of BMeetRTC.remoteStreams.entries()) {
+    ensureRemoteAudioPlayback(rid, stream);
     const rv = document.querySelector(`video[data-remote-peer="${rid}"]`);
-    if (rv) rv.srcObject = stream;
+    if (rv) {
+      rv.srcObject = stream;
+      rv.muted = true;
+      rv.play().catch(() => {});
+    }
   }
 }
 
@@ -1997,15 +2163,25 @@ function startClock() {
   AppState.clockSeconds = 0;
   clearInterval(AppState.clockInterval);
   AppState.clockInterval = setInterval(() => {
+    const el = document.getElementById('meetClockText');
+    const connected = (AppState.participants || []).length > 1;
+    if (!connected && !AppState.isIncomingCallJoin) {
+      if (el) el.textContent = AppState.callAudioOnly ? '📞 অডিও কল রিং হচ্ছে...' : '📹 ভিডিও কল রিং হচ্ছে...';
+      return;
+    }
     AppState.clockSeconds++;
     const m = String(Math.floor(AppState.clockSeconds / 60)).padStart(2, '0');
     const s = String(AppState.clockSeconds % 60).padStart(2, '0');
-    const el = document.getElementById('meetClockText');
-    if (el) el.textContent = `${m}:${s} • BMeet HD • Room ${AppState.roomCode}`;
+    if (el) el.textContent = `${m}:${s} · ${AppState.callAudioOnly ? 'অডিও কল' : 'ভিডিও কল'}`;
   }, 1000);
 }
 
 function leaveMeeting() {
+  stopCallRingbackTone();
+  stopIncomingCallTone();
+  try { window.BMeetNativeVoice?.setCallAudioMode?.(false, false); } catch (_) {}
+  const sink = document.getElementById('btRemoteAudioSink');
+  if (sink) sink.innerHTML = '';
   VoiceAI.stopRecognition();
   if (VoiceAI.demoActive) {
     VoiceAI.demoActive = false;
@@ -2048,6 +2224,8 @@ function leaveMeeting() {
     meetView.classList.add('hidden');
     meetView.classList.remove('bt-audio-call-mode');
   }
+  document.getElementById('btnCam')?.classList.remove('hidden');
+  document.getElementById('btCallLangDrawer')?.classList.add('hidden');
   document.getElementById('dockCamBtn')?.classList.remove('hidden');
   document.getElementById('greenRoomView')?.classList.add('hidden');
   document.getElementById('incomingCallModal')?.classList.add('hidden');

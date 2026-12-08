@@ -757,8 +757,26 @@ const BimiShell = {
 
   filterFullContactsDebounced() {
     clearTimeout(this._contactSearchDebounce);
+    clearTimeout(this._remoteSearchDebounce);
     this._contactsPageLimit = 40;
     this._contactSearchDebounce = setTimeout(() => this.filterFullContactsLocal(), 70);
+
+    const q = (document.getElementById('waContactSearchInput')?.value || '').trim();
+    if (q.length < 2) {
+      this._remoteSearchQuery = '';
+      this._remoteSearchResults = [];
+      return;
+    }
+    this._remoteSearchDebounce = setTimeout(async () => {
+      if (!BTalkApp.token) return;
+      this._remoteSearchQuery = q;
+      const { ok, data } = await BTalkApp.api(`/api/btalk/users/search?q=${encodeURIComponent(q)}`);
+      if (this._remoteSearchQuery !== q) return;
+      if (ok && Array.isArray(data?.results)) {
+        this._remoteSearchResults = data.results;
+        this.filterFullContactsLocal();
+      }
+    }, 220);
   },
 
   loadMoreContacts() {
@@ -853,6 +871,32 @@ const BimiShell = {
         });
       }
     }
+    // 3b. Live Server Search Results (finds ANY registered BTalk user by Name, Email, Phone, or BTalk ID!)
+    if (q.length >= 2 && Array.isArray(this._remoteSearchResults)) {
+      for (const s of this._remoteSearchResults) {
+        if (!byKey.has(`u:${s.id}`)) {
+          const rawPhone = s.phone ? `${s.countryCode || ''}${s.phone}` : '';
+          const norm = (rawPhone && typeof BMeetContacts !== 'undefined') ? BMeetContacts.normalizePhone(rawPhone) : null;
+          if (norm?.matchKey) seenPhoneKeys.add(norm.matchKey);
+          byKey.set(`u:${s.id}`, {
+            savedContactId: null,
+            name: s.displayName,
+            officialName: s.officialName || s.displayName,
+            phone: norm ? norm.display : (rawPhone || s.email || s.btalkId),
+            displayPhone: norm ? norm.display : (rawPhone || s.email || s.btalkId),
+            email: s.email || '',
+            digits: norm ? norm.digits : '',
+            e164: norm ? norm.e164 : '',
+            matchKey: norm ? norm.matchKey : '',
+            source: 'btalk-search',
+            registered: true,
+            accepted: s.relationStatus === 'accepted',
+            saved: false,
+            user: s
+          });
+        }
+      }
+    }
     // 4. Local Phone Contacts (O(1) Set deduplication — zero lag even for 1,500+ contacts!)
     for (const p of this.syncedPhoneContacts) {
       const k = p.user ? `u:${p.user.id}` : `p:${p.matchKey || p.phone}`;
@@ -905,16 +949,18 @@ const BimiShell = {
 
     let html = slice.map((item, idx) => {
       const online = item.user?.online;
+      const isReg = Boolean(item.user?.id);
       const avatarInner = item.user?.avatarDataUrl
         ? `<img src="${escapeHtml(item.user.avatarDataUrl)}" alt="">`
         : escapeHtml(getInitials(item.name));
       const subText = item.displayPhone || item.phone || item.email || 'BTalk User';
-      const callBtns = item.user?.id
-        ? `<button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','voice')" title="Audio Call">${icoPhone}</button>
-           <button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','video')" title="Video Call">${icoVideo}</button>`
-        : (!item.savedContactId
-            ? `<button class="btn btn-teal btn-xxs" onclick="BimiShell.toggleSavePhoneContact(${idx}, event)">Save</button>`
-            : '');
+      const statusBadge = isReg
+        ? '<span class="bt-reg-pill">BTalk</span>'
+        : '<span class="bt-invite-pill">ইনভাইট</span>';
+      const callBtns = isReg
+        ? `<button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','voice','${escapeHtml(item.name).replace(/'/g, '')}')" title="Audio Call">${icoPhone}</button>
+           <button class="bt-row-icon-btn" onclick="event.stopPropagation(); BTalkApp.quickDirectCall('${item.user.id}','video','${escapeHtml(item.name).replace(/'/g, '')}')" title="Video Call">${icoVideo}</button>`
+        : `<button class="btn btn-outline btn-xxs" onclick="event.stopPropagation(); BTalkApp.openAppDownloadShareModal('btalk')">📲 ইনভাইট</button>`;
       return `
         <div class="wa-contact-row" onclick="BimiShell.openChatFromContactRow(${idx})">
           <div class="wa-contact-left">
@@ -923,7 +969,7 @@ const BimiShell = {
               ${online ? '<span class="bt-online-dot"></span>' : ''}
             </div>
             <div class="wa-contact-meta">
-              <div class="wa-contact-name">${escapeHtml(item.name)}${item.user?.verified ? ' <span class="bt-ver-tick">✓</span>' : ''}</div>
+              <div class="wa-contact-name">${escapeHtml(item.name)}${item.user?.verified ? ' <span class="bt-ver-tick">✓</span>' : ''}${statusBadge}</div>
               <div class="wa-contact-sub">${escapeHtml(subText)}${online ? ' · Online' : ''}</div>
             </div>
           </div>
