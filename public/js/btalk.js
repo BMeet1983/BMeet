@@ -2013,7 +2013,20 @@ const BTalkApp = {
           bodyHtml += `<div class="bt-msg-reply-box"><strong>${escapeHtml(m.replyPreview.senderName)}</strong>: ${escapeHtml(m.replyPreview.text)}</div>`;
         }
         if (m.text) {
-          bodyHtml += `<div>${escapeHtml(m.text)}</div>`;
+          bodyHtml += `<div style="white-space:pre-line;">${this.formatMessageTextWithLinks(m.text)}</div>`;
+          const dlInfo = this.detectAppDownloadLink(m.text);
+          if (dlInfo) {
+            bodyHtml += `
+              <div class="bt-app-dl-card">
+                <div class="bt-app-dl-head">${dlInfo.app === 'btalk' ? '💬 BTalk Android App' : '📹 BMeet Android App'}</div>
+                <div class="bt-app-dl-sub">Tap Download to install or Share via WhatsApp, Telegram &amp; BTalk</div>
+                <div class="bt-app-dl-actions">
+                  <a href="${escapeHtml(dlInfo.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-xs" onclick="event.stopPropagation()">⬇️ Download ${dlInfo.app === 'btalk' ? 'BTalk' : 'BMeet'}</a>
+                  <button type="button" class="btn btn-outline btn-xs" onclick="event.stopPropagation();BTalkApp.openAppDownloadShareModal('${dlInfo.app}')">📲 Share</button>
+                </div>
+              </div>
+            `;
+          }
         }
         if ((m.kind === 'voice' || m.kind === 'audio') && m.attachment?.dataUrl) {
           bodyHtml += `<audio controls src="${m.attachment.dataUrl}" style="max-width:240px;margin-top:6px;"></audio>`;
@@ -3905,6 +3918,132 @@ const BTalkApp = {
     this.forwardSelectedKeys = new Set([`conv:${targetConvId}`]);
     this._forwardCandidates = [{ key: `conv:${targetConvId}`, name: 'Chat', target: { conversationId: targetConvId } }];
     return this.confirmForwardSelected();
+  },
+
+  formatMessageTextWithLinks(rawText) {
+    const escaped = escapeHtml(String(rawText || ''));
+    return escaped.replace(/(https?:\/\/[^\s<]+)/gi, (url) => {
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="bt-chat-link" onclick="event.stopPropagation()">${url}</a>`;
+    });
+  },
+
+  detectAppDownloadLink(rawText) {
+    const txt = String(rawText || '');
+    const m = txt.match(/https?:\/\/[^\s]+/i);
+    if (!m) return null;
+    const url = m[0];
+    if (/bmeet(?:-latest|-v[0-9.]+)?\.apk|\/get-bmeet/i.test(url)) {
+      return { app: 'bmeet', url };
+    }
+    if (/btalk(?:-latest|-v[0-9.]+)?\.apk|\/get-btalk/i.test(url)) {
+      return { app: 'btalk', url };
+    }
+    return null;
+  },
+
+  getShareableAppDownloadInfo(app = 'bmeet') {
+    const target = app === 'btalk' ? 'btalk' : 'bmeet';
+    const isHttpsPublic = typeof window !== 'undefined'
+      && window.location.protocol === 'https:'
+      && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '');
+    const origin = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getPublicOrigin === 'function')
+      ? BMeetAndroid.getPublicOrigin()
+      : (typeof window !== 'undefined' ? window.location.origin : '');
+    const hasPublicHttps = isHttpsPublic || (origin.startsWith('https://') && !origin.includes('localhost'));
+
+    let url;
+    if (hasPublicHttps) {
+      url = target === 'btalk' ? `${origin}/get-btalk` : `${origin}/get-bmeet`;
+    } else {
+      // Universal public direct APK download URL so anyone on 4G/5G/Wi-Fi anywhere can download immediately!
+      url = target === 'btalk'
+        ? (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.PUBLIC_BTALK_APK_URL) || 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk'
+        : (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.PUBLIC_BMEET_APK_URL) || 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk';
+    }
+    const appTitle = target === 'btalk' ? 'BTalk' : 'BMeet';
+    const message = target === 'btalk'
+      ? `💬 BTalk অ্যাপ ডাউনলোড করুন (বাংলা/হিন্দি/ইংরেজি লাইভ চ্যাট ও ভিডিও কল):\n${url}`
+      : `📹 BMeet অ্যাপ ডাউনলোড করুন (HD ভিডিও মিটিং ও লাইভ ভয়েস ট্রান্সলেশন — Bright Career Technology):\n${url}`;
+    return { app: target, appTitle, url, message };
+  },
+
+  openAppDownloadShareModal(defaultApp = 'bmeet') {
+    this._appShareTarget = defaultApp === 'btalk' ? 'btalk' : 'bmeet';
+    this.selectAppShareTarget(this._appShareTarget);
+    document.getElementById('btAppShareModal')?.classList.remove('hidden');
+  },
+
+  selectAppShareTarget(app) {
+    this._appShareTarget = app === 'btalk' ? 'btalk' : 'bmeet';
+    const info = this.getShareableAppDownloadInfo(this._appShareTarget);
+    document.getElementById('btShareTabBmeet')?.classList.toggle('active', this._appShareTarget === 'bmeet');
+    document.getElementById('btShareTabBtalk')?.classList.toggle('active', this._appShareTarget === 'btalk');
+    const inp = document.getElementById('btAppShareUrlInput');
+    if (inp) inp.value = info.url;
+    const desc = document.getElementById('btAppShareDesc');
+    if (desc) {
+      desc.innerHTML = `যাকেই এই লিংক পাঠাবেন, লিংকে ক্লিক করলেই সরাসরি <strong>${info.appTitle} অ্যাপ</strong> ডাউনলোড হয়ে যাবে (WhatsApp, Telegram বা BTalk বেছে নিন):`;
+    }
+  },
+
+  copyAppDownloadLink() {
+    const info = this.getShareableAppDownloadInfo(this._appShareTarget || 'bmeet');
+    if (typeof copyTextFallback === 'function') copyTextFallback(info.message);
+    showToast(`📋 ${info.appTitle} download link copied!`);
+  },
+
+  async shareAppDownloadVia(platform) {
+    const info = this.getShareableAppDownloadInfo(this._appShareTarget || 'bmeet');
+    if (platform === 'whatsapp') {
+      this.closeModal('btAppShareModal');
+      window.open(`https://wa.me/?text=${encodeURIComponent(info.message)}`, '_blank');
+      showToast(`💬 Opening WhatsApp to share ${info.appTitle} link...`);
+      return;
+    }
+    if (platform === 'telegram') {
+      this.closeModal('btAppShareModal');
+      window.open(`https://t.me/share/url?url=${encodeURIComponent(info.url)}&text=${encodeURIComponent(info.message)}`, '_blank');
+      showToast(`✈️ Opening Telegram to share ${info.appTitle} link...`);
+      return;
+    }
+    if (platform === 'btalk-chat') {
+      this.closeModal('btAppShareModal');
+      if (this.activeConvId) {
+        const { ok, data } = await this.api('/api/btalk/messages/send', {
+          method: 'POST',
+          body: {
+            conversationId: this.activeConvId,
+            kind: 'text',
+            text: info.message,
+            lang: this.user?.speakLang || 'bn'
+          }
+        });
+        if (!ok) return showToast(data?.error || 'Could not send download link');
+        showToast(`💜 ${info.appTitle} download link sent in BTalk chat!`);
+      } else {
+        this.copyAppDownloadLink();
+        showToast('💜 Open any BTalk chat to send the copied download link!');
+      }
+      return;
+    }
+    if (platform === 'download-now') {
+      this.closeModal('btAppShareModal');
+      if (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.downloadLatestApk === 'function') {
+        BMeetAndroid.downloadLatestApk(info.app);
+      } else {
+        window.open(info.url, '_blank');
+      }
+      return;
+    }
+    // Native Android / Mobile Share Sheet (shows WhatsApp, Telegram, BTalk, Facebook, SMS, etc.)
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `Download ${info.appTitle} App`, text: info.message, url: info.url });
+        this.closeModal('btAppShareModal');
+        return;
+      } catch (_) {}
+    }
+    this.copyAppDownloadLink();
   },
 
   // ==================== INVITE LINKS & VISUAL QR MATRIX ====================

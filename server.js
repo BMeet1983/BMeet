@@ -513,6 +513,55 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // 1d. Clean Branded 1-Tap App Download Landing Pages (/get-bmeet & /get-btalk)
+  if (/^\/get-(bmeet|btalk)\/?$/i.test(pathname) && req.method === 'GET') {
+    const isBTalk = /^\/get-btalk/i.test(pathname);
+    let verTag = 'latest';
+    try {
+      const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
+      const m = gradleTxt.match(/versionName\s+"([^"]+)"/);
+      if (m && m[1]) verTag = `v${m[1]}`;
+    } catch (_) {}
+    const appName = isBTalk ? 'BTalk' : 'BMeet';
+    const appSub = isBTalk
+      ? 'Multilingual Chat, Voice & Video Calling App'
+      : 'HD Video Meetings & Live Many-to-Many Voice Translation';
+    const dlPath = isBTalk ? `/download/BTalk-${verTag}.apk` : `/download/BMeet-${verTag}.apk`;
+    const logoPath = isBTalk ? '/btalk-logo.png' : '/icon-192.png';
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Download ${appName} (${verTag}) — Bright Career Technology</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#0A1F44,#1E1B4B);color:#fff;}
+    .card{width:100%;max-width:400px;background:rgba(15,23,42,0.88);border:1px solid rgba(255,255,255,0.14);border-radius:22px;padding:26px 22px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.45);}
+    .logo{width:76px;height:76px;border-radius:18px;object-fit:cover;margin:0 auto 12px;display:block;background:#fff;padding:4px;}
+    h1{margin:0 0 6px;font-size:1.45rem;}
+    .sub{margin:0 0 18px;font-size:0.88rem;color:#CBD5E1;line-height:1.45;}
+    .btn{display:block;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:14px;background:linear-gradient(135deg,#4F46E5,#F59E0B);color:#fff;font-weight:800;font-size:1rem;text-decoration:none;box-shadow:0 10px 24px rgba(79,70,229,0.42);}
+    .note{margin-top:14px;font-size:0.76rem;color:#94A3B8;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="${logoPath}" alt="${appName}" />
+    <h1>Download ${appName} ${verTag}</h1>
+    <p class="sub">${appSub}<br/>By Bright Career Technology Pvt. Ltd.</p>
+    <a class="btn" id="dlBtn" href="${dlPath}">⬇️ Download ${appName} APK (${verTag})</a>
+    <p class="note">Your download will start automatically in a moment. Tap the button above if it does not start.</p>
+  </div>
+  <script>setTimeout(function(){ window.location.href = ${JSON.stringify(dlPath)}; }, 450);</script>
+</body>
+</html>`;
+    res.writeHead(200, getSecurityHeaders({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store'
+    }));
+    return res.end(html);
+  }
+
   // 2. Real-Time Room SSE Stream (WebRTC signaling + room events)
   if (pathname === '/api/room/stream' && req.method === 'GET') {
     const roomCode = sanitizeRoomCode(parsed.searchParams.get('room'));

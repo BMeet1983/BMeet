@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BMeet &amp; BTalk">
-  <link rel="stylesheet" href="/styles.css?v=2.9">
-  <link rel="stylesheet" href="/css/btalk.css?v=2.9">
-  <link rel="stylesheet" href="/css/shell.css?v=2.9">
+  <link rel="stylesheet" href="/styles.css?v=3.0">
+  <link rel="stylesheet" href="/css/btalk.css?v=3.0">
+  <link rel="stylesheet" href="/css/shell.css?v=3.0">
 </head>
 <body>
 
@@ -1075,9 +1075,10 @@
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openNewGroupModal()">👥 New Group</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openGroupCallModal()">📹 Group Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAddContactModal()">🔍 Find User by ID</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet / BTalk Link</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 Copy ID (<span id="btMyIdBadge">BIMI-1001</span>)</button>
-                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v2.9</div>
+                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v3.0</div>
               </div>
             </div>
           </div>
@@ -1246,13 +1247,15 @@
             </div>
           </div>
 
-          <!-- Top-Right Corner: Delete (3 Options) + ⋮ Chat Menu -->
+          <!-- Top-Right Corner: Share App Link + Delete (3 Options) + ⋮ Chat Menu -->
           <div class="bt-chat-head-actions">
+            <button type="button" class="bt-icon-circle bt-top-share-btn" onclick="BTalkApp.openAppDownloadShareModal('bmeet')" title="Share BMeet / BTalk Download Link (WhatsApp, Telegram, BTalk)" aria-label="Share App Link">📲</button>
             <button type="button" class="bt-icon-circle bt-top-del-btn" onclick="BTalkApp.openDeleteOptionsModal()" title="Delete Messages (3 Options)" aria-label="Delete Messages">🗑️</button>
             <div class="bt-dd-wrap">
               <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" title="Chat Menu" aria-label="Chat Menu">⋮</button>
               <div id="btChatMoreMenu" class="bt-dd-menu hidden">
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 Contact Profile</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet / BTalk Link</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 Audio Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 Video Call</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ Screen Share Call</button>
@@ -1367,6 +1370,7 @@
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btVideoInput').click()">🎬 Video (ভিডিও)</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btAudioInput').click()">🎵 Audio (অডিও)</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📄 Documents (ডকুমেন্টস)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet Download Link</button>
                 <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ Automatic Messages ▸</button>
                 <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 Share Contact</button>
                 <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>
@@ -1937,6 +1941,44 @@
   <div id="myProfilePageBody" class="wa-contacts-card"></div>
 </main>
 
+<!-- 1-Tap App Download Share Sheet (WhatsApp, Telegram, BTalk Chat, More Apps & Copy Link) -->
+<div id="btAppShareModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('btAppShareModal')">
+  <div class="modal-box bt-msg-sheet" style="max-width:390px !important;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:0.95rem;">📲 Share App Download Link</strong>
+      <button type="button" class="close-x" style="width:36px;height:36px;font-size:1.1rem;" onclick="BTalkApp.closeModal('btAppShareModal')">✕</button>
+    </div>
+    <div class="bt-share-app-tabs">
+      <button type="button" id="btShareTabBmeet" class="bt-share-tab active" onclick="BTalkApp.selectAppShareTarget('bmeet')">📹 BMeet App</button>
+      <button type="button" id="btShareTabBtalk" class="bt-share-tab" onclick="BTalkApp.selectAppShareTarget('btalk')">💬 BTalk App</button>
+    </div>
+    <p id="btAppShareDesc" class="small-muted" style="margin:6px 0 8px;font-size:0.78rem;">যাকেই এই লিংক পাঠাবেন, লিংকে ক্লিক করলেই সরাসরি <strong>BMeet অ্যাপ</strong> ডাউনলোড হয়ে যাবে:</p>
+    <div class="copy-row" style="margin-bottom:12px;">
+      <input type="text" id="btAppShareUrlInput" readonly style="font-size:0.76rem;">
+      <button type="button" class="btn btn-primary btn-xs" onclick="BTalkApp.copyAppDownloadLink()">📋 Copy</button>
+    </div>
+    <div class="bt-share-platforms-grid">
+      <button type="button" class="bt-share-plat-btn wa" onclick="BTalkApp.shareAppDownloadVia('whatsapp')">
+        <span class="bt-sp-ico">💬</span>
+        <strong>WhatsApp</strong>
+      </button>
+      <button type="button" class="bt-share-plat-btn tg" onclick="BTalkApp.shareAppDownloadVia('telegram')">
+        <span class="bt-sp-ico">✈️</span>
+        <strong>Telegram</strong>
+      </button>
+      <button type="button" class="bt-share-plat-btn bt" onclick="BTalkApp.shareAppDownloadVia('btalk-chat')">
+        <span class="bt-sp-ico">💜</span>
+        <strong>BTalk Chat</strong>
+      </button>
+      <button type="button" class="bt-share-plat-btn more" onclick="BTalkApp.shareAppDownloadVia('native')">
+        <span class="bt-sp-ico">📤</span>
+        <strong>More Apps</strong>
+      </button>
+    </div>
+    <button type="button" class="btn btn-outline btn-xs full-w" style="margin-top:8px;" onclick="BTalkApp.shareAppDownloadVia('download-now')">⬇️ Download Directly on This Phone</button>
+  </div>
+</div>
+
 <!-- 3-Option Delete Sheet (Delete for Everyone, Delete for Me, Delete All Chat Messages) -->
 <div id="btDeleteOptionsModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('btDeleteOptionsModal')">
   <div class="modal-box bt-msg-sheet" style="max-width:350px !important;">
@@ -2128,14 +2170,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=2.9"></script>
-<script src="/js/android-app.js?v=2.9"></script>
-<script src="/js/i18n.js?v=2.9"></script>
-<script src="/js/webrtc.js?v=2.9"></script>
-<script src="/js/voice-ai.js?v=2.9"></script>
-<script src="/js/native-contacts.js?v=2.9"></script>
-<script src="/js/app.js?v=2.9"></script>
-<script src="/js/btalk.js?v=2.9"></script>
-<script src="/js/shell.js?v=2.9"></script>
+<script src="/flavor.js?v=3.0"></script>
+<script src="/js/android-app.js?v=3.0"></script>
+<script src="/js/i18n.js?v=3.0"></script>
+<script src="/js/webrtc.js?v=3.0"></script>
+<script src="/js/voice-ai.js?v=3.0"></script>
+<script src="/js/native-contacts.js?v=3.0"></script>
+<script src="/js/app.js?v=3.0"></script>
+<script src="/js/btalk.js?v=3.0"></script>
+<script src="/js/shell.js?v=3.0"></script>
 </body>
 </html>
