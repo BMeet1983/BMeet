@@ -12,7 +12,7 @@ const BMeetAndroid = {
   DEFAULT_EMULATOR_URL: 'https://btalk-bctpl.netlify.app',
   DEFAULT_CLOUD_URL: 'https://btalk-bctpl.netlify.app',
   DEFAULT_LAN_URL: 'https://btalk-bctpl.netlify.app',
-  APP_VERSION: '4.7',
+  APP_VERSION: '4.8',
   PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk',
   PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
   _lastBackPressAt: 0,

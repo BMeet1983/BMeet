@@ -658,7 +658,14 @@ const server = http.createServer(async (req, res) => {
       smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
       database: btalk?.store?.pgConnected ? 'netlify-postgres' : 'local-json',
       postgresConnected: Boolean(btalk?.store?.pgConnected),
-      postgresLastSyncedAt: btalk?.store?.pgLastSyncedAt || null
+      postgresHydrated: Boolean(btalk?.store?.pgHydrated),
+      postgresLastSyncedAt: btalk?.store?.pgLastSyncedAt || null,
+      dbCounts: {
+        users: (btalk?.store?.db?.users || []).length,
+        savedContacts: (btalk?.store?.db?.savedContacts || []).length,
+        conversations: (btalk?.store?.db?.conversations || []).length,
+        messages: (btalk?.store?.db?.messages || []).length
+      }
     });
   }
 
@@ -669,8 +676,8 @@ const server = http.createServer(async (req, res) => {
 
   // 1b-2. Live App Version Endpoint for Pull-to-Refresh & Auto-Update on the SAME Link
   if (pathname === '/api/app-version' && req.method === 'GET') {
-    let version = '4.7';
-    let versionCode = 33;
+    let version = '4.8';
+    let versionCode = 34;
     try {
       const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
       const vm = gradleTxt.match(/versionName\s+"([^"]+)"/);

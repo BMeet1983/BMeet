@@ -2703,11 +2703,25 @@ const BTalkApp = {
       lang: speakLang,
       replyToId
     };
-    const { ok, data } = await this.api('/api/btalk/messages/send', { method: 'POST', body: payload });
+    let { ok, status, data } = await this.api('/api/btalk/messages/send', { method: 'POST', body: payload });
+    if (!ok && status === 404 && (this.activeConv?.otherUser?.id || this.activeConv?.savedContactId)) {
+      // Auto-recover if conversation ID was stale so the user's message NEVER vanishes!
+      const re = await this.api('/api/btalk/conversations/saved-direct', {
+        method: 'POST',
+        body: { savedContactId: this.activeConv.savedContactId || '', targetUserId: this.activeConv.otherUser?.id || '' }
+      });
+      if (re.ok && re.data?.conversation?.id) {
+        this.activeConvId = re.data.conversation.id;
+        this.activeConv = re.data.conversation;
+        payload.conversationId = this.activeConvId;
+        const retry = await this.api('/api/btalk/messages/send', { method: 'POST', body: payload });
+        ok = retry.ok; status = retry.status; data = retry.data;
+      }
+    }
     if (!ok) {
       this.messages = this.messages.filter((m) => m.id !== tempId);
       this.renderMessages();
-      showToast(data?.error || 'মেসেজ পাঠানো যায়নি');
+      showToast(data?.error || 'মেসেজ পাঠানো যায়নি — ইন্টারনেট চেক করুন।');
       return;
     }
     if (data?.message) {
@@ -2886,21 +2900,21 @@ const BTalkApp = {
         else if (ftype.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(fname)) kind = 'audio';
         else kind = 'file';
       }
-      if (kind !== 'image' && file.size > 1.2 * 1024 * 1024) {
+      if (kind !== 'image' && file.size > 5.5 * 1024 * 1024) {
         skipped += 1;
-        showToast('ফাইলটি ১.২ MB-এর বেশি — ছোট ফাইল সিলেক্ট করুন।');
+        showToast('ফাইলটি ৫.৫ MB-এর বেশি — ছোট ভিডিও বা ফাইল সিলেক্ট করুন।');
         continue;
       }
       showToast(files.length === 1
-        ? (kind === 'image' ? '🖼️ ছবি পাঠানো হচ্ছে...' : '📎 ফাইল পাঠানো হচ্ছে...')
+        ? (kind === 'image' ? '🖼️ ছবি পাঠানো হচ্ছে...' : kind === 'video' ? '🎬 ভিডিও পাঠানো হচ্ছে...' : '📎 ফাইল পাঠানো হচ্ছে...')
         : `পাঠানো হচ্ছে ${i + 1} / ${files.length}...`);
       try {
         const dataUrl = kind === 'image'
           ? await this.compressImageFile(file)
           : await this.readFileAsDataUrl(file);
-        if (!dataUrl || dataUrl.length > 1.5 * 1024 * 1024) {
+        if (!dataUrl || dataUrl.length > 7.5 * 1024 * 1024) {
           skipped += 1;
-          if (files.length === 1) showToast('ছবি/ফাইলটি অনেক বড় — আবার চেষ্টা করুন।');
+          if (files.length === 1) showToast('ছবি/ভিডিওটি অনেক বড় (৫.৫ MB লিমিট) — ছোট ফাইল দিন।');
           continue;
         }
         const mime = kind === 'image' && dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : (file.type || 'image/jpeg');

@@ -133,9 +133,13 @@ function createBTalkModule(deps) {
       });
     }
     getOrCreateDirectConversation(u1.id, u2.id);
-    store.saveNow();
+    if (!process.env.NETLIFY_DB_URL) {
+      store.saveNow();
+    }
   }
-  ensureDemoTestAccounts();
+  if (!process.env.NETLIFY_DB_URL) {
+    ensureDemoTestAccounts();
+  }
 
   function isUserOnline(userId) {
     const set = userStreams.get(userId);

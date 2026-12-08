@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const IS_READONLY_CLOUD = Boolean(
   process.env.NETLIFY ||
   process.env.NETLIFY_SERVER ||
+  process.env.NETLIFY_DB_URL ||
   process.env.AWS_LAMBDA_FUNCTION_NAME
 );
 
@@ -92,6 +93,7 @@ class UnifiedStore {
     this.db = createEmptyDb();
     this._saveTimer = null;
     this.pgDb = null;
+    this.pgHydrated = false;
     this.pgConnected = false;
     this.pgLastSyncedAt = null;
     this.pgLastError = null;
@@ -151,15 +153,24 @@ class UnifiedStore {
     this.pruneExpiredSessions();
   }
 
-  async _writeToPostgres(jsonStr, attempt = 0) {
+  async _writeToPostgres(jsonStr, attempt = 0, allowSeedOnly = false) {
     if (!this.pgDb || typeof this.pgDb.sql !== 'function') return false;
+    if (!this.pgHydrated && !allowSeedOnly) return false;
     try {
-      await this.pgDb.sql`
-        INSERT INTO btalk_store_snapshots (store_key, payload, updated_at)
-        VALUES (${'primary'}, ${jsonStr}::jsonb, NOW())
-        ON CONFLICT (store_key)
-        DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
-      `;
+      if (allowSeedOnly) {
+        await this.pgDb.sql`
+          INSERT INTO btalk_store_snapshots (store_key, payload, updated_at)
+          VALUES (${'primary'}, ${jsonStr}::jsonb, NOW())
+          ON CONFLICT (store_key) DO NOTHING
+        `;
+      } else {
+        await this.pgDb.sql`
+          INSERT INTO btalk_store_snapshots (store_key, payload, updated_at)
+          VALUES (${'primary'}, ${jsonStr}::jsonb, NOW())
+          ON CONFLICT (store_key)
+          DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+        `;
+      }
       this.pgConnected = true;
       this.pgLastSyncedAt = new Date().toISOString();
       this.pgLastError = null;
@@ -167,7 +178,7 @@ class UnifiedStore {
     } catch (err) {
       if (attempt === 0) {
         // Retry once in case an idle outbound connection was closed after 60s
-        return this._writeToPostgres(jsonStr, 1);
+        return this._writeToPostgres(jsonStr, 1, allowSeedOnly);
       }
       this.pgLastError = err && err.message ? err.message : String(err);
       console.error('[BimiStore] Postgres save failed:', this.pgLastError);
@@ -177,7 +188,17 @@ class UnifiedStore {
 
   async attachPostgres(pgDb) {
     if (!pgDb || typeof pgDb.sql !== 'function') return false;
-    this.pgDb = pgDb;
+    // CRITICAL: Cancel any pre-hydration local save timers and wait for any in-flight disk write
+    // BEFORE attaching pgDb, so an empty boot snapshot can NEVER overwrite production Postgres!
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    this._pendingWrite = false;
+    if (this._writePromise) {
+      try { await this._writePromise; } catch (_) {}
+    }
+    this.pgHydrated = false;
     try {
       const rows = await pgDb.sql`
         SELECT payload, updated_at
@@ -185,21 +206,26 @@ class UnifiedStore {
         WHERE store_key = ${'primary'}
         LIMIT 1
       `;
+      this.pgDb = pgDb;
       if (rows && rows.length > 0 && rows[0].payload) {
         const parsed = typeof rows[0].payload === 'string'
           ? JSON.parse(rows[0].payload)
           : rows[0].payload;
         this._hydrateFromObject(parsed);
+        this.pgHydrated = true;
         this.pgConnected = true;
         this.pgLastSyncedAt = new Date().toISOString();
         this.pgLastError = null;
         console.log('[BimiStore] Loaded persistent state from Netlify Postgres:', {
           users: this.db.users.length,
+          savedContacts: (this.db.savedContacts || []).length,
           conversations: this.db.conversations.length,
           messages: this.db.messages.length
         });
       } else {
-        await this._writeToPostgres(JSON.stringify(this.db));
+        // First-ever seed ONLY (ON CONFLICT DO NOTHING guarantees it can NEVER wipe existing rows!)
+        await this._writeToPostgres(JSON.stringify(this.db), 0, true);
+        this.pgHydrated = true;
         console.log('[BimiStore] Seeded initial BTalk state into Netlify Postgres.');
       }
       return this.pgConnected;
@@ -215,11 +241,11 @@ class UnifiedStore {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
     }
-    if (!this.pgDb) return;
+    if (!this.pgDb || !this.pgHydrated) return false;
     if (this._writePromise) {
       try { await this._writePromise; } catch (_) {}
     }
-    await this._writeToPostgres(JSON.stringify(this.db));
+    return this._writeToPostgres(JSON.stringify(this.db));
   }
 
   saveNow() {
@@ -228,6 +254,9 @@ class UnifiedStore {
       this._saveTimer = null;
     }
     this._scheduleAsyncWrite(true);
+    if (this.pgDb && this.pgHydrated && typeof globalThis.__BTALK_WAIT_UNTIL__ === 'function') {
+      globalThis.__BTALK_WAIT_UNTIL__(this._writePromise || this.flushPostgres());
+    }
   }
 
   flushSync() {
@@ -255,17 +284,18 @@ class UnifiedStore {
       this._writing = true;
       this._pendingWrite = false;
       const jsonStr = JSON.stringify(this.db);
-      try {
-        const dir = path.dirname(this.filePath);
-        await fs.promises.mkdir(dir, { recursive: true });
-        const tmp = `${this.filePath}.${process.pid}.tmp`;
-        await fs.promises.writeFile(tmp, jsonStr, 'utf8');
-        await fs.promises.rename(tmp, this.filePath);
-      } catch (err) {
-        console.error('[BimiStore] Async file save failed:', err.message);
-      }
-      if (this.pgDb) {
+      if (this.pgDb && this.pgHydrated) {
         await this._writeToPostgres(jsonStr);
+      } else if (!process.env.NETLIFY_DB_URL) {
+        try {
+          const dir = path.dirname(this.filePath);
+          await fs.promises.mkdir(dir, { recursive: true });
+          const tmp = `${this.filePath}.${process.pid}.tmp`;
+          await fs.promises.writeFile(tmp, jsonStr, 'utf8');
+          await fs.promises.rename(tmp, this.filePath);
+        } catch (err) {
+          console.error('[BimiStore] Async file save failed:', err.message);
+        }
       }
       this._writing = false;
       if (this._pendingWrite) {
