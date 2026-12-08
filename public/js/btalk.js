@@ -2084,7 +2084,21 @@ const BTalkApp = {
             `;
           }
         }
-        if ((m.kind === 'voice' || m.kind === 'audio') && m.attachment?.dataUrl) {
+        if (m.kind === 'voice' && m.text && m.text !== 'Voice Note') {
+          const dispLang = (mine
+            ? (document.getElementById('btChatWriteLang')?.value || m.lang || 'bn')
+            : (document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en'));
+          const langLabel = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[dispLang]?.name) || String(dispLang).toUpperCase();
+          bodyHtml += `
+            <div class="bt-voice-tr-card">
+              <button type="button" class="bt-voice-play-btn" onclick="event.stopPropagation();BTalkApp.playTranslatedVoiceMessage('${m.id}')">
+                <span>🔊</span>
+                <span><strong>Play Voice (${escapeHtml(langLabel)})</strong><small>Tap to hear in your selected language</small></span>
+              </button>
+              ${m.attachment?.dataUrl ? `<audio controls src="${m.attachment.dataUrl}" style="max-width:220px;margin-top:6px;"></audio>` : ''}
+            </div>
+          `;
+        } else if ((m.kind === 'voice' || m.kind === 'audio') && m.attachment?.dataUrl) {
           bodyHtml += `<audio controls src="${m.attachment.dataUrl}" style="max-width:240px;margin-top:6px;"></audio>`;
         } else if (m.kind === 'video' && m.attachment?.dataUrl) {
           bodyHtml += `<video controls playsinline src="${m.attachment.dataUrl}" class="bt-att-video"></video>`;
@@ -2519,17 +2533,89 @@ const BTalkApp = {
     }
   },
 
-  finishAndSendVoiceNote() {
-    if (!this.isRecordingVoice || !this.voiceRecorder) return;
+  async playTranslatedVoiceMessage(msgId) {
+    const m = this.messages.find((x) => x.id === msgId);
+    if (!m || !m.text) return;
+    const mine = m.senderId === this.user?.id;
+    const targetLang = mine
+      ? (document.getElementById('btChatWriteLang')?.value || m.lang || 'bn')
+      : (document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en');
+    let textToSpeak = this.translatedCache[m.id]?.target === targetLang
+      ? this.translatedCache[m.id].text
+      : m.text;
+    const detected = this.detectQuickTextScript(textToSpeak);
+    if (detected !== targetLang) {
+      showToast(`🌐 Translating voice to ${(VOICE_LANGS[targetLang]?.name || targetLang)}...`);
+      const trRes = await this.api('/api/btalk/translate', {
+        method: 'POST',
+        body: { text: m.text, source: 'auto', target: targetLang, feature: 'btalk-voice-play', grantConsent: true }
+      });
+      if (trRes.ok && trRes.data?.translated) {
+        textToSpeak = trRes.data.translated;
+        this.translatedCache[m.id] = { text: textToSpeak, target: targetLang };
+        this.renderMessages();
+      }
+    }
+    if (typeof VoiceAI !== 'undefined') {
+      VoiceAI.speakTranslated(textToSpeak, targetLang, null, true);
+    }
+  },
+
+  async finishAndSendVoiceNote() {
+    if (!this.isRecordingVoice) return;
     this._cancelVoiceFlag = false;
+    if (this._smartVoiceMode) {
+      const captured = `${this._smartVoiceFinal || ''} ${this._smartVoicePartial || ''}`.trim();
+      if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
+      this._smartVoiceMode = false;
+      this.stopVoiceRecUi();
+      if (!captured) {
+        return showToast('🎙️ No speech detected — tap 🎙️ and speak clearly, then tap ➤.');
+      }
+      const targetLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+      let finalText = captured;
+      if (this.autoTranslateThread) {
+        showToast(`🌐 Translating voice to ${(VOICE_LANGS[targetLang]?.name || targetLang)}...`);
+        const trRes = await this.api('/api/btalk/translate', {
+          method: 'POST',
+          body: { text: captured, source: 'auto', target: targetLang, feature: 'btalk-voice-send', grantConsent: true }
+        });
+        if (trRes.ok && trRes.data?.translated) {
+          finalText = trRes.data.translated;
+          if (this.user) this.user.translationConsent = true;
+        }
+      }
+      const { ok, data } = await this.api('/api/btalk/messages/send', {
+        method: 'POST',
+        body: {
+          conversationId: this.activeConvId,
+          kind: 'voice',
+          text: finalText,
+          lang: targetLang
+        }
+      });
+      if (!ok) return showToast(data?.error || 'Could not send voice message');
+      showToast(`🔊 Translated voice sent (${VOICE_LANGS[targetLang]?.name || targetLang})!`);
+      return;
+    }
+    if (!this.voiceRecorder) return;
     this.voiceRecorder.stop();
     this.stopVoiceRecUi();
   },
 
   cancelVoiceNoteRecording() {
-    if (!this.isRecordingVoice || !this.voiceRecorder) return;
+    if (!this.isRecordingVoice) return;
     this._cancelVoiceFlag = true;
-    this.voiceRecorder.stop();
+    if (this._smartVoiceMode) {
+      if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
+      this._smartVoiceMode = false;
+      this._smartVoiceFinal = '';
+      this._smartVoicePartial = '';
+      this.stopVoiceRecUi();
+      showToast('🗑️ Voice recording cancelled');
+      return;
+    }
+    if (this.voiceRecorder) this.voiceRecorder.stop();
     this.stopVoiceRecUi();
     showToast('🗑️ Voice recording cancelled');
   },
@@ -2548,10 +2634,57 @@ const BTalkApp = {
   async toggleVoiceNoteRecording() {
     if (!this.activeConvId) return;
     const btn = document.getElementById('btVoiceNoteBtn');
-    if (this.isRecordingVoice && this.voiceRecorder) {
+    if (this.isRecordingVoice) {
       this.finishAndSendVoiceNote();
       return;
     }
+
+    // Smart Translated Voice Mode: uses Native Android SpeechRecognizer (in APK) or Chrome Speech API
+    // so spoken words are accurately captured, translated into the chosen language, and spoken as real translated voice!
+    const canSmartSpeech = typeof VoiceAI !== 'undefined' && (VoiceAI.hasNativeSpeech() || Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    if (this.autoTranslateThread && canSmartSpeech) {
+      this._smartVoiceMode = true;
+      this._smartVoiceFinal = '';
+      this._smartVoicePartial = '';
+      this._cancelVoiceFlag = false;
+      const listenLang = this.user?.speakLang || document.getElementById('btChatWriteLang')?.value || 'bn';
+      const targetLang = document.getElementById('btChatWriteLang')?.value || listenLang;
+      const recBar = document.getElementById('btVoiceRecBar');
+      const recTimer = document.getElementById('btVoiceRecTimer');
+      const started = VoiceAI.startRecognition(
+        () => listenLang,
+        (finalPhrase) => {
+          this._smartVoiceFinal = `${this._smartVoiceFinal} ${finalPhrase}`.trim();
+          this._smartVoicePartial = '';
+          if (recTimer) recTimer.textContent = `🎙️ "${this._smartVoiceFinal.slice(-55)}" · Tap ➤`;
+        },
+        (interimPhrase) => {
+          this._smartVoicePartial = interimPhrase;
+          const preview = `${this._smartVoiceFinal} ${interimPhrase}`.trim();
+          if (recTimer) recTimer.textContent = `🎙️ "${preview.slice(-55)}" · Tap ➤`;
+        }
+      );
+      if (started) {
+        this.isRecordingVoice = true;
+        btn?.classList.add('recording');
+        if (recBar) recBar.classList.remove('hidden');
+        let sec = 0;
+        const tgtName = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[targetLang]?.name) || targetLang;
+        if (recTimer) recTimer.textContent = `0:00 Speak now → Voice converts to ${tgtName} · Tap ➤`;
+        this._voiceRecInterval = setInterval(() => {
+          sec += 1;
+          if (!this._smartVoiceFinal && !this._smartVoicePartial && recTimer) {
+            const m = Math.floor(sec / 60);
+            const s = String(sec % 60).padStart(2, '0');
+            recTimer.textContent = `${m}:${s} Speak now → Voice converts to ${tgtName} · Tap ➤`;
+          }
+        }, 1000);
+        this.updateComposerSendState();
+        return;
+      }
+      this._smartVoiceMode = false;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.voiceChunks = [];
@@ -2599,16 +2732,33 @@ const BTalkApp = {
   },
 
   dictateVoiceToText() {
+    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    if (typeof VoiceAI !== 'undefined' && VoiceAI.hasNativeSpeech()) {
+      const ok = VoiceAI.startRecognition(
+        () => lang,
+        (text) => {
+          VoiceAI.stopRecognition();
+          const inp = document.getElementById('btMsgInput');
+          if (text && inp) {
+            inp.value = (inp.value ? inp.value + ' ' : '') + text;
+            this.updateComposerSendState();
+            inp.focus();
+          }
+        }
+      );
+      if (ok) return showToast(`📝 Listening (${VOICE_LANGS[lang]?.name || lang})... Speak now`);
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return showToast('Voice-to-Text requires Chrome or Edge.');
+    if (!SR) return showToast('Voice-to-Text requires BTalk Android App or Chrome.');
     const rec = new SR();
-    rec.lang = VOICE_LANGS[this.user?.speakLang || 'bn']?.bcp47 || 'bn-IN';
+    rec.lang = VOICE_LANGS[lang]?.bcp47 || 'bn-IN';
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const text = ev.results?.[0]?.[0]?.transcript;
       const inp = document.getElementById('btMsgInput');
       if (text && inp) {
         inp.value = (inp.value ? inp.value + ' ' : '') + text;
+        this.updateComposerSendState();
         inp.focus();
       }
     };

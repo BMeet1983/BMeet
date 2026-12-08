@@ -81,6 +81,55 @@ const BMeetRTC = {
     this.stopScreenShare();
   },
 
+  _audioReleasedForVoiceChange: false,
+
+  // Release raw WebRTC mic track while Live Voice Change is active on Android so:
+  // (1) Android SpeechRecognizer NEVER hits a microphone lock conflict, and
+  // (2) Raw untranslated voice NEVER leaks to the other caller — they hear ONLY the translated voice!
+  releaseRawMicForVoiceChange() {
+    this._audioReleasedForVoiceChange = true;
+    if (!this.localStream) return;
+    const audioTracks = this.localStream.getAudioTracks();
+    for (const track of audioTracks) {
+      try {
+        track.enabled = false;
+        track.stop();
+        this.localStream.removeTrack(track);
+      } catch (_) {}
+    }
+    for (const pc of this.peers.values()) {
+      for (const sender of pc.getSenders()) {
+        if (sender.track && sender.track.kind === 'audio') {
+          sender.replaceTrack(null).catch(() => {});
+        }
+      }
+    }
+  },
+
+  async restoreRawMicAfterVoiceChange() {
+    if (!this._audioReleasedForVoiceChange) return;
+    this._audioReleasedForVoiceChange = false;
+    try {
+      const aStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      const newTrack = aStream.getAudioTracks()[0];
+      if (!newTrack) return;
+      newTrack.enabled = this.micOn;
+      if (this.localStream) {
+        this.localStream.addTrack(newTrack);
+      }
+      for (const pc of this.peers.values()) {
+        const sender = pc.getSenders().find((s) => !s.track || s.track.kind === 'audio');
+        if (sender) {
+          sender.replaceTrack(newTrack).catch(() => {});
+        } else if (this.localStream) {
+          pc.addTrack(newTrack, this.localStream);
+        }
+      }
+    } catch (_) {}
+  },
+
   setMic(enabled) {
     this.micOn = enabled;
     if (this.localStream) {

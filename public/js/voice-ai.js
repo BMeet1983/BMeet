@@ -120,6 +120,14 @@ const VoiceAI = {
   lastSpokenLang: 'bn',
   _lastInterimSentAt: 0,
 
+  hasNativeSpeech() {
+    try {
+      return Boolean(window.BMeetNativeVoice && typeof window.BMeetNativeVoice.startListen === 'function' && window.BMeetNativeVoice.isAvailable());
+    } catch (_) {
+      return false;
+    }
+  },
+
   _activeTtsAudio: null,
 
   speakTranslated(text, langCode, base64Audio = null, forceSpeak = false) {
@@ -141,6 +149,15 @@ const VoiceAI = {
     }
 
     const fallbackBrowserSpeech = () => {
+      // Native Android TextToSpeech backup if MP3 proxy cannot play
+      try {
+        if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.speak === 'function') {
+          const bcp = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
+          window.BMeetNativeVoice.speak(text, bcp);
+          setTimeout(() => { if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false); }, Math.min(6000, Math.max(1500, text.length * 75)));
+          return;
+        }
+      } catch (_) {}
       if (!('speechSynthesis' in window)) {
         if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false);
         return;
@@ -234,16 +251,53 @@ const VoiceAI = {
   },
 
   startRecognition(getSpeakLangFn, onPhraseCapturedFn, onInterimCapturedFn = null) {
+    this.stopRecognition();
+    const bcp47 = VOICE_LANGS[getSpeakLangFn()]?.bcp47 || 'bn-IN';
+
+    // 1. Native Android SpeechRecognizer Bridge (Works inside Capacitor Android APK where webkitSpeechRecognition is absent!)
+    if (this.hasNativeSpeech()) {
+      window.__onNativeSpeechFinal = (transcript) => {
+        if (!this.listening) return;
+        const clean = String(transcript || '').trim();
+        if (clean) onPhraseCapturedFn(clean, getSpeakLangFn());
+      };
+      window.__onNativeSpeechPartial = (interim) => {
+        if (!this.listening) return;
+        const clean = String(interim || '').trim();
+        if (clean && typeof onInterimCapturedFn === 'function') {
+          const now = Date.now();
+          if (now - this._lastInterimSentAt >= 280) {
+            this._lastInterimSentAt = now;
+            onInterimCapturedFn(clean, getSpeakLangFn());
+          }
+        }
+      };
+      window.__onNativeSpeechError = (errCode) => {
+        if (errCode === 'permission-requested' && typeof showToast === 'function') {
+          showToast('🎙️ Allow Microphone permission and tap Live Translate again.');
+        }
+      };
+      try {
+        this.listening = true;
+        window.BMeetNativeVoice.startListen(bcp47, true);
+        return true;
+      } catch (_) {
+        this.listening = false;
+      }
+    }
+
+    // 2. Browser Web Speech API (Chrome / Edge / Desktop)
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      showToast('Use Chrome/Edge for live mic speech recognition — or type in the bar below to speak via text!');
+      if (typeof showToast === 'function') {
+        showToast('🎙️ Speech recognition requires BTalk Android App or Chrome — or type below to speak translated!');
+      }
       return false;
     }
-    this.stopRecognition();
     this.recognition = new SR();
     this.recognition.continuous = true;
     this.recognition.interimResults = true;
-    this.recognition.lang = VOICE_LANGS[getSpeakLangFn()]?.bcp47 || 'bn-IN';
+    this.recognition.lang = bcp47;
 
     this.recognition.onresult = (event) => {
       let interimBuf = '';
@@ -287,6 +341,13 @@ const VoiceAI = {
 
   stopRecognition() {
     this.listening = false;
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.stopListen === 'function') {
+        window.BMeetNativeVoice.stopListen();
+      }
+    } catch (_) {}
+    window.__onNativeSpeechFinal = null;
+    window.__onNativeSpeechPartial = null;
     if (this.recognition) {
       try { this.recognition.stop(); } catch (_) {}
       this.recognition = null;

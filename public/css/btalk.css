@@ -2790,3 +2790,37 @@ body.assist-text-mode #manualVoiceInput {
   font-weight: 700;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
+
+/* Translated Voice Message Play Card inside BTalk Chat Bubbles */
+.bt-voice-tr-card {
+  margin-top: 6px;
+}
+.bt-voice-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(245, 158, 11, 0.85));
+  color: #FFFFFF;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.32);
+}
+.bt-voice-play-btn > span:first-child {
+  font-size: 1.25rem;
+}
+.bt-voice-play-btn > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.bt-voice-play-btn strong {
+  font-size: 0.82rem;
+}
+.bt-voice-play-btn small {
+  font-size: 0.68rem;
+  opacity: 0.9;
+}

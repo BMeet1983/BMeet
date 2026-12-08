@@ -1016,6 +1016,7 @@ function attachRemoteStream(remotePeerId, stream) {
     vid.classList.remove('hidden');
     const fb = vid.parentElement?.querySelector('.tile-avatar-fallback');
     if (fb) fb.classList.add('hidden');
+    BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
   }
 }
 
@@ -1222,15 +1223,21 @@ function toggleLiveVoiceRecognition(silentAuto = false) {
   const btn = document.getElementById('voiceListenBtn');
   if (VoiceAI.listening) {
     VoiceAI.stopRecognition();
+    BMeetRTC.restoreRawMicAfterVoiceChange();
     if (btn) {
       btn.textContent = '🎙 Live Translate';
       btn.classList.remove('btn-danger');
       btn.classList.add('btn-teal');
     }
-    if (!silentAuto) showToast('🎙 Live Speech Translator Paused');
+    if (!silentAuto) showToast('🎙 Live Voice Change Paused (Raw Mic Restored)');
     VoiceAI.announceStatus('Live translation paused', AppState.listenLang);
     checkAssistPeerBanner();
   } else {
+    // Release raw WebRTC mic on Android/mobile while Live Voice Change is ON so SpeechRecognizer has clean mic access
+    // and the other person hears ONLY the translated voice instead of raw untranslated speech!
+    if (VoiceAI.hasNativeSpeech() || /Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+      BMeetRTC.releaseRawMicForVoiceChange();
+    }
     const ok = VoiceAI.startRecognition(
       () => AppState.speakLang,
       (phrase, lang) => {
@@ -1242,15 +1249,17 @@ function toggleLiveVoiceRecognition(silentAuto = false) {
     );
     if (ok) {
       if (btn) {
-        btn.textContent = '⏹ Stop Translating';
+        btn.textContent = '⏹ Stop Voice Change';
         btn.classList.remove('btn-teal');
         btn.classList.add('btn-danger');
       }
       document.getElementById('assistPeerBanner')?.classList.add('hidden');
       if (!silentAuto) {
-        showToast(`🎙 Listening in ${VOICE_LANGS[AppState.speakLang]?.name}... Spoken words translate live!`);
+        showToast(`🎙 Voice Change ON (${VOICE_LANGS[AppState.speakLang]?.name} → ${VOICE_LANGS[AppState.listenLang]?.name})! Speak now.`);
       }
-      VoiceAI.announceStatus('Live speech translation active', AppState.listenLang);
+      VoiceAI.announceStatus('Live voice translation active', AppState.listenLang);
+    } else {
+      BMeetRTC.restoreRawMicAfterVoiceChange();
     }
   }
 }
