@@ -762,7 +762,8 @@ function createBTalkModule(deps) {
             existingUser: Boolean(existingUser),
             expiresInSec: 300,
             emailSent: Boolean(mailResult.sent),
-            senderEmail: mailResult.from || 'bikash.5.3.2017@gmail.com',
+            senderEmail: mailResult.from || 'support@bctpl.org',
+            supportEmails: ['support@bctpl.org', 'contact@bctpl.org'],
             deliveryMode: mailResult.sent ? 'email-smtp' : 'demo-email',
             ...(mailResult.sent ? {} : { demoOtp: code })
           });

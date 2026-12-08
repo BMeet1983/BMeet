@@ -97,6 +97,6 @@ function setSiteLang(lang) {
 }
 
 function initSiteLang() {
-  const saved = localStorage.getItem('bmeet_ui_lang') || 'en';
+  const saved = localStorage.getItem('bmeet_ui_lang') || 'bn';
   setSiteLang(saved);
 }

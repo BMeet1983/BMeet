@@ -965,10 +965,10 @@ const server = http.createServer(async (req, res) => {
         for (const p of room.participants.values()) {
           if (p.listenLang && p.listenLang !== srcLang) targetLangs.add(p.listenLang);
         }
-        // Always include core 4 languages so solo testers & switching listeners see instant translations
-        ['en', 'bn', 'hi', 'te'].forEach((l) => {
-          if (l !== srcLang) targetLangs.add(l);
-        });
+        // Only add 1 fallback language (English or Bengali) when solo-testing so live voice translation is 3x faster!
+        if (targetLangs.size === 0) {
+          targetLangs.add(srcLang === 'bn' ? 'en' : 'bn');
+        }
 
         const translations = { [srcLang]: text };
         await Promise.all(
@@ -1248,4 +1248,8 @@ function gracefulShutdown(signal) {
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
-startServer(PORT);
+if (require.main === module) {
+  startServer(PORT);
+}
+
+module.exports = { server, btalk, startServer };

@@ -348,15 +348,15 @@ const BTalkApp = {
     const infoEl = document.getElementById('btOtpSentInfo');
     if (infoEl) {
       infoEl.textContent = data.emailSent
-        ? `6-digit OTP emailed to ${targetLabel} from ${data.senderEmail || 'bikash.5.3.2017@gmail.com'}`
-        : `Enter the 6-digit OTP for ${targetLabel}`;
+        ? `৬ সংখ্যার OTP পাঠানো হয়েছে ${targetLabel}-এ (${data.senderEmail || 'support@bctpl.org'} থেকে)`
+        : `${targetLabel}-এর জন্য ৬ সংখ্যার OTP নিচে দিন`;
     }
 
     const demoBanner = document.getElementById('btOtpDemoBanner');
     if (demoBanner) {
       if (data.demoOtp) {
-        const lbl = this.otpState.mode === 'email' ? '📧 Email OTP Code' : '📲 SMS OTP Code';
-        demoBanner.innerHTML = `${lbl}: <span style="font-size:1.15rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">Tap to auto-fill or type above</small>`;
+        const lbl = this.otpState.mode === 'email' ? '📧 Email OTP কোড' : '📲 SMS OTP কোড';
+        demoBanner.innerHTML = `${lbl}: <span style="font-size:1.15rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">ক্লিক করলেই অটো-ফিল হয়ে যাবে</small>`;
         demoBanner.style.cursor = 'pointer';
         demoBanner.onclick = () => {
           const inp = document.getElementById('btOtpCodeInput');
@@ -364,7 +364,7 @@ const BTalkApp = {
         };
         demoBanner.classList.remove('hidden');
       } else {
-        demoBanner.innerHTML = `✅ <strong>OTP emailed to ${escapeHtml(targetLabel)}</strong><br><small style="opacity:0.8;">Check Inbox / Spam from ${escapeHtml(data.senderEmail || 'bikash.5.3.2017@gmail.com')}</small>`;
+        demoBanner.innerHTML = `✅ <strong>${escapeHtml(targetLabel)}-এ OTP ইমেইল পাঠানো হয়েছে</strong><br><small style="opacity:0.8;">Inbox / Spam চেক করুন (${escapeHtml(data.senderEmail || 'support@bctpl.org')})</small>`;
         demoBanner.classList.remove('hidden');
       }
     }
@@ -598,7 +598,12 @@ const BTalkApp = {
     es.addEventListener('message-new', (e) => {
       const { conversationId, message } = JSON.parse(e.data);
       if (conversationId === this.activeConvId) {
-        if (!this.messages.some((m) => m.id === message.id)) {
+        // Replace any optimistic local message cleanly without duplicate flicker
+        const tempIdx = this.messages.findIndex((m) => m._optimistic && m.senderId === message.senderId && m.text === message.text);
+        if (tempIdx >= 0) {
+          this.messages[tempIdx] = message;
+          this.renderMessages();
+        } else if (!this.messages.some((m) => m.id === message.id)) {
           this.messages.push(message);
           this.renderMessages();
           this.markConversationRead(conversationId);
@@ -2362,15 +2367,37 @@ const BTalkApp = {
     const speakLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
     let finalText = text;
     const detected = this.detectQuickTextScript(text);
+    const needsTranslate = this.autoTranslateThread && (detected !== speakLang);
+    const replyToId = this.replyToMsg?.id || null;
+    this.clearComposerMode();
 
-    // Automatically translate written text into the user's chosen Send language (supports English, Banglish, Hindi, Bengali & all 14 languages!)
-    if (this.autoTranslateThread && (detected !== speakLang || detected === 'en')) {
+    // Instant 0ms Optimistic UI render so sending messages feels lightning-fast like WhatsApp!
+    const tempId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const tempMsg = {
+      id: tempId,
+      _optimistic: true,
+      conversationId: this.activeConvId,
+      senderId: this.user?.id || 'me',
+      senderName: this.user?.displayName || 'You',
+      kind: 'text',
+      text: finalText,
+      lang: speakLang,
+      readBy: [this.user?.id || 'me'],
+      createdAt: new Date().toISOString()
+    };
+    this.messages.push(tempMsg);
+    this.renderMessages();
+
+    // Only call cloud translate when typed script actually differs from chosen Send language (0ms delay when same!)
+    if (needsTranslate) {
       const trRes = await this.api('/api/btalk/translate', {
         method: 'POST',
         body: { text, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
       });
       if (trRes.ok && trRes.data?.translated) {
         finalText = trRes.data.translated;
+        tempMsg.text = finalText;
+        this.renderMessages();
         if (this.user) this.user.translationConsent = true;
       }
     }
@@ -2380,11 +2407,22 @@ const BTalkApp = {
       kind: 'text',
       text: finalText,
       lang: speakLang,
-      replyToId: this.replyToMsg?.id || null
+      replyToId
     };
-    this.clearComposerMode();
     const { ok, data } = await this.api('/api/btalk/messages/send', { method: 'POST', body: payload });
-    if (!ok) showToast(data.error || 'Failed to send message');
+    if (!ok) {
+      this.messages = this.messages.filter((m) => m.id !== tempId);
+      this.renderMessages();
+      showToast(data?.error || 'মেসেজ পাঠানো যায়নি');
+      return;
+    }
+    if (data?.message) {
+      const idx = this.messages.findIndex((m) => m.id === tempId);
+      if (idx >= 0) {
+        this.messages[idx] = data.message;
+        this.renderMessages();
+      }
+    }
   },
 
   openDeleteOptionsModal(msgId = null) {

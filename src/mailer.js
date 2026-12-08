@@ -2,22 +2,24 @@
  * Zero-Dependency TLS SMTP Mailer (Gmail / Custom SMTP) for BTalk & BMeet Email OTP
  * Bright Career Technology Private Limited (BCT)
  *
- * Configure in .env to enable real inbox OTP delivery:
- *   SMTP_HOST=smtp.gmail.com
+ * Configure in .env or Netlify Environment Variables to enable real inbox OTP delivery:
+ *   SMTP_HOST=smtp.zoho.in (or your bctpl.org mail server host)
  *   SMTP_PORT=465
- *   SMTP_USER=bikash.5.3.2017@gmail.com
- *   SMTP_PASS=<16-character Gmail App Password>
+ *   SMTP_USER=support@bctpl.org
+ *   SMTP_PASS=<mailbox password or app password>
+ *   SMTP_REPLY_TO=contact@bctpl.org
  */
 
 const tls = require('tls');
 
 function getSmtpConfig() {
-  const host = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const host = String(process.env.SMTP_HOST || 'smtp.zoho.in').trim();
   const port = Number(process.env.SMTP_PORT || 465);
-  const user = String(process.env.SMTP_USER || 'bikash.5.3.2017@gmail.com').trim();
+  const user = String(process.env.SMTP_USER || 'support@bctpl.org').trim();
   const pass = String(process.env.SMTP_PASS || '').trim();
-  const from = String(process.env.SMTP_FROM || user).trim();
-  return { host, port, user, pass, from, configured: Boolean(host && user && pass) };
+  const from = String(process.env.SMTP_FROM || user || 'support@bctpl.org').trim();
+  const replyTo = String(process.env.SMTP_REPLY_TO || 'contact@bctpl.org').trim();
+  return { host, port, user, pass, from, replyTo, configured: Boolean(host && user && pass) };
 }
 
 function sendSmtpCommand(socket, cmd) {
@@ -68,7 +70,8 @@ async function sendOtpEmail(toEmail, otpCode) {
   ].join('');
 
   const mimeMessage = [
-    `From: "BTalk & BMeet" <${cfg.from}>`,
+    `From: "BTalk — Bright Career Technology" <${cfg.from}>`,
+    `Reply-To: <${cfg.replyTo}>`,
     `To: <${cleanTo}>`,
     `Subject: ${subject}`,
     'MIME-Version: 1.0',

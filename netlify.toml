@@ -1,0 +1,12 @@
+[build]
+  publish = "public"
+  command = "npm run check"
+
+[server]
+  region = "cmh"
+  size = "small"
+  included_files = ["server.js", "src/**", "public/**", "releases/**", "android/app/build.gradle"]
+
+[server.scale]
+  min = 0
+  max = 1

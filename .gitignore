@@ -10,6 +10,7 @@ yarn-debug.log*
 pnpm-debug.log*
 
 # Local recordings, data store & temporary exports
+.netlify/
 data/
 *.webm
 *.mp4

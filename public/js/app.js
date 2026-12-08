@@ -838,8 +838,9 @@ function connectRoomStream(isReconnect = false) {
     syncCallLanguageControls();
     BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
 
-    // Auto-start live voice translation on joining call when Translate is ON so Bengali -> English/Hindi voice works immediately!
-    if (AppState.callTranslationEnabled !== false && AppState.assistMode !== 'text-assist' && !VoiceAI.listening) {
+    // Only auto-start Voice Change when another caller with a DIFFERENT language is in the room (eliminates unnecessary idle listening & any beep!)
+    const hasDiffLangPeer = (AppState.participants || []).some((p) => p.id !== AppState.peerId && p.listenLang && p.listenLang !== AppState.speakLang);
+    if (AppState.callTranslationEnabled !== false && hasDiffLangPeer && AppState.assistMode !== 'text-assist' && !VoiceAI.listening) {
       try { toggleLiveVoiceRecognition(true); } catch (_) {}
     }
 
@@ -1145,7 +1146,7 @@ function updateCallTranslationBtn() {
   const btn = document.getElementById('callTranslateToggleBtn');
   if (!btn) return;
   const on = AppState.callTranslationEnabled !== false;
-  btn.textContent = on ? '🌐 Translate: ON' : '🌐 Translate: OFF';
+  btn.textContent = on ? '🌐 অনুবাদ: চালু' : '🌐 অনুবাদ: বন্ধ';
   btn.classList.toggle('btn-teal-soft', on);
   btn.classList.toggle('btn-outline', !on);
 }
@@ -1225,12 +1226,12 @@ function toggleLiveVoiceRecognition(silentAuto = false) {
     VoiceAI.stopRecognition();
     BMeetRTC.restoreRawMicAfterVoiceChange();
     if (btn) {
-      btn.textContent = '🎙 Live Translate';
+      btn.textContent = '🎙 ভয়েস চেঞ্জ';
       btn.classList.remove('btn-danger');
       btn.classList.add('btn-teal');
     }
-    if (!silentAuto) showToast('🎙 Live Voice Change Paused (Raw Mic Restored)');
-    VoiceAI.announceStatus('Live translation paused', AppState.listenLang);
+    if (!silentAuto) showToast('🎙 ভয়েস চেঞ্জ বন্ধ করা হয়েছে');
+    VoiceAI.announceStatus('ভয়েস চেঞ্জ বন্ধ হয়েছে', AppState.listenLang);
     checkAssistPeerBanner();
   } else {
     // Release raw WebRTC mic on Android/mobile while Live Voice Change is ON so SpeechRecognizer has clean mic access
@@ -1249,15 +1250,15 @@ function toggleLiveVoiceRecognition(silentAuto = false) {
     );
     if (ok) {
       if (btn) {
-        btn.textContent = '⏹ Stop Voice Change';
+        btn.textContent = '⏹ ভয়েস চেঞ্জ বন্ধ';
         btn.classList.remove('btn-teal');
         btn.classList.add('btn-danger');
       }
       document.getElementById('assistPeerBanner')?.classList.add('hidden');
       if (!silentAuto) {
-        showToast(`🎙 Voice Change ON (${VOICE_LANGS[AppState.speakLang]?.name} → ${VOICE_LANGS[AppState.listenLang]?.name})! Speak now.`);
+        showToast(`🎙 ভয়েস চেঞ্জ চালু (${VOICE_LANGS[AppState.speakLang]?.name} → ${VOICE_LANGS[AppState.listenLang]?.name}) — এখন কথা বলুন!`);
       }
-      VoiceAI.announceStatus('Live voice translation active', AppState.listenLang);
+      VoiceAI.announceStatus('লাইভ ভয়েস চেঞ্জ চালু হয়েছে', AppState.listenLang);
     } else {
       BMeetRTC.restoreRawMicAfterVoiceChange();
     }

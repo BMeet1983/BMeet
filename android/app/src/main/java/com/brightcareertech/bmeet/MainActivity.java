@@ -1,10 +1,12 @@
 package com.brightcareertech.bmeet;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,9 +32,12 @@ public class MainActivity extends BridgeActivity {
     private boolean nativeTtsReady = false;
     private boolean listeningActive = false;
     private boolean continuousMode = false;
+    private boolean beepMuted = false;
+    private int consecutiveEmptyErrors = 0;
     private String activeLang = "bn-IN";
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable restartRunnable = null;
+    private Runnable unmuteBeepRunnable = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,6 +56,36 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // Silence Android's built-in Google SpeechRecognizer "tung-tung / ding" system beep
+    // without touching STREAM_VOICE_CALL so call audio stays crystal-clear.
+    private void muteRecognizerBeep(boolean mute) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (unmuteBeepRunnable != null) {
+                mainHandler.removeCallbacks(unmuteBeepRunnable);
+                unmuteBeepRunnable = null;
+            }
+            if (mute && !beepMuted) {
+                beepMuted = true;
+                am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0);
+                am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0);
+                am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0);
+            } else if (!mute && beepMuted) {
+                beepMuted = false;
+                am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0);
+                am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0);
+                am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void scheduleUnmuteBeep(long delayMs) {
+        if (unmuteBeepRunnable != null) mainHandler.removeCallbacks(unmuteBeepRunnable);
+        unmuteBeepRunnable = () -> muteRecognizerBeep(false);
+        mainHandler.postDelayed(unmuteBeepRunnable, delayMs);
+    }
+
     @Override
     public void onStart() {
         super.onStart();
@@ -58,9 +93,7 @@ public class MainActivity extends BridgeActivity {
             WebView webView = this.bridge.getWebView();
             webView.setBackgroundColor(Color.parseColor("#0A1F44"));
             WebSettings settings = webView.getSettings();
-            // Always load fresh bundled APK assets (never show stale cached UI after APK update)
             settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-            // Allow immediate playback of remote WebRTC meeting audio/video streams
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(true);
             settings.setDomStorageEnabled(true);
@@ -106,6 +139,7 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) {}
             speechRecognizer = null;
         }
+        muteRecognizerBeep(false);
     }
 
     private void startRecognizerInternal() {
@@ -122,22 +156,36 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         try {
+            // Mute system beep strictly around startListening / stopListening so user NEVER hears "tung-tung"!
+            muteRecognizerBeep(true);
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
             speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {}
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                    scheduleUnmuteBeep(280);
+                }
                 @Override public void onBeginningOfSpeech() {}
                 @Override public void onRmsChanged(float rmsdB) {}
                 @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() {}
+                @Override
+                public void onEndOfSpeech() {
+                    muteRecognizerBeep(true);
+                    scheduleUnmuteBeep(420);
+                }
 
                 @Override
                 public void onError(int error) {
+                    muteRecognizerBeep(true);
+                    scheduleUnmuteBeep(350);
                     if (!listeningActive) return;
                     if (continuousMode) {
-                        scheduleRestart(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 750 : 400);
+                        consecutiveEmptyErrors++;
+                        // Back off smoothly when silent so it NEVER spams restarts every second!
+                        long delay = Math.min(3500L, 900L + (consecutiveEmptyErrors * 450L));
+                        scheduleRestart(delay);
                     } else {
                         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                            scheduleRestart(350);
+                            scheduleRestart(900L);
                         } else {
                             dispatchJs("__onNativeSpeechError", String.valueOf(error));
                         }
@@ -146,6 +194,7 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public void onResults(Bundle results) {
+                    consecutiveEmptyErrors = 0;
                     ArrayList<String> list = results != null ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                     if (list != null && !list.isEmpty()) {
                         String text = list.get(0);
@@ -154,12 +203,15 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                     if (listeningActive && continuousMode) {
-                        scheduleRestart(220);
+                        scheduleRestart(350L);
+                    } else {
+                        scheduleUnmuteBeep(300);
                     }
                 }
 
                 @Override
                 public void onPartialResults(Bundle partialResults) {
+                    consecutiveEmptyErrors = 0;
                     ArrayList<String> list = partialResults != null ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                     if (list != null && !list.isEmpty()) {
                         String text = list.get(0);
@@ -179,12 +231,16 @@ public class MainActivity extends BridgeActivity {
             intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
+            // Longer silence windows prevent repeated stop/start cycles & beeps
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2200L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2600L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L);
             speechRecognizer.startListening(intent);
+            scheduleUnmuteBeep(600);
         } catch (Exception e) {
+            scheduleUnmuteBeep(300);
             if (listeningActive && continuousMode) {
-                scheduleRestart(700);
+                scheduleRestart(1400L);
             } else {
                 dispatchJs("__onNativeSpeechError", e.getMessage());
             }
@@ -203,6 +259,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         listeningActive = false;
         destroyRecognizer();
+        muteRecognizerBeep(false);
         if (nativeTts != null) {
             try {
                 nativeTts.stop();
@@ -227,6 +284,7 @@ public class MainActivity extends BridgeActivity {
         public boolean startListen(String bcp47Lang, boolean continuous) {
             activeLang = (bcp47Lang != null && !bcp47Lang.trim().isEmpty()) ? bcp47Lang.trim() : "bn-IN";
             continuousMode = continuous;
+            consecutiveEmptyErrors = 0;
             listeningActive = true;
             mainHandler.post(() -> startRecognizerInternal());
             return true;
@@ -245,7 +303,7 @@ public class MainActivity extends BridgeActivity {
             mainHandler.post(() -> {
                 if (nativeTts != null && nativeTtsReady) {
                     try {
-                        Locale loc = Locale.forLanguageTag((bcp47Lang != null && !bcp47Lang.isEmpty()) ? bcp47Lang : "en-IN");
+                        Locale loc = Locale.forLanguageTag((bcp47Lang != null && !bcp47Lang.isEmpty()) ? bcp47Lang : "bn-IN");
                         nativeTts.setLanguage(loc);
                         nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bmeet_" + System.currentTimeMillis());
                     } catch (Exception ignored) {}
