@@ -3741,6 +3741,128 @@ function createBTalkModule(deps) {
       }
     }
 
+    // WhatsApp-Style Direct Call by Phone Number, Email, Name, Saved Contact, or User ID — NO saving required!
+    if (pathname === '/api/btalk/calls/start-direct' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode)
+          ? body.mode
+          : 'voice';
+        let target = null;
+
+        // 1. Direct targetUserId
+        if (body.targetUserId && body.targetUserId !== user.id) {
+          target = store.db.users.find((u) => u.id === body.targetUserId && u.status === 'active') || null;
+        }
+        // 2. Saved contact lookup
+        if (!target && body.savedContactId) {
+          const sc = ensureSavedContactsArray().find((x) => x.id === body.savedContactId && x.ownerUserId === user.id);
+          if (sc) target = findActiveUserForSavedContact(sc, user.id);
+        }
+        // 3. Direct Phone / Email / BTalk ID / Name lookup (works even if NEITHER user saved the other!)
+        const rawQuery = String(body.phone || body.email || body.query || '').trim();
+        if (!target && rawQuery) {
+          const qLower = rawQuery.toLowerCase().replace(/^@/, '');
+          const qUpper = rawQuery.toUpperCase();
+          const qDigits = rawQuery.replace(/[^0-9]/g, '');
+          const qPhoneKey = qDigits.length >= 7 ? normalizePhoneKey(qDigits) : '';
+
+          for (const u of store.db.users) {
+            if (u.id === user.id || u.status !== 'active') continue;
+            if (u.contactDiscoveryEnabled === false) continue;
+            if (isBlockedBetween(user.id, u.id)) continue;
+            if (qPhoneKey && u.phone) {
+              const uKey = normalizePhoneKey(`${u.countryCode || ''}${u.phone}`, u.countryCode || '+91');
+              if (uKey && uKey === qPhoneKey) { target = u; break; }
+            }
+            if (qLower.includes('@') && u.email && u.email.toLowerCase() === qLower) { target = u; break; }
+            if (u.btalkId === qUpper) { target = u; break; }
+            if (u.username && u.username.toLowerCase() === qLower) { target = u; break; }
+          }
+          if (!target && qLower.length >= 2) {
+            target = store.db.users.find((u) =>
+              u.id !== user.id &&
+              u.status === 'active' &&
+              u.contactDiscoveryEnabled !== false &&
+              !isBlockedBetween(user.id, u.id) &&
+              (
+                (u.displayName && u.displayName.toLowerCase() === qLower) ||
+                (u.email && u.email.toLowerCase().includes(qLower)) ||
+                (u.displayName && u.displayName.toLowerCase().includes(qLower))
+              )
+            ) || null;
+          }
+        }
+
+        if (!target) {
+          return sendJson(res, 404, {
+            error: 'এই নম্বর বা নামে কোনো BTalk অ্যাকাউন্ট পাওয়া যায়নি। ওনার ফোনে BTalk-এ মোবাইল নম্বর যুক্ত থাকলে সাথে সাথে কল যাবে।'
+          });
+        }
+        if (isBlockedBetween(user.id, target.id)) {
+          return sendJson(res, 403, { error: 'Cannot call this user due to block settings.' });
+        }
+
+        const conv = getOrCreateDirectConversation(user.id, target.id);
+        const roomCode = `BCT-CALL-${crypto.randomInt(1000, 9999)}`;
+        const callerLabel = user.phone
+          ? `${user.displayName} (${user.countryCode || '+91'} ${user.phone})`
+          : user.displayName;
+        const call = {
+          id: store.generateId('call'),
+          conversationId: conv.id,
+          title: target.displayName,
+          isGroup: false,
+          callerId: user.id,
+          callerName: callerLabel,
+          calleeIds: [target.id],
+          joinedUserIds: [user.id],
+          mode,
+          roomCode,
+          status: 'ringing',
+          translationEnabled: body.translationEnabled !== false,
+          startedAt: new Date().toISOString(),
+          endedAt: null
+        };
+        store.db.callSessions.push(call);
+        const msg = {
+          id: store.generateId('msg'),
+          conversationId: conv.id,
+          senderId: user.id,
+          kind: 'meet-invite',
+          text: `${mode === 'video' ? 'Started a BTalk Video Call' : 'Started a BTalk Voice Call'} (Room ${roomCode})`,
+          lang: user.speakLang || 'bn',
+          attachment: null,
+          meetMeta: { callId: call.id, roomCode, mode },
+          replyToId: null,
+          forwardedFrom: null,
+          editedAt: null,
+          deletedAt: null,
+          readBy: [user.id],
+          createdAt: call.startedAt
+        };
+        store.db.messages.push(msg);
+        conv.updatedAt = call.startedAt;
+        store.saveNow();
+
+        pushToUsers(conv.memberIds, 'message-new', { conversationId: conv.id, message: serializeMessage(msg) });
+        pushToUsers([target.id], 'incoming-call', {
+          call: serializeCallForViewer(call, user.id),
+          conversationTitle: callerLabel,
+          caller: sanitizePublicUser(user)
+        });
+
+        return sendJson(res, 201, {
+          ok: true,
+          call: serializeCallForViewer(call, user.id),
+          callee: sanitizePublicUser(target, user.id),
+          conversationId: conv.id
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
     // Direct Single or Group Audio/Video Call Creation (Search & Select Participants One-by-One)
     if (pathname === '/api/btalk/calls/start-group' && req.method === 'POST') {
       try {

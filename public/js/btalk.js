@@ -894,8 +894,10 @@ const BTalkApp = {
       return String(sc.name || '').toLowerCase().includes(q) || String(sc.phone || '').includes(q);
     });
 
+    // Show sleek 1-line Mobile Number link prompt for Email-OTP users so anyone calling their number reaches them like WhatsApp!
+    let html = this.renderPhoneLinkBannerHtml('chats');
     // Show BTalk AI pinned cleanly at the top of Chats with larger luminous AI avatar
-    let html = `
+    html += `
       <div class="bt-conv-item bt-ai-conv-item ${this.aiOpen ? 'active' : ''}" onclick="BTalkApp.openBTalkAiChat()">
         <div class="bt-avatar bt-ai-ring-avatar bt-ai-avatar-lg">🤖</div>
         <div class="bt-conv-meta">
@@ -1330,6 +1332,57 @@ const BTalkApp = {
     }
   },
 
+  renderPhoneLinkBannerHtml(scope = 'chats') {
+    if (!this.user || (this.user.phone && String(this.user.phone).replace(/[^0-9]/g, '').length >= 7)) {
+      return '';
+    }
+    const inpId = `btQuickPhoneInp_${scope}`;
+    return `
+      <div class="bt-phone-link-card">
+        <div class="bt-phone-link-title">📱 কল ও মেসেজ রিসিভ করতে আপনার ১০ সংখ্যার মোবাইল নম্বর দিন</div>
+        <div class="bt-phone-link-row">
+          <input type="tel" id="${inpId}" inputmode="tel" maxlength="15" placeholder="যেমন: 9876543210" onkeydown="if(event.key==='Enter') BTalkApp.saveQuickMobileNumber('${inpId}')">
+          <button type="button" class="btn btn-teal btn-xs" onclick="BTalkApp.saveQuickMobileNumber('${inpId}')">সেভ</button>
+        </div>
+      </div>
+    `;
+  },
+
+  async saveQuickMobileNumber(inputId) {
+    const raw = (document.getElementById(inputId)?.value || '').replace(/[^0-9]/g, '').trim();
+    if (raw.length < 7) {
+      return showToast('সঠিক ১০ সংখ্যার মোবাইল নম্বর লিখুন।');
+    }
+    const { ok, data } = await this.api('/api/btalk/me/update', {
+      method: 'POST',
+      body: { countryCode: '+91', phone: raw.slice(-10) }
+    });
+    if (!ok) return showToast(data?.error || 'নম্বর সেভ করা যায়নি');
+    if (data?.user) {
+      this.user = data.user;
+      try { localStorage.setItem('bimi_user_cache', JSON.stringify(this.user)); } catch (_) {}
+    }
+    showToast('✅ মোবাইল নম্বর যুক্ত হয়েছে! এখন যে কেউ আপনার নম্বরে কল ও মেসেজ করতে পারবে।');
+    await Promise.all([this.loadContacts(), this.loadConversations(), this.loadCallHistory()]);
+  },
+
+  async startDirectNumberCall(mode = 'voice') {
+    const q = (document.getElementById('btDirectCallInput')?.value || '').trim();
+    if (!q || q.length < 2) {
+      return showToast('যাকে কল করবেন তার মোবাইল নম্বর, নাম বা Email লিখুন।');
+    }
+    const { ok, data } = await this.api('/api/btalk/calls/start-direct', {
+      method: 'POST',
+      body: { query: q, phone: q, mode, translationEnabled: true }
+    });
+    if (!ok) return showToast(data?.error || 'কল শুরু করা যায়নি');
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    const title = data.callee?.displayName || data.call.title || q;
+    showToast(`📞 ${title}-কে ${mode === 'video' ? 'ভিডিও' : 'অডিও'} কল যাচ্ছে...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, title, false);
+  },
+
   getAllCallTabContacts() {
     const byKey = new Map();
     // 1. ALL Saved Contacts (including phone-only contacts saved from Chats!)
@@ -1387,6 +1440,20 @@ const BTalkApp = {
         }
       }
     }
+    // 4. ALL Active BTalk Users (NO saving required — 1-tap Audio/Video call just like WhatsApp!)
+    for (const s of this.suggestions || []) {
+      const k = `u:${s.id}`;
+      if (!byKey.has(k)) {
+        byKey.set(k, {
+          savedContactId: null,
+          userId: s.id,
+          displayName: s.displayName || 'BTalk User',
+          phone: s.phone ? `${s.countryCode || ''} ${s.phone}`.trim() : (s.email || s.btalkId || ''),
+          avatarDataUrl: s.avatarDataUrl || '',
+          online: Boolean(s.online)
+        });
+      }
+    }
     return Array.from(byKey.values()).sort((a, b) => a.displayName.localeCompare(b.displayName));
   },
 
@@ -1418,21 +1485,25 @@ const BTalkApp = {
   },
 
   async callSavedContact(savedContactId, targetUserId, mode = 'voice', contactName = '', contactPhone = '') {
-    if (targetUserId) {
-      return this.quickDirectCall(targetUserId, mode, contactName);
-    }
-    // Check live on server if this saved contact has registered on BTalk since last load
-    if (savedContactId) {
-      const check = await this.api('/api/btalk/conversations/saved-direct', {
-        method: 'POST',
-        body: { savedContactId }
-      });
-      if (check.ok && check.data?.conversation?.otherUser?.id) {
-        return this.quickDirectCall(check.data.conversation.otherUser.id, mode, contactName || check.data.conversation.otherUser.displayName);
+    const { ok, data } = await this.api('/api/btalk/calls/start-direct', {
+      method: 'POST',
+      body: {
+        targetUserId: targetUserId || '',
+        savedContactId: savedContactId || '',
+        phone: contactPhone || '',
+        query: contactPhone || contactName || '',
+        mode,
+        translationEnabled: true
       }
+    });
+    if (!ok) {
+      return showToast(data?.error || `⚠️ ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ রেজিস্টার করেনি।`);
     }
-    // NEVER drop the user into a fake empty call room where nobody rings!
-    showToast(`⚠️ ${contactName || 'এই কন্টাক্ট'} এখনো BTalk-এ রেজিস্টার করেনি।`);
+    this.activeCallId = data.call.id;
+    this.activeCall = data.call;
+    const title = contactName || data.callee?.displayName || data.call.title || 'BTalk Call';
+    showToast(`📞 ${title}-কে ${mode === 'video' ? 'ভিডিও' : 'অডিও'} কল যাচ্ছে...`);
+    this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, title, false);
   },
 
   async loadCallHistory() {
@@ -1461,10 +1532,15 @@ const BTalkApp = {
       });
     this._callTabContacts = callContacts;
 
-    let html = `
+    let html = this.renderPhoneLinkBannerHtml('calls') + `
+      <div class="bt-direct-dial-bar">
+        <input type="text" id="btDirectCallInput" placeholder="নম্বর, নাম বা Email লিখে সরাসরি কল করুন..." onkeydown="if(event.key==='Enter') BTalkApp.startDirectNumberCall('voice')">
+        <button type="button" class="bt-big-call-btn audio" onclick="BTalkApp.startDirectNumberCall('voice')" title="Audio Call">📞</button>
+        <button type="button" class="bt-big-call-btn video" onclick="BTalkApp.startDirectNumberCall('video')" title="Video Call">📹</button>
+      </div>
       <div class="bt-call-top-bar">
-        <button type="button" class="bt-call-hero-btn" onclick="BTalkApp.openGroupCallModal([], 'voice')">📞 Audio / Group Call</button>
-        <button type="button" class="bt-call-hero-btn primary" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Video Call</button>
+        <button type="button" class="bt-call-hero-btn" onclick="BTalkApp.openGroupCallModal([], 'voice')">📞 Group Audio</button>
+        <button type="button" class="bt-call-hero-btn primary" onclick="BTalkApp.openGroupCallModal([], 'video')">📹 Group Video</button>
       </div>
     `;
 
@@ -3187,9 +3263,8 @@ const BTalkApp = {
   async startChatToMeet(mode) {
     if (!this.activeConvId) return;
     if (this.activeConv?.type === 'direct' && !this.activeConv?.otherUser) {
-      showToast(`📩 ${this.activeConv.title} এখনো BTalk-এ রেজিস্টার করেনি — কল করতে আগে BTalk লিংক পাঠান।`);
-      this.openAppDownloadShareModal('btalk');
-      return;
+      // Try live direct lookup by phone/name first (even if unsaved or linked later!)
+      return this.callSavedContact(this.activeConv.savedContactId || null, null, mode, this.activeConv.title || '', this.activeConv.savedPhone || this.activeConv.phone || '');
     }
     const { ok, data } = await this.api('/api/btalk/calls/start', {
       method: 'POST',
