@@ -6,9 +6,15 @@ const DEFAULT_ICE_CONFIG = {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' }
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    {
+      urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'],
+      username: 'openrelayproject',
+      credential: 'openrelayproject'
+    }
   ],
-  iceTransportPolicy: 'all'
+  iceTransportPolicy: 'all',
+  iceCandidatePoolSize: 4
 };
 
 const BMeetRTC = {
@@ -55,21 +61,53 @@ const BMeetRTC = {
     return this.iceConfig;
   },
 
-  async acquireLocalMedia() {
-    if (this.localStream) return this.localStream;
+  async acquireLocalMedia(audioOnly = false) {
+    if (this.localStream) {
+      const hasVideo = this.localStream.getVideoTracks().length > 0;
+      if (!audioOnly && hasVideo) return this.localStream;
+      if (audioOnly && !hasVideo) return this.localStream;
+      this.stopLocalMedia();
+    }
+    const audioConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    };
     try {
+      if (audioOnly) {
+        this.localStream = await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: audioConstraints
+        });
+        this.micOn = true;
+        this.camOn = false;
+        return this.localStream;
+      }
       this.localStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        video: {
+          width: { ideal: 640, max: 960 },
+          height: { ideal: 360, max: 540 },
+          frameRate: { ideal: 20, max: 24 },
+          facingMode: 'user'
+        },
+        audio: audioConstraints
       });
       this.micOn = true;
       this.camOn = true;
       return this.localStream;
     } catch (_) {
-      this.localStream = null;
-      this.micOn = false;
-      this.camOn = false;
-      return null;
+      // Fallback to audio-only if camera fails on low-end device
+      try {
+        this.localStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: audioConstraints });
+        this.micOn = true;
+        this.camOn = false;
+        return this.localStream;
+      } catch (_e2) {
+        this.localStream = null;
+        this.micOn = false;
+        this.camOn = false;
+        return null;
+      }
     }
   },
 

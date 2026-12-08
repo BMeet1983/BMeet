@@ -61,17 +61,27 @@ const BTalkApp = {
     try {
       this.checkInviteOrModuleUrl();
       if (this.token) {
+        // Instant WhatsApp-style launch from cached session while validating silently in background
+        try {
+          const cached = JSON.parse(localStorage.getItem('bimi_user_cache') || 'null');
+          if (cached && cached.id) {
+            this.user = cached;
+            this.renderTopProfile();
+            this.renderAuthOrWorkspace();
+          }
+        } catch (_) {}
         const ok = await this.refreshMe();
         if (ok) {
           this.connectStream();
+          this.startRealtimeSync();
           await Promise.all([
             this.loadConversations(),
-            this.loadContacts(),
-            this.loadScheduledMeetings()
+            this.loadContacts()
           ]);
         }
       }
       this.renderTopProfile();
+      this.renderAuthOrWorkspace();
     } finally {
       if (this._resolveReady) this._resolveReady(true);
     }
@@ -121,6 +131,8 @@ const BTalkApp = {
     this.token = '';
     this.user = null;
     localStorage.removeItem('bimi_token');
+    localStorage.removeItem('bimi_user_cache');
+    this.stopRealtimeSync();
     if (this.sse) {
       try { this.sse.close(); } catch (_) {}
       this.sse = null;
@@ -140,12 +152,17 @@ const BTalkApp = {
   },
 
   async refreshMe() {
-    const { ok, data } = await this.api('/api/btalk/me');
+    const { ok, status, data } = await this.api('/api/btalk/me');
     if (!ok || !data.user) {
-      this.clearSession();
-      return false;
+      // ONLY clear persistent login on genuine 401 Unauthorized — NEVER log out on temporary 4G/5G hiccup!
+      if (status === 401) {
+        this.clearSession();
+        return false;
+      }
+      return Boolean(this.user);
     }
     this.user = data.user;
+    try { localStorage.setItem('bimi_user_cache', JSON.stringify(data.user)); } catch (_) {}
     this.plans = data.plans || null;
     if (this.user.assistMode && typeof applyAssistModeUI === 'function') {
       AppState.assistMode = this.user.assistMode;
@@ -216,47 +233,20 @@ const BTalkApp = {
     }
   },
 
-  // ==================== PASSWORDLESS WHATSAPP-STYLE 5-STEP PHONE OTP ONBOARDING ====================
+  // ==================== CLEAN 2-STEP ONE-TIME OTP ONBOARDING FOR BTalk ====================
   initOtpOnboarding() {
-    const fl = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.getAppFlavor === 'function')
-      ? BMeetAndroid.getAppFlavor()
-      : (window.__APP_FLAVOR__ || 'unified');
-    const isBMeetOnly = fl === 'bmeet';
     const otpWiz = document.getElementById('btOtpWizard');
     const pwdBox = document.getElementById('btPasswordFormsBox');
     const pwdWrap = document.getElementById('btPasswordAuthWrap');
     const titleEl = document.getElementById('btAuthCardTitle');
 
-    if (isBMeetOnly) {
-      otpWiz?.classList.add('hidden');
-      pwdWrap?.classList.remove('hidden');
-      pwdBox?.classList.remove('hidden');
-      if (titleEl) titleEl.textContent = '📹 BMeet Host & Customer Login';
-      return;
-    }
-
     otpWiz?.classList.remove('hidden');
-    if (fl === 'btalk') {
-      pwdWrap?.classList.add('hidden');
-      if (titleEl) titleEl.textContent = '💬 BTalk — Phone Verification';
-    } else {
-      pwdWrap?.classList.remove('hidden');
-      if (titleEl) titleEl.textContent = '💬 BTalk (Phone OTP) & BMeet';
-    }
+    pwdWrap?.classList.add('hidden');
+    pwdBox?.classList.add('hidden');
+    if (titleEl) titleEl.textContent = 'BTalk Verification';
 
-    if (!this.otpState.introShown) {
-      this.otpState.introShown = true;
-      this.showOtpStep('intro');
-      clearTimeout(this._otpIntroTimer);
-      this._otpIntroTimer = setTimeout(() => {
-        const introEl = document.getElementById('btOtpStepIntro');
-        if (introEl && !introEl.classList.contains('hidden')) {
-          this.showOtpStep('phone');
-        }
-      }, 1150);
-    } else {
-      this.showOtpStep(this.otpState.verificationToken ? 'names' : 'phone');
-    }
+    this.otpState.introShown = true;
+    this.showOtpStep(this.otpState.verificationToken ? 'names' : 'phone');
   },
 
   showOtpStep(step) {
@@ -401,8 +391,22 @@ const BTalkApp = {
     this.otpState.avatarDataUrl = '';
     const prev = document.getElementById('btOtpPhotoPreview');
     if (prev) prev.textContent = '📷';
-    this.showOtpStep('photo');
-    showToast('✅ Verified! Add your profile photo.');
+    // Jump straight to single clean Profile Setup step (Display Name + optional Photo + Skip)
+    this.showOtpStep('names');
+    showToast('Verified! Complete your profile or tap Skip.');
+  },
+
+  async skipProfileSetup() {
+    this.showAuthError('');
+    const typedName = (document.getElementById('btOtpDisplayName')?.value || '').trim();
+    const fallbackName = typedName.length >= 2
+      ? typedName
+      : (this.otpState.email
+          ? this.otpState.email.split('@')[0].replace(/[._-]+/g, ' ').trim().slice(0, 30)
+          : `BTalk User ${(this.otpState.phone || '').slice(-4) || ''}`.trim());
+    const nameInp = document.getElementById('btOtpDisplayName');
+    if (nameInp && !typedName) nameInp.value = fallbackName;
+    await this.completeOtpProfile(null, true);
   },
 
   handleOtpPhotoSelect(e) {
@@ -433,24 +437,25 @@ const BTalkApp = {
     reader.readAsDataURL(file);
   },
 
-  async completeOtpProfile(e) {
+  async completeOtpProfile(e, allowSkip = false) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     this.showAuthError('');
-    const displayName = document.getElementById('btOtpDisplayName')?.value.trim();
-    const fullName = document.getElementById('btOtpFullName')?.value.trim() || displayName;
+    const displayName = (document.getElementById('btOtpDisplayName')?.value || '').trim();
+    const fullName = (document.getElementById('btOtpFullName')?.value || '').trim() || displayName;
     const speakLang = document.getElementById('btOtpSpeakLang')?.value || 'bn';
-    const listenLang = document.getElementById('btOtpListenLang')?.value || 'hi';
-    const dpdpConsent = Boolean(document.getElementById('btOtpDpdp')?.checked);
+    const listenLang = document.getElementById('btOtpListenLang')?.value || 'bn';
+    const dpdpConsent = document.getElementById('btOtpDpdp') ? Boolean(document.getElementById('btOtpDpdp').checked) : true;
     if (!displayName || displayName.length < 2) {
-      return this.showAuthError('Please enter your BTalk Display Name.');
+      if (!allowSkip) return this.showAuthError('Please enter your Display Name.');
     }
+    const finalDisplay = displayName.length >= 2 ? displayName : 'BTalk User';
     const extraEmail = (document.getElementById('btOtpExtraEmail')?.value || '').trim().toLowerCase();
     const { ok, data } = await this.api('/api/btalk/auth/otp-complete', {
       method: 'POST',
       body: {
         verificationToken: this.otpState.verificationToken,
-        displayName,
-        fullName,
+        displayName: finalDisplay,
+        fullName: fullName || finalDisplay,
         email: this.otpState.email || extraEmail,
         avatarDataUrl: this.otpState.avatarDataUrl || '',
         speakLang,
@@ -462,8 +467,12 @@ const BTalkApp = {
     if (!ok) return this.showAuthError(data.error || 'Could not finish profile setup.');
 
     this.otpState = { mode: 'email', otpId: '', email: '', countryCode: '+91', phone: '', verificationToken: '', avatarDataUrl: '', introShown: true };
+    try { localStorage.setItem('bimi_user_cache', JSON.stringify(data.user)); } catch (_) {}
     await this.onAuthSuccess(data.token, data.user);
-    showToast(`🎉 Welcome to BTalk, ${data.user.displayName}!`);
+    if (typeof BimiShell !== 'undefined') {
+      BimiShell.applyView('bitk-chats', 'bitk', false, { subTab: 'chats' });
+    }
+    showToast(`Welcome to BTalk, ${data.user.displayName}!`);
   },
 
   // ==================== AUTH UI ====================
@@ -594,6 +603,11 @@ const BTalkApp = {
     }
     const es = new EventSource(`/api/btalk/stream?token=${encodeURIComponent(this.token)}`);
     this.sse = es;
+    es.onerror = () => {
+      // Trigger immediate resilient delta sync whenever SSE hiccups on mobile 4G/5G
+      this.syncNow();
+    };
+    this.startRealtimeSync();
 
     es.addEventListener('message-new', (e) => {
       const { conversationId, message } = JSON.parse(e.data);
@@ -991,7 +1005,93 @@ const BTalkApp = {
       reqBadge.classList.toggle('hidden', this.contacts.incoming.length === 0);
     }
     this.renderContactsList();
+    this.renderConversations();
+    if (this.sideTab === 'calls') this.renderCallHistory();
+    if (typeof BimiShell !== 'undefined' && BimiShell.currentRoute === 'contacts') {
+      BimiShell.filterFullContactsLocal();
+    }
     this.updateUnreadBadge();
+  },
+
+  startRealtimeSync() {
+    if (this._syncTimer) return;
+    this._lastSyncMs = 0;
+    this._seenRingCallIds = this._seenRingCallIds || new Set();
+    const onResume = () => {
+      if (document.visibilityState === 'visible' && this.token) {
+        this.syncNow();
+        if (!this.sse || this.sse.readyState === EventSource.CLOSED) {
+          this.connectStream();
+        }
+      }
+    };
+    if (!this._resumeHooked) {
+      this._resumeHooked = true;
+      document.addEventListener('visibilitychange', onResume);
+      window.addEventListener('online', onResume);
+    }
+    this._syncTimer = setInterval(() => {
+      if (!this.token || document.visibilityState !== 'visible') return;
+      this.syncNow();
+    }, 4000);
+  },
+
+  stopRealtimeSync() {
+    if (this._syncTimer) {
+      clearInterval(this._syncTimer);
+      this._syncTimer = null;
+    }
+  },
+
+  async syncNow() {
+    if (!this.token || this._syncInFlight) return;
+    this._syncInFlight = true;
+    try {
+      const qs = new URLSearchParams();
+      if (this.activeConvId) qs.set('convId', this.activeConvId);
+      if (this._lastSyncMs) qs.set('since', String(this._lastSyncMs));
+      const { ok, data } = await this.api(`/api/btalk/sync?${qs.toString()}`);
+      if (!ok || !data) return;
+      this._lastSyncMs = data.serverTime || Date.now();
+
+      if (Array.isArray(data.conversations)) {
+        const prevSig = this.conversations.map((c) => `${c.id}:${c.updatedAt}:${c.unreadCount}`).join('|');
+        const nextSig = data.conversations.map((c) => `${c.id}:${c.updatedAt}:${c.unreadCount}`).join('|');
+        if (prevSig !== nextSig) {
+          this.conversations = data.conversations;
+          this.renderConversations();
+          this.updateUnreadBadge();
+        }
+      }
+
+      if (this.activeConvId && Array.isArray(data.activeMessages) && data.activeMessages.length) {
+        let added = false;
+        for (const msg of data.activeMessages) {
+          const tempIdx = this.messages.findIndex((m) => m._optimistic && m.senderId === msg.senderId && m.text === msg.text);
+          if (tempIdx >= 0) {
+            this.messages[tempIdx] = msg;
+            added = true;
+          } else if (!this.messages.some((m) => m.id === msg.id)) {
+            this.messages.push(msg);
+            added = true;
+          }
+        }
+        if (added) {
+          this.renderMessages();
+          this.markConversationRead(this.activeConvId);
+        }
+      }
+
+      if (Array.isArray(data.incomingCalls) && data.incomingCalls.length) {
+        const ring = data.incomingCalls[0];
+        if (ring?.call?.id && !this._seenRingCallIds.has(ring.call.id) && this.activeCallId !== ring.call.id) {
+          this.showIncomingCall(ring);
+        }
+      }
+    } catch (_) {
+    } finally {
+      this._syncInFlight = false;
+    }
   },
 
   renderContactsList() {
@@ -2523,6 +2623,40 @@ const BTalkApp = {
     });
   },
 
+  compressImageFile(file, maxDim = 1080, quality = 0.74) {
+    return new Promise((resolve) => {
+      if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif') {
+        return this.readFileAsDataUrl(file).then(resolve).catch(() => resolve(null));
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (_) {
+            resolve(String(reader.result || ''));
+          }
+        };
+        img.onerror = () => resolve(String(reader.result || ''));
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  },
+
   async handleFileSelected(e, explicitKind = 'auto') {
     const files = Array.from(e.target.files || []).slice(0, 200);
     e.target.value = '';
@@ -2532,10 +2666,6 @@ const BTalkApp = {
     let skipped = 0;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (file.size > 7 * 1024 * 1024) {
-        skipped += 1;
-        continue;
-      }
       let kind = explicitKind;
       if (!kind || kind === 'auto') {
         if (file.type.startsWith('image/')) kind = 'image';
@@ -2543,29 +2673,48 @@ const BTalkApp = {
         else if (file.type.startsWith('audio/')) kind = 'audio';
         else kind = 'file';
       }
+      if (kind !== 'image' && file.size > 7 * 1024 * 1024) {
+        skipped += 1;
+        continue;
+      }
       if (files.length === 1) {
-        showToast(`📤 Sending ${kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Document'}...`);
+        showToast(`Sending ${kind === 'image' ? 'photo' : kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : 'file'}...`);
       } else {
-        showToast(`📤 Sending ${i + 1} / ${files.length}...`);
+        showToast(`Sending ${i + 1} / ${files.length}...`);
       }
       try {
-        const dataUrl = await this.readFileAsDataUrl(file);
+        const dataUrl = kind === 'image'
+          ? await this.compressImageFile(file)
+          : await this.readFileAsDataUrl(file);
+        if (!dataUrl || dataUrl.length > 9.5 * 1024 * 1024) {
+          skipped += 1;
+          continue;
+        }
+        const mime = kind === 'image' && dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : (file.type || 'application/octet-stream');
         const { ok, data } = await this.api('/api/btalk/messages/send', {
           method: 'POST',
           body: {
             conversationId: this.activeConvId,
             kind,
             text: (kind === 'image' || kind === 'video') ? '' : file.name,
-            attachment: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl }
+            attachment: { name: file.name, mime, size: Math.round((dataUrl.length * 3) / 4), dataUrl }
           }
         });
-        if (ok) sent += 1;
-        else if (files.length === 1) showToast(data?.error || 'Upload failed');
+        if (ok && data.message) {
+          sent += 1;
+          if (!this.messages.some((m) => m.id === data.message.id)) {
+            this.messages.push(data.message);
+            this.renderMessages();
+          }
+          this.loadConversations();
+        } else if (files.length === 1) {
+          showToast(data?.error || 'Upload failed');
+        }
       } catch (_) {}
     }
 
     if (files.length > 1) {
-      showToast(`✅ Sent ${sent} file${sent !== 1 ? 's' : ''}${skipped ? ` (${skipped} skipped >7 MB)` : ''}!`);
+      showToast(`Sent ${sent} file${sent !== 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}`);
     } else if (skipped) {
       showToast('Please choose a file under 7 MB.');
     }
@@ -2911,21 +3060,43 @@ const BTalkApp = {
   },
 
   showIncomingCall(payload) {
+    if (!payload?.call?.id) return;
+    this._seenRingCallIds = this._seenRingCallIds || new Set();
+    if (this._seenRingCallIds.has(payload.call.id) && this.incomingCall?.call?.id === payload.call.id) return;
+    this._seenRingCallIds.add(payload.call.id);
     this.incomingCall = payload;
-    const mode = payload.call?.mode || 'voice';
-    document.getElementById('incCallIcon').textContent = mode === 'voice' ? '📞' : mode === 'text-voice' ? '✍️' : mode === 'video' ? '📹' : '👥';
-    document.getElementById('incCallTitle').textContent = `${payload.caller?.displayName || 'Bimi Contact'} is calling`;
-    document.getElementById('incCallSubtitle').textContent = `${mode.toUpperCase()} • ${payload.conversationTitle} • Room ${payload.call.roomCode}`;
+
+    const rawMode = String(payload.call.mode || 'voice').toLowerCase();
+    const isVideoCall = rawMode === 'video' || rawMode === 'group-video';
+    const isAudioCall = !isVideoCall;
+
+    const iconEl = document.getElementById('incCallIcon');
+    if (iconEl) {
+      iconEl.innerHTML = isVideoCall
+        ? '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#008069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>'
+        : '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#008069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+    }
+    const titleEl = document.getElementById('incCallTitle');
+    if (titleEl) titleEl.textContent = payload.caller?.displayName || 'BTalk Contact';
+    const subEl = document.getElementById('incCallSubtitle');
+    if (subEl) subEl.textContent = isVideoCall ? 'Incoming BTalk Video Call' : 'Incoming BTalk Audio Call';
+
+    // STRICT CALL STATE ISOLATION:
+    // Audio call -> ONLY Audio Accept + Decline (NEVER show Video Accept!)
+    // Video call -> ONLY Video Accept + Decline (NEVER show Audio Accept!)
+    document.getElementById('incAcceptAudioBtn')?.classList.toggle('hidden', !isAudioCall);
+    document.getElementById('incAcceptVideoBtn')?.classList.toggle('hidden', !isVideoCall);
     document.getElementById('incomingCallModal')?.classList.remove('hidden');
 
+    if (navigator.vibrate) {
+      try { navigator.vibrate([220, 120, 220, 120, 220]); } catch (_) {}
+    }
     if (AppState.assistMode === 'voice-assist') {
       VoiceAI.announceStatus(
-        `Incoming ${mode} call from ${payload.caller?.displayName || 'a contact'}. Press Alt A to answer or Alt D to decline.`,
+        `Incoming ${isVideoCall ? 'video' : 'audio'} call from ${payload.caller?.displayName || 'a contact'}.`,
         this.user?.listenLang || 'en',
         true
       );
-    } else if (AppState.assistMode === 'text-assist' && navigator.vibrate) {
-      try { navigator.vibrate([180, 90, 180, 90, 220]); } catch (_) {}
     }
   },
 

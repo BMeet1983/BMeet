@@ -1,0 +1,523 @@
+/* BTalk v4.0 — Clean, Ultra-Lightweight, WhatsApp/Telegram-Grade Design System
+   Bright Career Technology Private Limited (BCT)
+   Zero neon gradients, zero boxy frames, universal Android WebView compatibility */
+
+:root,
+html[data-theme="light"] {
+  --bt-accent: #008069;
+  --bt-accent-dark: #006653;
+  --bt-accent-soft: #E7F8F2;
+  --bt-bg: #FFFFFF;
+  --bt-surface: #FFFFFF;
+  --bt-canvas: #EFEAE2;
+  --bt-subtle: #F0F2F5;
+  --bt-text: #111B21;
+  --bt-muted: #667781;
+  --bt-border: #E9EDEF;
+  --bt-bubble-me: #D9FDD3;
+  --bt-bubble-them: #FFFFFF;
+  --bt-danger: #DC2626;
+}
+
+html[data-theme="dark"] {
+  --bt-accent: #00A884;
+  --bt-accent-dark: #008F6F;
+  --bt-accent-soft: rgba(0, 168, 132, 0.16);
+  --bt-bg: #111B21;
+  --bt-surface: #202C33;
+  --bt-canvas: #0B141A;
+  --bt-subtle: #202C33;
+  --bt-text: #E9EDEF;
+  --bt-muted: #8696A0;
+  --bt-border: #2A3942;
+  --bt-bubble-me: #005C4B;
+  --bt-bubble-them: #202C33;
+  --bt-danger: #EF4444;
+}
+
+/* Complete removal of BMeet landing & switcher elements */
+#homeView,
+#mobileTopSwitcher,
+#navTabBMeet,
+#btPasswordAuthWrap,
+#btPasswordFormsBox,
+.bmbk-logo-secondary,
+#brandModulePill {
+  display: none !important;
+}
+
+body {
+  background: var(--bt-bg) !important;
+  color: var(--bt-text) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Crisp Minimal Topbar */
+.topbar.bimi-unified-topbar {
+  background: var(--bt-surface) !important;
+  border-bottom: 1px solid var(--bt-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 8px 12px !important;
+}
+
+.bmbk-dual-logos {
+  display: flex;
+  align-items: center;
+}
+
+.bmbk-logo-primary {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+
+.brand-name {
+  font-size: 1.15rem !important;
+  font-weight: 700 !important;
+  color: var(--bt-accent) !important;
+  letter-spacing: -0.02em;
+}
+
+.brand-sub {
+  display: none !important;
+}
+
+/* Clean flat global Share button (removes loud purple/orange gradient!) */
+.bt-global-share-pill {
+  background: var(--bt-accent-soft) !important;
+  color: var(--bt-accent) !important;
+  border: 1px solid rgba(0, 128, 105, 0.22) !important;
+  box-shadow: none !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.icon-pill,
+.bimi-profile-btn {
+  background: var(--bt-subtle) !important;
+  color: var(--bt-text) !important;
+  border: 1px solid var(--bt-border) !important;
+  box-shadow: none !important;
+}
+
+/* Primary Buttons — crisp WhatsApp emerald, zero flashy gradients */
+.btn-teal,
+.btn-blue {
+  background: var(--bt-accent) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+}
+
+.btn-teal:active,
+.btn-blue:active {
+  background: var(--bt-accent-dark) !important;
+}
+
+.btn-outline {
+  background: transparent !important;
+  color: var(--bt-text) !important;
+  border: 1px solid var(--bt-border) !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+}
+
+.btn-danger {
+  background: var(--bt-danger) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+}
+
+/* Clean 2-Step Onboarding Card */
+.bt-auth-shell {
+  background: var(--bt-bg) !important;
+  padding: 18px 16px !important;
+  min-height: calc(100vh - 60px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.bt-auth-card {
+  background: var(--bt-surface) !important;
+  border: 1px solid var(--bt-border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
+  max-width: 420px;
+  width: 100%;
+  padding: 20px !important;
+}
+
+.bt-otp-mode-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--bt-subtle) !important;
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+
+.bt-otp-mode-btn {
+  flex: 1;
+  padding: 9px 10px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--bt-muted) !important;
+  font-weight: 600 !important;
+  font-size: 0.86rem !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.bt-otp-mode-btn.active {
+  background: var(--bt-surface) !important;
+  color: var(--bt-accent) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+}
+
+.bt-form-row input,
+.bt-form-row select,
+.bt-phone-group input,
+.bt-phone-group select {
+  background: var(--bt-subtle) !important;
+  color: var(--bt-text) !important;
+  border: 1px solid var(--bt-border) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+/* Flat, Borderless WhatsApp-Style Chat List & Contacts */
+.bt-app-shell,
+.bt-sidebar,
+.app-page-view {
+  background: var(--bt-bg) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.bt-conv-item,
+.wa-contact-row {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--bt-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 11px 14px !important;
+  margin: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.bt-conv-item:active,
+.wa-contact-row:active,
+.bt-conv-item.active {
+  background: var(--bt-subtle) !important;
+}
+
+.wa-contacts-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.bt-avatar {
+  background: var(--bt-accent-soft) !important;
+  color: var(--bt-accent) !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-weight: 700 !important;
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0;
+}
+
+.wa-contact-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wa-contact-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.wa-contact-name {
+  font-weight: 600;
+  font-size: 0.94rem;
+  color: var(--bt-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wa-contact-sub {
+  font-size: 0.78rem;
+  color: var(--bt-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.wa-contact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.bt-row-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--bt-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bt-row-icon-btn:active {
+  background: var(--bt-accent-soft);
+}
+
+.bt-ver-tick {
+  color: var(--bt-accent);
+  font-size: 0.8rem;
+}
+
+/* Crisp Clean Contacts Header & Search Bar */
+.bt-clean-page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--bt-border);
+  background: var(--bt-surface);
+  position: relative;
+}
+
+.bt-clean-page-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bt-clean-search-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bt-surface);
+  border-bottom: 1px solid var(--bt-border);
+}
+
+.bt-clean-search-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bt-subtle);
+  border-radius: 999px;
+  padding: 0 12px;
+  height: 40px;
+}
+
+.bt-clean-search-input-wrap input {
+  flex: 1;
+  border: none !important;
+  background: transparent !important;
+  color: var(--bt-text) !important;
+  font-size: 0.9rem !important;
+  outline: none !important;
+  padding: 0 !important;
+}
+
+.bt-clean-lang-sel {
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--bt-border);
+  background: var(--bt-subtle);
+  color: var(--bt-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.bt-empty-clean {
+  text-align: center;
+  color: var(--bt-muted);
+  padding: 36px 20px;
+  font-size: 0.9rem;
+}
+
+/* Clean WhatsApp-Style Chat Room & Bubbles (No Heavy Borders Around Images!) */
+.bt-messages {
+  background: var(--bt-canvas) !important;
+}
+
+.bt-msg-bubble {
+  border-radius: 12px !important;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08) !important;
+  border: none !important;
+}
+
+.bt-msg-row.mine .bt-msg-bubble {
+  background: var(--bt-bubble-me) !important;
+  color: var(--bt-text) !important;
+}
+
+.bt-msg-row.theirs .bt-msg-bubble {
+  background: var(--bt-bubble-them) !important;
+  color: var(--bt-text) !important;
+}
+
+.bt-msg-img,
+.bt-msg-bubble img {
+  border: none !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+/* Clean 4-Tab WhatsApp Bottom Navigation */
+.mobile-dyn-nav {
+  background: var(--bt-surface) !important;
+  border-top: 1px solid var(--bt-border) !important;
+  box-shadow: none !important;
+  padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.mdn-btn {
+  background: transparent !important;
+  color: var(--bt-muted) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.mdn-btn.active {
+  background: var(--bt-accent-soft) !important;
+  color: var(--bt-accent) !important;
+  font-weight: 700 !important;
+}
+
+/* Floating Action Button (New Chat / Contacts) */
+.bt-fab {
+  position: fixed;
+  right: 16px;
+  bottom: 76px;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  border: none;
+  box-shadow: 0 4px 14px rgba(0, 128, 105, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 40;
+}
+
+.bt-fab:active {
+  transform: scale(0.96);
+  background: var(--bt-accent-dark);
+}
+
+.bt-app-shell.mobile-chat-open .bt-fab {
+  display: none !important;
+}
+
+/* Clean Single-Slot Toast (No Stacking!) */
+.toast-wrap {
+  top: 64px !important;
+  bottom: auto !important;
+}
+
+.toast {
+  background: #111B21 !important;
+  color: #FFFFFF !important;
+  border-radius: 10px !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  padding: 9px 14px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2) !important;
+  border: none !important;
+}
+
+/* Strict Audio Call Isolation UI (No broken video tiles during Audio Call!) */
+#meetingView.bt-audio-call-mode .video-tile video {
+  display: none !important;
+}
+
+#meetingView.bt-audio-call-mode #dockCamBtn,
+#meetingView.bt-audio-call-mode #btnStudioLight,
+#meetingView.bt-audio-call-mode #lowNetBtn {
+  display: none !important;
+}
+
+#meetingView.bt-audio-call-mode {
+  background: #0B141A !important;
+}
+
+/* Compact Dropdown Menu */
+.bt-clean-dd {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  background: var(--bt-surface);
+  border: 1px solid var(--bt-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  min-width: 190px;
+  padding: 6px;
+  z-index: 90;
+}
+
+.bt-clean-dd button {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: var(--bt-text);
+  font-size: 0.88rem;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-clean-dd button:active,
+.bt-clean-dd button:hover {
+  background: var(--bt-subtle);
+}

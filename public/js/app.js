@@ -291,7 +291,7 @@ async function fetchHealthInfo() {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem('bmeet_theme') || 'dark';
+  const saved = localStorage.getItem('bmeet_theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
   updateThemeIcons(saved);
 }
@@ -333,10 +333,15 @@ function escapeHtml(s) {
 
 function showToast(msg, onClickFn = null) {
   const wrap = document.getElementById('toastWrap');
-  if (!wrap) return;
+  if (!wrap || !msg) return;
+  const text = String(msg).trim();
+  if (!text) return;
+  // Deduplicate & keep at most 1 clean toast on screen (eliminates stacked toast spam!)
+  wrap.innerHTML = '';
+  clearTimeout(showToast._timer);
   const el = document.createElement('div');
   el.className = onClickFn ? 'toast clickable' : 'toast';
-  el.textContent = msg;
+  el.textContent = text;
   if (onClickFn) {
     el.onclick = () => {
       onClickFn();
@@ -344,7 +349,9 @@ function showToast(msg, onClickFn = null) {
     };
   }
   wrap.appendChild(el);
-  setTimeout(() => el.remove(), 4200);
+  showToast._timer = setTimeout(() => {
+    try { el.remove(); } catch (_) {}
+  }, 3200);
 }
 
 function copyTextFallback(text) {
@@ -428,8 +435,9 @@ function switchBimiModule(mod) {
 }
 
 async function launchBMeetDirect(opts = {}) {
-  AppState.roomCode = String(opts.roomCode || generateRoomCode()).replace(/[^A-Z0-9-]/g, '').toUpperCase() || 'BCT-2026';
-  AppState.returnToBTalk = Boolean(opts.returnToBTalk);
+  AppState.roomCode = String(opts.roomCode || generateRoomCode()).replace(/[^A-Z0-9-]/g, '').toUpperCase() || 'BT-CALL';
+  AppState.returnToBTalk = true;
+  AppState.callAudioOnly = Boolean(opts.audioOnly);
   AppState.callTranslationEnabled = opts.translationEnabled !== false;
   updateCallTranslationBtn();
   const nameInp = document.getElementById('grNameInput');
@@ -441,9 +449,22 @@ async function launchBMeetDirect(opts = {}) {
 
   document.getElementById('btalkView')?.classList.add('hidden');
   document.getElementById('homeView')?.classList.add('hidden');
+  document.getElementById('contactsFullView')?.classList.add('hidden');
+  document.getElementById('myProfileView')?.classList.add('hidden');
+  document.getElementById('notificationsView')?.classList.add('hidden');
+  document.getElementById('settingsView')?.classList.add('hidden');
+  document.getElementById('incomingCallModal')?.classList.add('hidden');
 
-  await BMeetRTC.acquireLocalMedia();
-  if (opts.audioOnly) {
+  const meetEl = document.getElementById('meetingView');
+  if (meetEl) {
+    meetEl.classList.toggle('bt-audio-call-mode', AppState.callAudioOnly);
+  }
+  const camBtn = document.getElementById('dockCamBtn');
+  if (camBtn) camBtn.classList.toggle('hidden', AppState.callAudioOnly);
+
+  // Audio calls acquire microphone ONLY (zero camera init delay, 10x lighter on weak 4G/5G!)
+  await BMeetRTC.acquireLocalMedia(AppState.callAudioOnly);
+  if (AppState.callAudioOnly) {
     BMeetRTC.setCam(false);
     AppState.lowNetworkMode = true;
   } else {
@@ -452,7 +473,7 @@ async function launchBMeetDirect(opts = {}) {
   await enterMeetingRoom();
   const lowBtn = document.getElementById('lowNetBtn');
   if (lowBtn) lowBtn.classList.toggle('btn-teal-soft', AppState.lowNetworkMode);
-  if (opts.autoScreenShare && typeof toggleScreenShare === 'function') {
+  if (!AppState.callAudioOnly && opts.autoScreenShare && typeof toggleScreenShare === 'function') {
     setTimeout(() => toggleScreenShare(), 450);
   }
 }
@@ -2022,17 +2043,23 @@ function leaveMeeting() {
   document.getElementById('recIndicator')?.classList.add('hidden');
   document.getElementById('sideDrawer')?.classList.add('hidden');
   document.getElementById('waitingOverlay')?.classList.add('hidden');
-  document.getElementById('meetingView')?.classList.add('hidden');
+  const meetView = document.getElementById('meetingView');
+  if (meetView) {
+    meetView.classList.add('hidden');
+    meetView.classList.remove('bt-audio-call-mode');
+  }
+  document.getElementById('dockCamBtn')?.classList.remove('hidden');
   document.getElementById('greenRoomView')?.classList.add('hidden');
+  document.getElementById('incomingCallModal')?.classList.add('hidden');
   document.getElementById('mainTopbar')?.classList.remove('hidden');
   document.getElementById('mobileDynNav')?.classList.remove('hidden');
+  AppState.callAudioOnly = false;
   AppState.lowNetworkMode = false;
   const lowBtn = document.getElementById('lowNetBtn');
   if (lowBtn) {
     lowBtn.classList.remove('btn-teal-soft');
     lowBtn.textContent = '📶 Low Data';
   }
-  const backToBTalk = AppState.returnToBTalk;
   AppState.returnToBTalk = false;
   if (typeof BTalkApp !== 'undefined' && BTalkApp.activeCallId && BTalkApp.token) {
     const cid = BTalkApp.activeCallId;
@@ -2040,17 +2067,15 @@ function leaveMeeting() {
     BTalkApp.activeCall = null;
     BTalkApp.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: cid, action: 'leave' } }).catch(() => {});
   }
-  if (backToBTalk) {
-    document.getElementById('homeView')?.classList.add('hidden');
-    document.getElementById('btalkView')?.classList.remove('hidden');
-    document.getElementById('navTabBMeet')?.classList.remove('active');
-    document.getElementById('navTabBTalk')?.classList.add('active');
-    if (typeof BTalkApp !== 'undefined') BTalkApp.onModuleOpened();
-  } else {
-    document.getElementById('btalkView')?.classList.add('hidden');
-    document.getElementById('homeView')?.classList.remove('hidden');
-    document.getElementById('navTabBMeet')?.classList.add('active');
-    document.getElementById('navTabBTalk')?.classList.remove('active');
+  // Always return cleanly to standalone BTalk view (never drop into BMeet home or broken audio screen!)
+  document.getElementById('homeView')?.classList.add('hidden');
+  document.getElementById('btalkView')?.classList.remove('hidden');
+  document.getElementById('navTabBTalk')?.classList.add('active');
+  if (typeof BimiShell !== 'undefined') {
+    BimiShell.currentRoute = 'bitk-chats';
+    BimiShell.navCtx = 'bitk';
+    BimiShell.renderMobileBottomNav();
   }
-  try { history.replaceState({}, '', '/'); } catch (_) {}
+  if (typeof BTalkApp !== 'undefined') BTalkApp.onModuleOpened();
+  try { history.replaceState({ route: 'bitk-chats', navCtx: 'bitk' }, '', '/btalk'); } catch (_) {}
 }

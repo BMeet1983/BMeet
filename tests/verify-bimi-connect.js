@@ -74,11 +74,12 @@ async function run() {
 
     const homeHtml = await req('GET', '/');
     assert.strictEqual(homeHtml.status, 200);
-    assert.ok(homeHtml.raw.includes('navTabBMeet') && homeHtml.raw.includes('navTabBTalk') && homeHtml.raw.includes('topProfileBtn'));
+    assert.ok(!homeHtml.raw.includes('navTabBMeet') && homeHtml.raw.includes('navTabBTalk') && homeHtml.raw.includes('topProfileBtn'));
+    assert.ok(homeHtml.raw.includes('btalk-clean.css') && homeHtml.raw.includes('incAcceptAudioBtn') && homeHtml.raw.includes('incAcceptVideoBtn'));
 
     const roomSpa = await req('GET', '/room/BCT-2026');
     assert.strictEqual(roomSpa.status, 200);
-    assert.ok(roomSpa.raw.includes('BMeet &amp; BTalk'));
+    assert.ok(roomSpa.raw.includes('BTalk'));
 
     const logoRes = await req('GET', '/bimi-btalk-logo.jpg');
     assert.strictEqual(logoRes.status, 200);
@@ -490,17 +491,17 @@ async function run() {
     assert.strictEqual(swRes.status, 200);
     assert.strictEqual(swRes.headers['service-worker-allowed'], '/');
     assert.ok((swRes.headers['cache-control'] || '').includes('no-store'));
-    assert.ok(/bmeet-btalk-v\d+/.test(swRes.raw));
+    assert.ok(/(?:bmeet-)?btalk-v\d+/.test(swRes.raw));
 
     const nativeContactsJs = await req('GET', '/js/native-contacts.js');
     assert.strictEqual(nativeContactsJs.status, 200);
     assert.ok((nativeContactsJs.headers['cache-control'] || '').includes('no-store'));
     assert.ok(nativeContactsJs.raw.includes('navigator.contacts.select'));
 
-    for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/b2m', '/b2b', '/bmeet', '/btalk', '/bmit', '/bitk']) {
+    for (const p of ['/admin', '/admin/login', '/contacts', '/settings', '/notifications', '/btalk']) {
       const r = await req('GET', p);
       assert.strictEqual(r.status, 200, `Expected 200 for ${p}`);
-      assert.ok(r.raw.includes('BMeet &amp; BTalk'));
+      assert.ok(r.raw.includes('BTalk'));
     }
 
     assert.ok(homeHtml.raw.includes('mobileDynNav'));
@@ -930,17 +931,62 @@ async function run() {
     assert.strictEqual(savedDirect.json.conversation.savedContactId, savedOnly.json.contact.id);
     assert.strictEqual(savedDirect.json.conversation.title, 'Ramesh Vendor');
 
-    // Verify AI chat panel, 6-language chooser, floating AI button & clean Call/More dropdowns in HTML
+    // Verify clean standalone BTalk UI elements & dropdowns
     assert.ok(
       homeHtml.raw.includes('btAiChatPanel') &&
       homeHtml.raw.includes('btAiLangChooser') &&
-      homeHtml.raw.includes('wa-ai-fab') &&
+      homeHtml.raw.includes('bt-fab') &&
       homeHtml.raw.includes('btCallDropdownMenu') &&
       homeHtml.raw.includes('btChatMoreMenu')
     );
 
     console.log('PASS [15/15] BTalk Multilingual AI Assistant, Saved-Contact Direct Chat & Clean WhatsApp Dropdown UI');
-    console.log('\nALL 15 END-TO-END SUITES PASSED SUCCESSFULLY!');
+
+    // Suite 16: Verify v4.0 Saved-Contact Auto-Linking + 2-Way Message & Call Sync Delivery!
+    const lateOtpReq = await req('POST', '/api/btalk/auth/otp-request', { mode: 'phone', countryCode: '+91', phone: '9123456780' });
+    assert.strictEqual(lateOtpReq.status, 200);
+    const lateOtpVer = await req('POST', '/api/btalk/auth/otp-verify', {
+      otpId: lateOtpReq.json.otpId,
+      countryCode: '+91',
+      phone: '9123456780',
+      otp: lateOtpReq.json.demoOtp
+    });
+    assert.strictEqual(lateOtpVer.status, 200);
+    const lateComplete = await req('POST', '/api/btalk/auth/otp-complete', {
+      verificationToken: lateOtpVer.json.verificationToken,
+      displayName: 'Ramesh Live',
+      fullName: 'Ramesh Live',
+      speakLang: 'bn',
+      listenLang: 'bn',
+      dpdpConsent: true
+    });
+    assert.strictEqual(lateComplete.status, 201);
+    const rameshTok = lateComplete.json.token;
+
+    // Now User 1 sends a message in the PREVIOUSLY solo saved-contact chat -> must auto-link & deliver to Ramesh!
+    const sendAutoLinked = await req('POST', '/api/btalk/messages/send', {
+      conversationId: savedDirect.json.conversation.id,
+      kind: 'text',
+      text: 'Hello Ramesh! Instant delivery check!'
+    }, tok1);
+    assert.strictEqual(sendAutoLinked.status, 201);
+
+    const rameshSync = await req('GET', `/api/btalk/sync?convId=${encodeURIComponent(savedDirect.json.conversation.id)}`, null, rameshTok);
+    assert.strictEqual(rameshSync.status, 200);
+    assert.ok(rameshSync.json.activeMessages.some((m) => m.text.includes('Instant delivery check')));
+
+    // Start Audio Call in that auto-linked chat -> Ramesh receives ringing call via /api/btalk/sync immediately!
+    const callAutoLinked = await req('POST', '/api/btalk/calls/start', {
+      conversationId: savedDirect.json.conversation.id,
+      mode: 'voice'
+    }, tok1);
+    assert.strictEqual(callAutoLinked.status, 201);
+    const rameshCallSync = await req('GET', '/api/btalk/sync', null, rameshTok);
+    assert.strictEqual(rameshCallSync.status, 200);
+    assert.ok(rameshCallSync.json.incomingCalls.some((c) => c.call.id === callAutoLinked.json.call.id && c.call.mode === 'voice'));
+
+    console.log('PASS [16/16] BTalk v4.0 Auto-Linked Saved-Contact Delivery, /api/btalk/sync & Incoming Call Delivery');
+    console.log('\nALL 16 END-TO-END SUITES PASSED SUCCESSFULLY!');
   } finally {
     child.kill();
     try { if (fs.existsSync(TMP_DB)) fs.unlinkSync(TMP_DB); } catch (_) {}

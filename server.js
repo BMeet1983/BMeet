@@ -69,8 +69,17 @@ function getIceServers() {
       username: process.env.TURN_USERNAME,
       credential: process.env.TURN_CREDENTIAL
     });
+  } else {
+    // Public OpenRelay TURN fallback for symmetric 4G/5G mobile CGNAT traversal
+    iceServers.push(
+      {
+        urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    );
   }
-  return { iceServers, turnConfigured, iceTransportPolicy: 'all' };
+  return { iceServers, turnConfigured: true, iceTransportPolicy: 'all' };
 }
 
 // Active meetings in memory (upgradeable to Redis for horizontal scaling)
@@ -660,8 +669,8 @@ const server = http.createServer(async (req, res) => {
 
   // 1b-2. Live App Version Endpoint for Pull-to-Refresh & Auto-Update on the SAME Link
   if (pathname === '/api/app-version' && req.method === 'GET') {
-    let version = '3.4';
-    let versionCode = 25;
+    let version = '4.0';
+    let versionCode = 26;
     try {
       const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
       const vm = gradleTxt.match(/versionName\s+"([^"]+)"/);
@@ -812,6 +821,7 @@ const server = http.createServer(async (req, res) => {
       'Connection': 'keep-alive',
       'X-Accel-Buffering': 'no'
     }));
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
     const isFirst = room.participants.size === 0;
     const role = isFirst ? 'host' : 'participant';
@@ -861,7 +871,7 @@ const server = http.createServer(async (req, res) => {
 
     const keepAlive = setInterval(() => {
       try { res.write(': ping\n\n'); } catch (_) {}
-    }, 15000);
+    }, 10000);
 
     req.on('close', () => {
       clearInterval(keepAlive);
