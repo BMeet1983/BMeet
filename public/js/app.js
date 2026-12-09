@@ -2382,6 +2382,26 @@ function shareViaEmailOrSms() {
   window.open(`sms:?body=${encodeURIComponent(text)}`, '_blank');
 }
 
+function toggleInCallWriteBar() {
+  const bar = document.getElementById('btInCallWriteBar');
+  const btn = document.getElementById('btnCallTypeToggle');
+  if (!bar) return;
+  const opening = bar.classList.contains('hidden');
+  bar.classList.toggle('hidden', !opening);
+  btn?.classList.toggle('active', opening);
+  if (opening) {
+    setTimeout(() => document.getElementById('btInCallWriteInput')?.focus(), 60);
+  }
+}
+
+function exitCallNoAnswerToCalls() {
+  document.getElementById('btCallNoAnswerOverlay')?.classList.add('hidden');
+  leaveMeeting();
+  if (typeof BimiShell !== 'undefined') {
+    BimiShell.navigate('bitk-calls', { navCtx: 'bitk' });
+  }
+}
+
 function showCallNoAnswerScreen() {
   stopCallRingbackTone();
   try { window.BMeetNativeVoice?.setCallAudioMode?.(false, false); } catch (_) {}
@@ -2391,6 +2411,7 @@ function showCallNoAnswerScreen() {
     try { AppState.sse.close(); } catch (_) {}
     AppState.sse = null;
   }
+  document.getElementById('meetingView')?.classList.remove('bt-controls-hidden');
   const ov = document.getElementById('btCallNoAnswerOverlay');
   const nm = document.getElementById('btNoAnswerName');
   const av = document.getElementById('btNoAnswerAvatar');
@@ -2398,7 +2419,11 @@ function showCallNoAnswerScreen() {
   const title = AppState.callTitle || 'BTalk Call';
   if (nm) nm.textContent = title;
   if (av) av.textContent = typeof getInitials === 'function' ? getInitials(title) : 'BT';
-  if (sub) sub.textContent = AppState.callAudioOnly ? '📞 অডিও কল রিসিভ হয়নি · Missed Call' : '📹 ভিডিও কল রিসিভ হয়নি · Missed Video Call';
+  if (sub) {
+    sub.textContent = AppState.callAudioOnly
+      ? (typeof tSite === 'function' ? `📞 ${tSite('noAnswerSub')}` : '📞 No answer · Missed Call')
+      : (typeof tSite === 'function' ? `📹 ${tSite('missedVideoCallLbl')}` : '📹 No answer · Missed Video Call');
+  }
   ov?.classList.remove('hidden');
 }
 

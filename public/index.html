@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="BTalk">
-  <link rel="stylesheet" href="/styles.css?v=5.3">
-  <link rel="stylesheet" href="/css/btalk.css?v=5.3">
-  <link rel="stylesheet" href="/css/shell.css?v=5.3">
-  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.3">
+  <link rel="stylesheet" href="/styles.css?v=5.4">
+  <link rel="stylesheet" href="/css/btalk.css?v=5.4">
+  <link rel="stylesheet" href="/css/shell.css?v=5.4">
+  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.4">
 </head>
 <body class="app-flavor-btalk">
 
@@ -720,11 +720,28 @@
     </aside>
   </div>
 
-  <!-- Bottom Floating Glass Control Dock (Auto-hides cleanly on video tap!) -->
+  <!-- BTalk Unanswered / 40s Timeout Screen (BOTH Audio & Video Call: Exit ✕ vs Call Again 📞) -->
+  <div id="btCallNoAnswerOverlay" class="bt-no-answer-overlay hidden" role="dialog" aria-modal="true" aria-label="Call Not Answered">
+    <div class="bt-no-answer-card">
+      <div class="bt-no-answer-avatar" id="btNoAnswerAvatar">BT</div>
+      <h3 id="btNoAnswerName">BTalk Call</h3>
+      <p id="btNoAnswerSub" data-i18n="noAnswerSub">No answer · Missed Call</p>
+      <div class="bt-no-answer-actions">
+        <button type="button" class="bt-no-ans-btn close" onclick="exitCallNoAnswerToCalls()" data-i18n-aria="exitBtn" aria-label="Exit">
+          <span>✕</span><small data-i18n="exitBtn">Exit</small>
+        </button>
+        <button type="button" class="bt-no-ans-btn recall" onclick="recallLastUnansweredCall()" data-i18n-aria="callAgainBtn" aria-label="Call Again">
+          <span>📞</span><small data-i18n="callAgainBtn">Call Again</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Floating Glass Control Dashboard (Stacked Vertically — Red End Call Button ALWAYS 100% Visible!) -->
   <footer class="meet-dock" id="meetDock">
-    <!-- Clean Minimal In-Call Writing Bar (Language Dropdown + Message Input -> Spoken & Translated Live!) -->
-    <div class="bt-incall-write-bar" id="btInCallWriteBar" onclick="event.stopPropagation()">
-      <select id="btInCallWriteLang" class="bt-incall-lang-dd" onchange="onCallMsgLangChanged(this.value)" aria-label="Writing Language" title="কোন ভাষায় লিখবেন">
+    <!-- Collapsible In-Call Writing Bar (Hidden by default; toggles cleanly above dashboard when user taps Type!) -->
+    <div class="bt-incall-write-bar hidden" id="btInCallWriteBar" onclick="event.stopPropagation()">
+      <select id="btInCallWriteLang" class="bt-incall-lang-dd" onchange="onCallMsgLangChanged(this.value)" aria-label="Writing Language">
         <option value="bn">🌐 বাংলা</option>
         <option value="hi">🌐 हिन्दी</option>
         <option value="en">🌐 EN</option>
@@ -740,43 +757,24 @@
         <option value="fr">🌐 FR</option>
         <option value="ar">🌐 AR</option>
       </select>
-      <input type="text" id="btInCallWriteInput" placeholder="লিখুন..." onkeydown="if(event.key==='Enter') sendInCallQuickWrite()">
+      <input type="text" id="btInCallWriteInput" data-i18n-ph="inCallWritePh" placeholder="Type message..." onkeydown="if(event.key==='Enter') sendInCallQuickWrite()">
       <button type="button" class="bt-incall-send-btn" onclick="sendInCallQuickWrite()" aria-label="Send">➤</button>
     </div>
-    <!-- BTalk Unanswered / 40s Timeout Recall Overlay (Close ✕ vs Recall 📞) -->
-    <div id="btCallNoAnswerOverlay" class="bt-no-answer-overlay hidden">
-      <div class="bt-no-answer-card">
-        <div class="bt-no-answer-avatar" id="btNoAnswerAvatar">BT</div>
-        <h3 id="btNoAnswerName">BTalk Call</h3>
-        <p id="btNoAnswerSub">কল রিসিভ হয়নি · Missed Call</p>
-        <div class="bt-no-answer-actions">
-          <button type="button" class="bt-no-ans-btn close" onclick="leaveMeeting()" aria-label="Close">
-            <span>✕</span><small>বন্ধ</small>
-          </button>
-          <button type="button" class="bt-no-ans-btn recall" onclick="recallLastUnansweredCall()" aria-label="Call Again">
-            <span>📞</span><small>রিকল</small>
-          </button>
-        </div>
-      </div>
-    </div>
 
-    <div class="dock-shell bt-clean-call-dock bt-original-call-board">
-      <!-- Distinctive BTalk Call Control Board (Speaker · Video · Mute · Mode · Share · End) -->
-      <div class="dock-primary">
-        <button class="dock-btn active" id="btnSpeaker" onclick="toggleCallSpeaker()" title="স্পিকার">
-          <span>🔊</span><small>স্পিকার</small>
+    <div class="dock-shell bt-clean-call-dock bt-original-call-board" onclick="event.stopPropagation()">
+      <!-- Row 1: 4 Symmetric Call Dashboard Controls (Works identically for Audio & Video Calls) -->
+      <div class="dock-primary bt-call-dash-grid">
+        <button type="button" class="dock-btn active" id="btnSpeaker" onclick="toggleCallSpeaker()" data-i18n-title="speakerLbl" title="Speaker">
+          <span>🔊</span><small data-i18n="speakerLbl">Speaker</small>
         </button>
-        <button class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" title="ভিডিও">
-          <span>📹</span><small>ভিডিও</small>
+        <button type="button" class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" data-i18n-title="videoLbl" title="Video">
+          <span>📹</span><small data-i18n="videoLbl">Video</small>
         </button>
-        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="মিউট">
-          <span>🎙️</span><small>মিউট</small>
+        <button type="button" class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" data-i18n-title="micLbl" title="Mute">
+          <span>🎙️</span><small data-i18n="micLbl">Mute</small>
         </button>
-        <button class="dock-btn" id="btnCallVoiceAI" onclick="toggleCallLangPanel()" title="মোড / ভয়েস চেঞ্জ">
-          <span>🌐</span><small>মোড</small>
-        </button>
-        <button class="dock-btn" id="btnCallShare" onclick="BTalkApp.openInCallAddParticipantModal()" title="শেয়ার / অ্যাড">
-          <span>↪️</span><small>শেয়ার</small>
+        <button type="button" class="dock-btn" id="btnCallVoiceAI" onclick="toggleCallLangPanel()" data-i18n-title="modeLbl" title="Mode">
+          <span>🌐</span><small data-i18n="modeLbl">Mode</small>
         </button>
         <button class="dock-btn hidden" id="btnScreen" onclick="toggleScreenShare()" title="Present Screen">
           <span>🖥️</span><small>Present</small>
@@ -794,7 +792,7 @@
         </button>
       </div>
 
-      <!-- Hidden secondary BMeet controls (kept for JS reference safety) -->
+      <!-- Hidden secondary controls (kept for JS reference safety) -->
       <div class="dock-secondary hidden" id="dockSecondary">
         <button class="dock-btn" id="btnHand" onclick="toggleRaiseHand()"><span>✋</span></button>
         <button class="dock-btn" id="btnStudioLight" onclick="toggleStudioLight()"><span>✨</span></button>
@@ -803,10 +801,18 @@
         <button class="dock-btn" id="btnTranscriptDock" onclick="openDrawerTab('transcript')"><span>📜</span></button>
       </div>
 
-      <!-- Red End Call Button -->
-      <button class="dock-btn dock-end" onclick="leaveMeeting()" title="কল কাটুন">
-        <span>📞</span><small>কাটুন</small>
-      </button>
+      <!-- Row 2: Share · PROMINENT RED END CALL BUTTON · Type -->
+      <div class="bt-call-end-row">
+        <button type="button" class="dock-btn bt-call-sub-btn" id="btnCallShare" onclick="BTalkApp.openInCallAddParticipantModal()" data-i18n-title="shareBtn" title="Share">
+          <span>↪️</span><small data-i18n="shareBtn">Share</small>
+        </button>
+        <button type="button" class="dock-btn dock-end bt-big-red-end-btn" id="btnEndCallMain" onclick="leaveMeeting()" data-i18n-title="endCallLbl" data-i18n-aria="endCallLbl" title="End Call" aria-label="End Call">
+          <span class="bt-end-ico">📞</span><strong data-i18n="endCallBtnLbl">End Call</strong>
+        </button>
+        <button type="button" class="dock-btn bt-call-sub-btn" id="btnCallTypeToggle" onclick="toggleInCallWriteBar()" data-i18n-title="inCallTypeLbl" title="Type">
+          <span>✍️</span><small data-i18n="inCallTypeLbl">Type</small>
+        </button>
+      </div>
     </div>
   </footer>
 </section>
@@ -2350,14 +2356,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=5.3"></script>
-<script src="/js/android-app.js?v=5.3"></script>
-<script src="/js/i18n.js?v=5.3"></script>
-<script src="/js/webrtc.js?v=5.3"></script>
-<script src="/js/voice-ai.js?v=5.3"></script>
-<script src="/js/native-contacts.js?v=5.3"></script>
-<script src="/js/app.js?v=5.3"></script>
-<script src="/js/btalk.js?v=5.3"></script>
-<script src="/js/shell.js?v=5.3"></script>
+<script src="/flavor.js?v=5.4"></script>
+<script src="/js/android-app.js?v=5.4"></script>
+<script src="/js/i18n.js?v=5.4"></script>
+<script src="/js/webrtc.js?v=5.4"></script>
+<script src="/js/voice-ai.js?v=5.4"></script>
+<script src="/js/native-contacts.js?v=5.4"></script>
+<script src="/js/app.js?v=5.4"></script>
+<script src="/js/btalk.js?v=5.4"></script>
+<script src="/js/shell.js?v=5.4"></script>
 </body>
 </html>

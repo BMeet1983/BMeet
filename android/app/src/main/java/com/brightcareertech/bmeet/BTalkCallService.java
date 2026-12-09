@@ -312,15 +312,16 @@ public class BTalkCallService extends Service {
                 if (changed) saveSeenSet(prefs, KEY_SEEN_MSGS, seenMsgs);
             }
 
-            // 4. App Update Notification (Checked every 15 minutes; never duplicates same versionCode!)
+            // 4. App Update Notification (Checks GitHub public/version.json + sync appUpdate every 15m; never duplicates!)
             long now = System.currentTimeMillis();
             if (notificationsOn && (now - lastUpdateCheckAt) > 15L * 60L * 1000L) {
                 lastUpdateCheckAt = now;
-                JSONObject upd = json.optJSONObject("appUpdate");
+                JSONObject upd = fetchPublicVersionJson();
+                if (upd == null) upd = json.optJSONObject("appUpdate");
                 if (upd != null) {
                     int remoteVerCode = upd.optInt("versionCode", 0);
                     String remoteVer = upd.optString("version", "");
-                    String dlUrl = upd.optString("downloadUrl", "");
+                    String dlUrl = upd.optString("downloadUrl", "https://btalk-bctpl.netlify.app/download/btalk.apk");
                     int localVerCode = getLocalVersionCode();
                     int alreadyNotified = prefs.getInt(KEY_NOTIFIED_UPDATE_VER, 0);
                     if (remoteVerCode > localVerCode && remoteVerCode > alreadyNotified) {
@@ -332,6 +333,28 @@ public class BTalkCallService extends Service {
         } catch (Exception ignored) {
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    private JSONObject fetchPublicVersionJson() {
+        HttpURLConnection vConn = null;
+        try {
+            URL url = new URL("https://raw.githubusercontent.com/BMeet1983/BMeet/main/public/version.json?t=" + System.currentTimeMillis());
+            vConn = (HttpURLConnection) url.openConnection();
+            vConn.setRequestMethod("GET");
+            vConn.setConnectTimeout(4000);
+            vConn.setReadTimeout(4000);
+            if (vConn.getResponseCode() != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(vConn.getInputStream()))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            return new JSONObject(sb.toString());
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (vConn != null) vConn.disconnect();
         }
     }
 

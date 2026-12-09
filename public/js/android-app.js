@@ -12,7 +12,8 @@ const BMeetAndroid = {
   DEFAULT_EMULATOR_URL: 'https://btalk-bctpl.netlify.app',
   DEFAULT_CLOUD_URL: 'https://btalk-bctpl.netlify.app',
   DEFAULT_LAN_URL: 'https://btalk-bctpl.netlify.app',
-  APP_VERSION: '5.3',
+  APP_VERSION: '5.4',
+  PUBLIC_VERSION_JSON_URL: 'https://raw.githubusercontent.com/BMeet1983/BMeet/main/public/version.json',
   PUBLIC_BMEET_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BMeet-latest.apk',
   PUBLIC_BTALK_APK_URL: 'https://github.com/BMeet1983/BMeet/raw/main/releases/BTalk-latest.apk',
   _lastBackPressAt: 0,
@@ -164,19 +165,32 @@ const BMeetAndroid = {
   async checkForLiveUpdate(silent = false) {
     try {
       const base = this.isNative() ? this.getServerUrl() : '';
-      const r = await fetch(`${base}/api/app-version?t=${Date.now()}`, { cache: 'no-store' });
-      if (!r.ok) return false;
-      const info = await r.json();
-      if (!info?.version) return false;
-      this._latestServerInfo = info;
-      const curParts = String(this.APP_VERSION || '0').split('.').map(Number);
-      const srvParts = String(info.version || '0').split('.').map(Number);
-      const isNewer = (srvParts[0] || 0) > (curParts[0] || 0)
-        || ((srvParts[0] || 0) === (curParts[0] || 0) && (srvParts[1] || 0) > (curParts[1] || 0));
+      const sources = [
+        `${this.PUBLIC_VERSION_JSON_URL}?t=${Date.now()}`,
+        `${base}/api/app-version?t=${Date.now()}`
+      ];
+      let bestInfo = null;
+      const verNum = (v) => {
+        const p = String(v || '0').split('.').map(Number);
+        return (p[0] || 0) * 1000 + (p[1] || 0);
+      };
+      for (const srcUrl of sources) {
+        try {
+          const r = await fetch(srcUrl, { cache: 'no-store' });
+          if (!r.ok) continue;
+          const d = await r.json();
+          if (d?.version && (!bestInfo || verNum(d.version) > verNum(bestInfo.version))) {
+            bestInfo = d;
+          }
+        } catch (_) {}
+      }
+      if (!bestInfo?.version) return false;
+      this._latestServerInfo = bestInfo;
+      const isNewer = verNum(bestInfo.version) > verNum(this.APP_VERSION);
       if (isNewer) {
         const banner = document.getElementById('btAutoUpdateBanner');
         const txt = document.getElementById('btAutoUpdateText');
-        if (txt) txt.textContent = `✨ New Update Ready (v${info.version}) — Tap to Update!`;
+        if (txt) txt.textContent = `✨ BTalk v${bestInfo.version} Update Ready — Tap to Update!`;
         if (banner) banner.classList.remove('hidden');
         return true;
       } else if (!silent && typeof showToast === 'function') {

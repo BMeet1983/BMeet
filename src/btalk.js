@@ -1685,8 +1685,8 @@ function createBTalkModule(deps) {
         unreadMessages,
         missedCalls,
         appUpdate: {
-          version: '5.3',
-          versionCode: 39,
+          version: '5.4',
+          versionCode: 40,
           downloadUrl: 'https://btalk-bctpl.netlify.app/download/btalk.apk'
         }
       });
