@@ -811,3 +811,585 @@ body.bt-in-chat-room .bt-composer-wrap {
   background: var(--bt-surface) !important;
   border-top: 1px solid var(--bt-border) !important;
 }
+
+/* ==================== BTALK v5.0: FULL-SCREEN SWIPE INCOMING CALL SCREEN ==================== */
+.bt-inc-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at 50% 25%, #0D3B32 0%, #09151C 58%, #050B0F 100%);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(44px + env(safe-area-inset-top, 0px)) 20px calc(38px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.bt-inc-fullscreen.hidden {
+  display: none !important;
+}
+
+.bt-inc-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  z-index: 2;
+}
+
+.bt-inc-badge {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #6EE7B7;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(110, 231, 183, 0.25);
+  padding: 6px 16px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.bt-inc-avatar-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 18px 0 8px;
+}
+
+.bt-inc-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(16, 185, 129, 0.45);
+  animation: btIncPulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.bt-inc-pulse-ring.r2 {
+  animation-delay: 0.85s;
+}
+
+@keyframes btIncPulse {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+.bt-inc-avatar {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #00A884, #0F766E);
+  color: #FFFFFF;
+  font-size: 2.5rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+
+.bt-inc-caller-name {
+  margin: 4px 0 0;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #FFFFFF;
+  letter-spacing: -0.01em;
+}
+
+.bt-inc-status-text {
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+
+.bt-inc-bottom {
+  width: 100%;
+  max-width: 360px;
+  z-index: 2;
+}
+
+.bt-inc-swipe-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.bt-inc-swipe-arrows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0.65;
+  color: #6EE7B7;
+  font-size: 1.25rem;
+  animation: btSwipeFloat 1.4s ease-in-out infinite;
+}
+
+@keyframes btSwipeFloat {
+  0%, 100% { transform: translateY(4px); opacity: 0.45; }
+  50% { transform: translateY(-6px); opacity: 1; }
+}
+
+.bt-inc-swipe-hint {
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.bt-inc-swipe-track {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 10px 14px;
+}
+
+.bt-inc-circle-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.bt-inc-circle-btn .bt-inc-ico { font-size: 1.25rem; line-height: 1; }
+.bt-inc-circle-btn small { font-size: 0.68rem; font-weight: 700; }
+.bt-inc-circle-btn.decline { background: #EF4444; }
+.bt-inc-circle-btn.accept { background: #10B981; }
+.bt-inc-circle-btn.accept.video { background: #0EA5E9; }
+
+.bt-inc-swipe-handle {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #22C55E, #059669);
+  color: #FFFFFF;
+  font-size: 1.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 8px rgba(34, 197, 94, 0.22), 0 10px 24px rgba(0, 0, 0, 0.4);
+  cursor: grab;
+  touch-action: none;
+}
+
+.bt-inc-swipe-handle.swiping-accept {
+  background: #10B981;
+  box-shadow: 0 0 0 14px rgba(16, 185, 129, 0.35);
+}
+
+.bt-inc-swipe-handle.swiping-decline {
+  background: #EF4444;
+  box-shadow: 0 0 0 14px rgba(239, 68, 68, 0.35);
+}
+
+/* ==================== BTALK v5.0: 1-ON-1 FULL-SCREEN PiP VIDEO CALL + TAP-TO-HIDE ==================== */
+#meetingView.bt-audio-call-mode .bt-video-only-ctrl {
+  display: none !important;
+}
+
+#meetingView.bt-clean-call-view .stage-area {
+  position: relative !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+#meetingView.bt-clean-call-view .bt-call-topbar {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30 !important;
+  background: linear-gradient(180deg, rgba(11, 20, 26, 0.88) 0%, rgba(11, 20, 26, 0.35) 100%) !important;
+  border-bottom: none !important;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#meetingView.bt-clean-call-view .meet-dock {
+  position: absolute !important;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 30 !important;
+  background: linear-gradient(0deg, rgba(11, 20, 26, 0.92) 0%, rgba(11, 20, 26, 0.3) 82%, transparent 100%) !important;
+  border-top: none !important;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* Tap anywhere on video -> Hide ALL controls cleanly so ONLY full face/video remains! */
+#meetingView.bt-controls-hidden .bt-call-topbar {
+  opacity: 0 !important;
+  transform: translateY(-100%) !important;
+  pointer-events: none !important;
+}
+
+#meetingView.bt-controls-hidden .meet-dock {
+  opacity: 0 !important;
+  transform: translateY(100%) !important;
+  pointer-events: none !important;
+}
+
+#meetingView.bt-controls-hidden .tile-footer,
+#meetingView.bt-controls-hidden #subtitlesBox {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 1-on-1 PiP Video Grid: Full-Screen Main + Small Floating Corner Preview (Tap mini to swap!) */
+#videoGrid.bt-pip-mode {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-main {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  z-index: 1 !important;
+  background: #000000 !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-main video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+#meetingView.bt-video-fit-mode #videoGrid.bt-pip-mode .video-tile.pip-main video,
+#meetingView.bt-video-fit-mode #videoGrid .video-tile video {
+  object-fit: contain !important;
+  background: #000000 !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-mini {
+  position: absolute !important;
+  top: 74px !important;
+  right: 14px !important;
+  width: 108px !important;
+  height: 152px !important;
+  border-radius: 14px !important;
+  border: 2px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+  z-index: 20 !important;
+  cursor: pointer !important;
+  background: #111B21 !important;
+  transition: top 0.25s ease, transform 0.2s ease;
+}
+
+#meetingView.bt-controls-hidden #videoGrid.bt-pip-mode .video-tile.pip-mini {
+  top: 18px !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-mini video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-mini .tile-footer {
+  display: none !important;
+}
+
+#videoGrid.bt-pip-mode .video-tile.pip-mini .big-avatar {
+  width: 48px !important;
+  height: 48px !important;
+  font-size: 1.1rem !important;
+}
+
+/* Clean Minimal In-Call Bottom Writing Bar */
+.bt-incall-write-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 480px;
+  width: calc(100% - 24px);
+  margin: 0 auto 8px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 4px 6px 4px 8px;
+  backdrop-filter: blur(8px);
+}
+
+.bt-incall-lang-dd {
+  background: rgba(0, 0, 0, 0.35);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 5px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  max-width: 96px;
+}
+
+.bt-incall-lang-dd option {
+  background: #111B21;
+  color: #FFFFFF;
+}
+
+.bt-incall-write-bar input {
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  font-size: 0.88rem !important;
+  padding: 4px 6px !important;
+  outline: none !important;
+}
+
+.bt-incall-write-bar input::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.bt-incall-send-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #00A884;
+  color: #FFFFFF;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bt-call-pill-btn.active {
+  background: #00A884 !important;
+  border-color: #00A884 !important;
+}
+
+/* ==================== CHAT COMPOSER INLINE VOICE TYPING & VOICE MESSAGE LANGUAGE DROPDOWNS ==================== */
+.bt-msg-input-shell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  background: var(--bt-subtle);
+  border: 1px solid var(--bt-border);
+  border-radius: 999px;
+  padding: 0 6px 0 14px;
+  height: 44px;
+  gap: 4px;
+}
+
+.bt-msg-input-shell input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  height: 100% !important;
+  font-size: 0.95rem !important;
+  color: var(--bt-text) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.bt-inline-dictate-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--bt-muted);
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bt-inline-dictate-btn.dictating {
+  background: #FEE2E2;
+  color: #DC2626;
+  animation: btIncPulse 1.2s infinite;
+}
+
+.bt-voice-rec-lang-dd {
+  background: var(--bt-surface);
+  color: var(--bt-text);
+  border: 1px solid var(--bt-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.bt-voice-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bt-voice-play-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bt-voice-audio-el {
+  max-width: 210px;
+  height: 36px;
+}
+
+.bt-voice-lang-row {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+}
+
+.bt-voice-msg-lang-dd {
+  background: rgba(0, 128, 105, 0.1);
+  color: var(--bt-accent);
+  border: 1px solid rgba(0, 128, 105, 0.28);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ==================== CHAT VIDEO EXPAND & FULL-SCREEN LIGHTBOX (ZOOM + ROTATE) ==================== */
+.bt-att-video-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 240px;
+}
+
+.bt-vid-expand-btn {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bt-vid-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #000000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.bt-vid-lightbox.hidden {
+  display: none !important;
+}
+
+.bt-vid-lb-top {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+
+.bt-vid-lb-btn {
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bt-vid-lb-btn.close {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: transparent;
+}
+
+.bt-vid-lb-video {
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  object-fit: contain;
+  transition: transform 0.25s ease;
+}
+
+.bt-vid-lightbox.lb-zoom-fill .bt-vid-lb-video {
+  object-fit: cover;
+}
+
+/* Simple Minimal Missed Call Row in Chat (No bulky card!) */
+.bt-simple-call-log {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #DC2626;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Subtle Monochrome Inline Language Dropdown inside Message Composer */
+.bt-inline-lang-dd {
+  border: none !important;
+  background: transparent !important;
+  color: var(--bt-muted) !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  padding: 0 2px !important;
+  margin-right: 2px;
+  outline: none !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 46px;
+}

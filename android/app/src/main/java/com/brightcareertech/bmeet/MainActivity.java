@@ -4,9 +4,15 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +20,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -27,6 +34,14 @@ import org.json.JSONObject;
 public class MainActivity extends BridgeActivity {
     private static final int REQ_RECORD_AUDIO = 4091;
     private static final int REQ_CALL_PERMS = 4092;
+    private static final int REQ_NOTIF_PERM = 4093;
+    private static volatile boolean appInForeground = false;
+    private volatile boolean inCallAudioActive = false;
+    private String pendingIncomingCallJson = null;
+
+    public static boolean isAppInForeground() {
+        return appInForeground;
+    }
     private boolean voiceBridgeAdded = false;
     private SpeechRecognizer speechRecognizer = null;
     private TextToSpeech nativeTts = null;
@@ -39,12 +54,71 @@ public class MainActivity extends BridgeActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable restartRunnable = null;
     private Runnable unmuteBeepRunnable = null;
+    private Ringtone incomingRingtone = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0A1F44"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        }
         initNativeTts();
+        handleIncomingCallIntent(getIntent());
+    }
+
+    private void handleIncomingCallIntent(Intent intent) {
+        if (intent == null) return;
+        String json = intent.getStringExtra(BTalkCallService.EXTRA_INCOMING_CALL_JSON);
+        if (json != null && !json.trim().isEmpty()) {
+            intent.removeExtra(BTalkCallService.EXTRA_INCOMING_CALL_JSON);
+            pendingIncomingCallJson = json;
+            BTalkCallService.cancelIncomingCallNotification(this);
+            mainHandler.postDelayed(() -> {
+                if (pendingIncomingCallJson != null) {
+                    String payload = pendingIncomingCallJson;
+                    pendingIncomingCallJson = null;
+                    dispatchJs("__onNativeIncomingCall", payload);
+                }
+            }, 450);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingCallIntent(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        appInForeground = true;
+        BTalkCallService.cancelIncomingCallNotification(this);
+        // Ensure Gboard / Android Keyboard microphone is NEVER blocked by stale call/speech audio mode!
+        if (!inCallAudioActive && !listeningActive) {
+            destroyRecognizer();
+            try {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (am != null && am.getMode() != AudioManager.MODE_NORMAL) {
+                    am.setSpeakerphoneOn(false);
+                    am.setMode(AudioManager.MODE_NORMAL);
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
+    @Override
+    public void onPause() {
+        appInForeground = false;
+        super.onPause();
     }
 
     private void initNativeTts() {
@@ -71,12 +145,10 @@ public class MainActivity extends BridgeActivity {
                 beepMuted = true;
                 am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0);
                 am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0);
-                am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0);
             } else if (!mute && beepMuted) {
                 beepMuted = false;
                 am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0);
                 am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0);
-                am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0);
             }
         } catch (Exception ignored) {}
     }
@@ -273,11 +345,28 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void stopNativeRingtoneInternal() {
+        if (incomingRingtone != null) {
+            try {
+                if (incomingRingtone.isPlaying()) incomingRingtone.stop();
+            } catch (Exception ignored) {}
+            incomingRingtone = null;
+        }
+    }
+
     @Override
     public void onDestroy() {
         listeningActive = false;
         destroyRecognizer();
+        stopNativeRingtoneInternal();
         muteRecognizerBeep(false);
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                am.setSpeakerphoneOn(false);
+                am.setMode(AudioManager.MODE_NORMAL);
+            }
+        } catch (Exception ignored) {}
         if (nativeTts != null) {
             try {
                 nativeTts.stop();
@@ -361,6 +450,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void setCallAudioMode(boolean inCall, boolean speakerOn) {
+            inCallAudioActive = inCall;
             mainHandler.post(() -> {
                 try {
                     AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -369,9 +459,84 @@ public class MainActivity extends BridgeActivity {
                         muteRecognizerBeep(false);
                         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
                         am.setSpeakerphoneOn(speakerOn);
+                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     } else {
                         am.setSpeakerphoneOn(false);
                         am.setMode(AudioManager.MODE_NORMAL);
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void setCallAuth(String token, String serverUrl) {
+            mainHandler.post(() -> {
+                try {
+                    SharedPreferences prefs = getSharedPreferences(BTalkCallService.PREFS_NAME, MODE_PRIVATE);
+                    SharedPreferences.Editor ed = prefs.edit();
+                    if (token == null || token.trim().isEmpty()) {
+                        ed.remove(BTalkCallService.KEY_TOKEN);
+                        ed.apply();
+                        stopService(new Intent(MainActivity.this, BTalkCallService.class));
+                        return;
+                    }
+                    ed.putString(BTalkCallService.KEY_TOKEN, token.trim());
+                    if (serverUrl != null && !serverUrl.trim().isEmpty()) {
+                        ed.putString(BTalkCallService.KEY_SERVER, serverUrl.trim());
+                    }
+                    ed.apply();
+                    // Ask POST_NOTIFICATIONS once on Android 13+ so lock-screen call alerts show reliably
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+                    }
+                    Intent svc = new Intent(MainActivity.this, BTalkCallService.class);
+                    ContextCompat.startForegroundService(MainActivity.this, svc);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void startNativeRingtone() {
+            mainHandler.post(() -> {
+                try {
+                    stopNativeRingtoneInternal();
+                    Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                    if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                    if (uri == null) return;
+                    incomingRingtone = RingtoneManager.getRingtone(MainActivity.this, uri);
+                    if (incomingRingtone != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            incomingRingtone.setLooping(true);
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            incomingRingtone.setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build());
+                        }
+                        incomingRingtone.play();
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void stopNativeRingtone() {
+            mainHandler.post(() -> stopNativeRingtoneInternal());
+        }
+
+        @JavascriptInterface
+        public void setScreenOrientation(String mode) {
+            mainHandler.post(() -> {
+                try {
+                    if ("landscape".equals(mode)) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    } else if ("portrait".equals(mode)) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    } else {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                     }
                 } catch (Exception ignored) {}
             });

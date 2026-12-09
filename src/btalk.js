@@ -4167,6 +4167,11 @@ function createBTalkModule(deps) {
         } else if (action === 'end') {
           call.status = 'ended';
           call.endedAt = new Date().toISOString();
+        } else if (action === 'timeout') {
+          if (call.status === 'ringing') {
+            call.status = 'missed';
+            call.endedAt = new Date().toISOString();
+          }
         } else if (action === 'upgrade' && ['video', 'group-voice', 'group-video', 'group-meet'].includes(body.mode)) {
           call.mode = body.mode;
           call.status = 'active';

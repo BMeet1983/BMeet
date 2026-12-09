@@ -478,13 +478,12 @@ const BMeetRTC = {
   },
 
   syncCrossLanguageVolumes(participants = [], myPeerId = '', myListenLang = 'en', translateEnabled = true) {
-    const voiceChangeOn = Boolean(typeof VoiceAI !== 'undefined' && VoiceAI.listening);
     document.querySelectorAll('#btRemoteAudioSink audio').forEach((aud) => {
       const peerId = String(aud.id || '').replace(/^remote-audio-/, '');
       const p = (participants || []).find((x) => x.id === peerId);
-      // ONLY lower raw voice when Live Voice Translation is actually active for different languages — otherwise ALWAYS 100% loud & clear!
+      // Suppress raw voice whenever translation is enabled and speaker's language differs from my listen language
+      // so the translated Hindi/English/Bengali voice plays crystal clear!
       const shouldSuppressRaw = Boolean(
-        voiceChangeOn &&
         translateEnabled &&
         p &&
         p.id !== myPeerId &&
@@ -494,9 +493,9 @@ const BMeetRTC = {
       );
       aud.dataset.crossLangMuted = shouldSuppressRaw ? '1' : '0';
       if (this._duckedNow) {
-        aud.volume = 0.06;
+        aud.volume = 0.04;
       } else {
-        aud.volume = shouldSuppressRaw ? 0.15 : 1.0;
+        aud.volume = shouldSuppressRaw ? 0.12 : 1.0;
       }
     });
   },

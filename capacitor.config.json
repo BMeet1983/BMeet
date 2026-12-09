@@ -9,8 +9,8 @@
   "android": {
     "backgroundColor": "#0A1F44",
     "allowMixedContent": true,
-    "captureInput": true,
-    "webContentsDebuggingEnabled": true
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
   },
   "plugins": {
     "Contacts": {},

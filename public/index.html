@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="BTalk">
-  <link rel="stylesheet" href="/styles.css?v=4.4">
-  <link rel="stylesheet" href="/css/btalk.css?v=4.4">
-  <link rel="stylesheet" href="/css/shell.css?v=4.4">
-  <link rel="stylesheet" href="/css/btalk-clean.css?v=4.4">
+  <link rel="stylesheet" href="/styles.css?v=5.0">
+  <link rel="stylesheet" href="/css/btalk.css?v=5.0">
+  <link rel="stylesheet" href="/css/shell.css?v=5.0">
+  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.0">
 </head>
 <body class="app-flavor-btalk">
 
@@ -324,6 +324,14 @@
               <option value="te">తెలుగు (Telugu)</option>
               <option value="ta">தமிழ் (Tamil)</option>
               <option value="mr">मराठी (Marathi)</option>
+              <option value="gu">ગુજરાતી (Gujarati)</option>
+              <option value="kn">ಕನ್ನಡ (Kannada)</option>
+              <option value="ml">മലയാളം (Malayalam)</option>
+              <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+              <option value="ur">اردو (Urdu)</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
             </select>
           </div>
           <div>
@@ -335,6 +343,14 @@
               <option value="te">తెలుగు (Telugu)</option>
               <option value="ta">தமிழ் (Tamil)</option>
               <option value="mr">मराठी (Marathi)</option>
+              <option value="gu">ગુજરાતી (Gujarati)</option>
+              <option value="kn">ಕನ್ನಡ (Kannada)</option>
+              <option value="ml">മലയാളം (Malayalam)</option>
+              <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+              <option value="ur">اردو (Urdu)</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
             </select>
           </div>
         </div>
@@ -403,14 +419,16 @@
     </div>
 
     <div class="bt-call-top-actions">
-      <button type="button" class="bt-call-pill-btn" id="btCallLangToggleBtn" onclick="toggleCallLangPanel()" title="ভয়েস অনুবাদ / ভাষা">🌐 ভাষা</button>
+      <button type="button" class="bt-call-pill-btn bt-video-only-ctrl" id="btCallZoomBtn" onclick="toggleCallVideoZoom()" title="জুম / ফিট (Zoom)">⛶</button>
+      <button type="button" class="bt-call-pill-btn bt-video-only-ctrl" id="btCallRotateBtn" onclick="toggleCallLandscape()" title="চওড়া / ঘোরান (Rotate)">⟳</button>
+      <button type="button" class="bt-call-pill-btn" id="btCallLangToggleBtn" onclick="toggleCallLangPanel()" title="ভয়েস চেঞ্জ / ভাষা">🌐 ভাষা</button>
       <button type="button" class="bt-call-pill-btn" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="কলে আরও মানুষ যোগ করুন">➕</button>
     </div>
 
-    <!-- Collapsible Language & Voice Change Panel (Hidden by Default for Ultra-Clean Call Screen!) -->
+    <!-- Ultra-Clean Voice Translator Bar (2 Languages + 1 Single ON/OFF Toggle!) -->
     <div class="meet-center-voice bt-call-lang-drawer hidden" id="btCallLangDrawer">
       <div class="bt-call-lang-row">
-        <span class="v-lbl">🎙</span>
+        <span class="v-lbl" title="আপনি যে ভাষায় বলবেন">🗣️</span>
         <select id="liveSpeakLang" class="mini-select" onchange="onLiveLanguageChanged()" title="আপনি যে ভাষায় বলবেন">
           <option value="bn">বাংলা</option>
           <option value="en">English</option>
@@ -427,8 +445,8 @@
           <option value="fr">Français</option>
           <option value="ar">العربية</option>
         </select>
-        <span class="v-arrow">→</span>
-        <span class="v-lbl">🔊</span>
+        <span class="v-arrow">⇄</span>
+        <span class="v-lbl" title="আপনি যে ভাষায় শুনবেন">🎧</span>
         <select id="liveListenLang" class="mini-select" onchange="onLiveLanguageChanged()" title="আপনি যে ভাষায় শুনবেন">
           <option value="en">English</option>
           <option value="bn">বাংলা</option>
@@ -445,14 +463,12 @@
           <option value="fr">Français</option>
           <option value="ar">العربية</option>
         </select>
-      </div>
-      <div class="bt-call-lang-row">
-        <button class="btn btn-teal btn-xs" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()">🎙 ভয়েস চেঞ্জ</button>
-        <button class="btn btn-teal-soft btn-xs" id="callTranslateToggleBtn" onclick="toggleCallTranslation()">🌐 অনুবাদ: চালু</button>
-        <button class="icon-mini active" id="ttsToggleBtn" onclick="toggleVoiceAudioOutput()" title="অনুবাদ সাউন্ড">🔊</button>
+        <button class="btn btn-teal-soft btn-xs" id="callTranslateToggleBtn" onclick="toggleCallTranslation()">🌐 ON</button>
         <button type="button" class="btn btn-ghost btn-xxs" onclick="toggleCallLangPanel()">✕</button>
       </div>
       <!-- Hidden legacy elements kept strictly for JS compatibility -->
+      <button class="hidden" id="voiceListenBtn" onclick="toggleLiveVoiceRecognition()"></button>
+      <button class="hidden" id="ttsToggleBtn" onclick="toggleVoiceAudioOutput()"></button>
       <button class="hidden" id="demoRunBtn" onclick="toggleFourLangDemoInRoom()"></button>
       <select id="liveAssistMode" class="hidden" onchange="setAssistMode(this.value)">
         <option value="standard">Standard</option>
@@ -687,8 +703,29 @@
     </aside>
   </div>
 
-  <!-- Bottom Floating Glass Control Dock (Collapsible on Mobile) -->
+  <!-- Bottom Floating Glass Control Dock (Auto-hides cleanly on video tap!) -->
   <footer class="meet-dock" id="meetDock">
+    <!-- Clean Minimal In-Call Writing Bar (Language Dropdown + Message Input -> Spoken & Translated Live!) -->
+    <div class="bt-incall-write-bar" id="btInCallWriteBar" onclick="event.stopPropagation()">
+      <select id="btInCallWriteLang" class="bt-incall-lang-dd" onchange="onCallMsgLangChanged(this.value)" aria-label="Writing Language" title="কোন ভাষায় লিখবেন">
+        <option value="bn">🌐 বাংলা</option>
+        <option value="hi">🌐 हिन्दी</option>
+        <option value="en">🌐 EN</option>
+        <option value="te">🌐 తెలుగు</option>
+        <option value="ta">🌐 தமிழ்</option>
+        <option value="mr">🌐 मराठी</option>
+        <option value="gu">🌐 ગુજરાતી</option>
+        <option value="kn">🌐 ಕನ್ನಡ</option>
+        <option value="ml">🌐 മലയാളം</option>
+        <option value="pa">🌐 ਪੰਜਾਬੀ</option>
+        <option value="ur">🌐 اردو</option>
+        <option value="es">🌐 ES</option>
+        <option value="fr">🌐 FR</option>
+        <option value="ar">🌐 AR</option>
+      </select>
+      <input type="text" id="btInCallWriteInput" placeholder="লিখুন..." onkeydown="if(event.key==='Enter') sendInCallQuickWrite()">
+      <button type="button" class="bt-incall-send-btn" onclick="sendInCallQuickWrite()" aria-label="Send">➤</button>
+    </div>
     <div class="dock-shell bt-clean-call-dock">
       <!-- Clean WhatsApp-Style Call Controls -->
       <div class="dock-primary">
@@ -1366,8 +1403,24 @@
           </div>
           <div id="btVoiceRecBar" class="bt-voice-rec-bar hidden">
             <span class="bt-rec-dot"></span>
-            <span id="btVoiceRecTimer" style="font-weight:800;font-size:0.84rem;">0:00 Recording voice...</span>
-            <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.cancelVoiceNoteRecording()">🗑️ Cancel</button>
+            <span id="btVoiceRecTimer" style="font-weight:800;font-size:0.86rem;min-width:36px;">0:00</span>
+            <select id="btVoiceRecLangSelect" class="bt-voice-rec-lang-dd" onchange="BTalkApp.onVoiceRecLangChanged(this.value)" aria-label="Voice Speak Language" title="কোন ভাষায় বলছেন">
+              <option value="bn">🌐 বাংলা</option>
+              <option value="hi">🌐 हिन्दी</option>
+              <option value="en">🌐 English</option>
+              <option value="te">🌐 తెలుగు</option>
+              <option value="ta">🌐 தமிழ்</option>
+              <option value="mr">🌐 मराठी</option>
+              <option value="gu">🌐 ગુજરાતી</option>
+              <option value="kn">🌐 ಕನ್ನಡ</option>
+              <option value="ml">🌐 മലയാളം</option>
+              <option value="pa">🌐 ਪੰਜਾਬੀ</option>
+              <option value="ur">🌐 اردو</option>
+              <option value="es">🌐 Español</option>
+              <option value="fr">🌐 Français</option>
+              <option value="ar">🌐 العربية</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.cancelVoiceNoteRecording()" aria-label="Cancel">✕</button>
           </div>
           <div class="bt-composer">
             <input type="file" id="btPhotoInput" class="hidden" accept="image/*" multiple onchange="BTalkApp.handleFileSelected(event, 'image')">
@@ -1377,22 +1430,43 @@
             <input type="file" id="btGalleryInput" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple onchange="BTalkApp.handleFileSelected(event, 'auto')">
             <input type="file" id="btCameraInput" class="hidden" accept="image/*" capture="environment" onchange="BTalkApp.handleFileSelected(event, 'image')">
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="Photos, Videos, Audio, Documents &amp; Quick Messages" aria-label="Attachments">➕</button>
+              <button type="button" class="bt-icon-btn bt-attach-handle-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="গ্যালারি, ছবি, ভিডিও, কন্টাক্ট" aria-label="Attachments">📎</button>
               <div id="btAttachMenu" class="bt-dd-menu bt-dd-up hidden">
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btPhotoInput').click()">🖼️ Photo (ফটো)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btVideoInput').click()">🎬 Video (ভিডিও)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btAudioInput').click()">🎵 Audio (অডিও)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📄 Documents (ডকুমেন্টস)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 BTalk লিংক শেয়ার করুন</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ Automatic Messages ▸</button>
-                <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 Share Contact</button>
-                <button type="button" id="btVoiceToTextBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.dictateVoiceToText()">📝 Voice-to-Text</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btGalleryInput').click()">🖼️ গ্যালারি (Gallery)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btCameraInput').click()">📷 ক্যামেরা (Camera)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btPhotoInput').click()">🖼️ ছবি (Photo)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btVideoInput').click()">🎬 ভিডিও (Video)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btAudioInput').click()">🎵 অডিও (Audio)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📄 ফাইল (Documents)</button>
+                <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 কন্টাক্ট (Contact)</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ কুইক মেসেজ ▸</button>
+                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 BTalk লিংক শেয়ার</button>
               </div>
             </div>
-            <input type="text" id="btMsgInput" placeholder="Message" oninput="BTalkApp.onTypingInput();BTalkApp.updateComposerSendState()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
-            <button type="button" class="bt-icon-btn bt-cam-btn" id="btGalleryBtn" onclick="document.getElementById('btGalleryInput').click()" title="Gallery, Downloads &amp; Files" aria-label="Gallery">🖼️</button>
-            <button type="button" class="bt-icon-btn bt-cam-btn" id="btCameraBtn" onclick="document.getElementById('btCameraInput').click()" title="Open Camera" aria-label="Camera">📷</button>
-            <button type="button" class="bt-big-mic-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="Record Voice Message" aria-label="Record Voice Message">🎙️</button>
+            <div class="bt-msg-input-shell">
+              <input type="text" id="btMsgInput" placeholder="মেসেজ লিখুন..." oninput="BTalkApp.onTypingInput();BTalkApp.updateComposerSendState()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
+              <select id="btInlineWriteLang" class="bt-inline-lang-dd" onchange="const w=document.getElementById('btChatWriteLang');if(w){w.value=this.value;BTalkApp.onChatLangChanged('send');}" title="ভাষা বদলান" aria-label="Message Language">
+                <option value="bn">বাং</option>
+                <option value="en">EN</option>
+                <option value="hi">हि</option>
+                <option value="te">తె</option>
+                <option value="ta">த</option>
+                <option value="mr">म</option>
+                <option value="gu">ગુ</option>
+                <option value="kn">ಕ</option>
+                <option value="ml">മ</option>
+                <option value="pa">ਪੰ</option>
+                <option value="ur">ار</option>
+                <option value="es">ES</option>
+                <option value="fr">FR</option>
+                <option value="ar">AR</option>
+              </select>
+              <button type="button" class="bt-inline-dictate-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" title="মুখে বলে লিখুন (Voice-to-Text)" aria-label="Voice Typing">🎤</button>
+            </div>
+            <!-- Hidden legacy buttons kept strictly for JS safety -->
+            <button type="button" class="hidden" id="btGalleryBtn"></button>
+            <button type="button" class="hidden" id="btCameraBtn"></button>
+            <button type="button" class="bt-big-mic-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="ভয়েস মেসেজ পাঠান" aria-label="Record Voice Message">🎙️</button>
             <button type="button" class="btn btn-teal btn-sm wa-send-btn hidden" id="btSendMsgBtn" onclick="BTalkApp.onComposerPrimarySend()" aria-label="Send">➤</button>
           </div>
         </div>
@@ -1625,18 +1699,58 @@
   </div>
 </div>
 
-<!-- Incoming Call Ringing Modal (Strict Audio vs Video State Isolation) -->
-<div id="incomingCallModal" class="modal-backdrop hidden">
-  <div class="modal-box center-text bt-ring-modal" style="max-width:340px;border-radius:16px;">
-    <div id="incCallIcon" style="width:64px;height:64px;border-radius:50%;background:var(--bt-accent-soft);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;"></div>
-    <h3 id="incCallTitle" style="margin:0 0 4px;">Incoming BTalk Call</h3>
-    <p class="small-muted" id="incCallSubtitle" style="margin:0 0 18px;"></p>
-    <div style="display:flex;gap:12px;justify-content:center;">
-      <button id="incAcceptAudioBtn" class="btn btn-teal" style="flex:1;padding:12px 14px;" onclick="BTalkApp.acceptIncomingCall('voice')">Accept Audio</button>
-      <button id="incAcceptVideoBtn" class="btn btn-blue hidden" style="flex:1;padding:12px 14px;" onclick="BTalkApp.acceptIncomingCall('video')">Accept Video</button>
-      <button id="incDeclineBtn" class="btn btn-danger" style="flex:1;padding:12px 14px;" onclick="BTalkApp.declineIncomingCall()">Decline</button>
+<!-- Full-Screen WhatsApp/Android-Grade Incoming Call Screen (Swipe Up / Right to Accept, Swipe Left / Tap to Decline) -->
+<div id="incomingCallModal" class="bt-inc-fullscreen hidden" role="dialog" aria-modal="true" aria-label="Incoming Call">
+  <div class="bt-inc-bg-glow"></div>
+  <div class="bt-inc-top">
+    <div class="bt-inc-badge" id="incCallSubtitle">Incoming BTalk Audio Call</div>
+    <div class="bt-inc-avatar-wrap">
+      <div class="bt-inc-pulse-ring r1"></div>
+      <div class="bt-inc-pulse-ring r2"></div>
+      <div id="incCallIcon" class="bt-inc-avatar"></div>
+    </div>
+    <h2 id="incCallTitle" class="bt-inc-caller-name">BTalk Contact</h2>
+    <div id="incCallTimerHint" class="bt-inc-status-text">রিং হচ্ছে...</div>
+  </div>
+
+  <div class="bt-inc-bottom">
+    <!-- Swipe Up to Answer Interactive Pill -->
+    <div class="bt-inc-swipe-area" id="incSwipeArea">
+      <div class="bt-inc-swipe-arrows">
+        <span>⌃</span><span>⌃</span>
+      </div>
+      <div class="bt-inc-swipe-hint" id="incSwipeHint">উপরে বা ডানে টান দিন রিসিভ করতে</div>
+      <div class="bt-inc-swipe-track" id="incSwipeTrack">
+        <button type="button" id="incDeclineBtn" class="bt-inc-circle-btn decline" onclick="BTalkApp.declineIncomingCall()" aria-label="Decline Call">
+          <span class="bt-inc-ico">✕</span>
+          <small>কাটুন</small>
+        </button>
+
+        <div id="incSwipeHandle" class="bt-inc-swipe-handle" role="button" tabindex="0" aria-label="Swipe up or right to answer">
+          <span id="incHandleIcon">📞</span>
+        </div>
+
+        <button type="button" id="incAcceptAudioBtn" class="bt-inc-circle-btn accept" onclick="BTalkApp.acceptIncomingCall('voice')" aria-label="Accept Audio Call">
+          <span class="bt-inc-ico">📞</span>
+          <small>ধরুন</small>
+        </button>
+        <button type="button" id="incAcceptVideoBtn" class="bt-inc-circle-btn accept video hidden" onclick="BTalkApp.acceptIncomingCall('video')" aria-label="Accept Video Call">
+          <span class="bt-inc-ico">📹</span>
+          <small>ভিডিও</small>
+        </button>
+      </div>
     </div>
   </div>
+</div>
+
+<!-- Full-Screen Chat Video Player Modal (Zoom + Rotate Landscape / Wide Mode!) -->
+<div id="btVideoLightbox" class="bt-vid-lightbox hidden" onclick="if(event.target===this) BTalkApp.closeVideoLightbox()">
+  <div class="bt-vid-lb-top">
+    <button type="button" class="bt-vid-lb-btn" id="btVidLbZoomBtn" onclick="BTalkApp.toggleLightboxZoom()" title="জুম / বড় করুন">⛶ জুম</button>
+    <button type="button" class="bt-vid-lb-btn" id="btVidLbRotateBtn" onclick="BTalkApp.toggleLightboxRotate()" title="চওড়া / ল্যান্ডস্কেপ করুন">⟳ চওড়া</button>
+    <button type="button" class="bt-vid-lb-btn close" onclick="BTalkApp.closeVideoLightbox()" aria-label="Close">✕</button>
+  </div>
+  <video id="btVideoLightboxPlayer" controls playsinline autoplay class="bt-vid-lb-video"></video>
 </div>
 
 <!-- Invite Link Landing Modal (/invite/:token) -->
@@ -2187,14 +2301,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=4.4"></script>
-<script src="/js/android-app.js?v=4.4"></script>
-<script src="/js/i18n.js?v=4.4"></script>
-<script src="/js/webrtc.js?v=4.4"></script>
-<script src="/js/voice-ai.js?v=4.4"></script>
-<script src="/js/native-contacts.js?v=4.4"></script>
-<script src="/js/app.js?v=4.4"></script>
-<script src="/js/btalk.js?v=4.4"></script>
-<script src="/js/shell.js?v=4.4"></script>
+<script src="/flavor.js?v=5.0"></script>
+<script src="/js/android-app.js?v=5.0"></script>
+<script src="/js/i18n.js?v=5.0"></script>
+<script src="/js/webrtc.js?v=5.0"></script>
+<script src="/js/voice-ai.js?v=5.0"></script>
+<script src="/js/native-contacts.js?v=5.0"></script>
+<script src="/js/app.js?v=5.0"></script>
+<script src="/js/btalk.js?v=5.0"></script>
+<script src="/js/shell.js?v=5.0"></script>
 </body>
 </html>

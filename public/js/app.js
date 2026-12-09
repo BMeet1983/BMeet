@@ -488,6 +488,13 @@ function stopCallRingbackTone() {
 
 function startIncomingCallTone() {
   stopIncomingCallTone();
+  // Use real native Android ringtone when running inside BTalk Android APK!
+  try {
+    if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.startNativeRingtone === 'function') {
+      window.BMeetNativeVoice.startNativeRingtone();
+      return;
+    }
+  } catch (_) {}
   const playRing = () => {
     _playToneBurst(523.25, 659.25, 0.28, 0.11);
     setTimeout(() => {
@@ -499,6 +506,11 @@ function startIncomingCallTone() {
 }
 
 function stopIncomingCallTone() {
+  try {
+    if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.stopNativeRingtone === 'function') {
+      window.BMeetNativeVoice.stopNativeRingtone();
+    }
+  } catch (_) {}
   if (_btIncomingToneTimer) {
     clearInterval(_btIncomingToneTimer);
     _btIncomingToneTimer = null;
@@ -889,8 +901,11 @@ async function enterMeetingRoom() {
   document.getElementById('liveListenLang').value = AppState.listenLang;
   document.getElementById('meetRoomBadge').textContent = AppState.roomCode;
 
-  // Ensure latest STUN/TURN ICE config is loaded before connecting
-  await BMeetRTC.loadIceConfig();
+  // Use preloaded STUN/TURN ICE config immediately so calling starts fast (refresh in background!)
+  if (!BMeetRTC._icePreloaded) {
+    BMeetRTC._icePreloaded = true;
+    BMeetRTC.loadIceConfig().catch(() => {});
+  }
 
   // Update browser URL cleanly so copying from address bar shares the live room directly
   try {
@@ -1019,11 +1034,9 @@ function connectRoomStream(isReconnect = false) {
     BMeetRTC.startQualityMonitor(updateNetworkQualityUI);
     syncCallLanguageControls();
     BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
-
-    // Only auto-start Voice Change when another caller with a DIFFERENT language is in the room (eliminates unnecessary idle listening & any beep!)
-    const hasDiffLangPeer = (AppState.participants || []).some((p) => p.id !== AppState.peerId && p.listenLang && p.listenLang !== AppState.speakLang);
-    if (AppState.callTranslationEnabled !== false && hasDiffLangPeer && AppState.assistMode !== 'text-assist' && !VoiceAI.listening) {
-      try { toggleLiveVoiceRecognition(true); } catch (_) {}
+    syncAutoLiveTranslation();
+    if (!AppState.callAudioOnly && (AppState.participants || []).length > 1) {
+      scheduleAutoHideVideoControls();
     }
 
     if (AppState.assistMode === 'voice-assist') {
@@ -1061,9 +1074,14 @@ function connectRoomStream(isReconnect = false) {
     AppState.participants = data.participants || [];
     const tEl = document.getElementById('btCallTitleName');
     if (data.peer?.name && tEl) tEl.textContent = data.peer.name;
-    renderVideoGrid();
+    renderVideoGrid(true);
     renderParticipantsList();
     checkAssistPeerBanner();
+    BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
+    syncAutoLiveTranslation();
+    if (!AppState.callAudioOnly) {
+      scheduleAutoHideVideoControls();
+    }
     showToast(`🟢 ${data.peer.name} কলে যুক্ত হয়েছেন`);
     VoiceAI.announceStatus(`${data.peer.name} joined the call.`, AppState.listenLang);
 
@@ -1075,10 +1093,10 @@ function connectRoomStream(isReconnect = false) {
     const data = JSON.parse(e.data);
     BMeetRTC.closePeer(data.peerId);
     AppState.participants = data.participants || [];
-    renderVideoGrid();
+    renderVideoGrid(true);
     renderParticipantsList();
     checkAssistPeerBanner();
-    showToast(`🚪 ${data.name} left the meeting`);
+    showToast(`🚪 ${data.name} কল থেকে বেরিয়ে গেছেন`);
     VoiceAI.announceStatus(`${data.name} left the call.`, AppState.listenLang);
   });
 
@@ -1091,10 +1109,11 @@ function connectRoomStream(isReconnect = false) {
     const data = JSON.parse(e.data);
     AppState.participants = data.participants || [];
     AppState.spotlightId = data.spotlightId || null;
-    renderVideoGrid();
+    renderVideoGrid(false);
     renderParticipantsList();
     checkAssistPeerBanner();
     BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
+    syncAutoLiveTranslation();
   });
 
   es.addEventListener('chat', async (e) => {
@@ -1234,8 +1253,91 @@ function attachRemoteStream(remotePeerId, stream) {
   }
 }
 
-// ==================== VIDEO GRID RENDERER ====================
-function renderVideoGrid() {
+// ==================== VIDEO GRID RENDERER (PiP 1-on-1 + Tap-to-Swap + Tap-to-Hide + Zero Flicker!) ====================
+let _lastVideoGridSig = '';
+let _autoHideCtrlTimer = null;
+
+function setCallControlsHidden(hidden) {
+  AppState.callControlsHidden = Boolean(hidden);
+  const view = document.getElementById('meetingView');
+  if (view) view.classList.toggle('bt-controls-hidden', AppState.callControlsHidden);
+  if (AppState.callControlsHidden) {
+    document.getElementById('btCallLangDrawer')?.classList.add('hidden');
+  }
+}
+
+function scheduleAutoHideVideoControls() {
+  if (_autoHideCtrlTimer) clearTimeout(_autoHideCtrlTimer);
+  if (AppState.callAudioOnly) return;
+  _autoHideCtrlTimer = setTimeout(() => {
+    const meetOpen = !document.getElementById('meetingView')?.classList.contains('hidden');
+    const drawerOpen = !document.getElementById('btCallLangDrawer')?.classList.contains('hidden');
+    const inputFocused = document.activeElement?.id === 'btInCallWriteInput';
+    if (meetOpen && !AppState.callAudioOnly && !drawerOpen && !inputFocused && (AppState.participants || []).length > 1) {
+      setCallControlsHidden(true);
+    }
+  }, 2400);
+}
+
+function toggleCallUiOverlay(ev) {
+  if (AppState.callAudioOnly) return;
+  if (ev && ev.target && ev.target.closest('button, select, input, .pip-mini, .bt-call-lang-drawer, .bt-incall-write-bar')) return;
+  if (_autoHideCtrlTimer) clearTimeout(_autoHideCtrlTimer);
+  setCallControlsHidden(!AppState.callControlsHidden);
+}
+
+function swapPipVideo(ev) {
+  if (ev) ev.stopPropagation();
+  AppState.pipSwapped = !AppState.pipSwapped;
+  const grid = document.getElementById('videoGrid');
+  if (!grid || !grid.classList.contains('bt-pip-mode')) return;
+  grid.querySelectorAll('.video-tile').forEach((tile) => {
+    const isSelf = tile.classList.contains('self-tile');
+    const isMain = AppState.pipSwapped ? isSelf : !isSelf;
+    tile.classList.toggle('pip-main', isMain);
+    tile.classList.toggle('pip-mini', !isMain);
+  });
+}
+
+function toggleCallVideoZoom() {
+  AppState.videoZoomFill = AppState.videoZoomFill === false;
+  const view = document.getElementById('meetingView');
+  if (view) view.classList.toggle('bt-video-fit-mode', !AppState.videoZoomFill);
+  const btn = document.getElementById('btCallZoomBtn');
+  if (btn) btn.classList.toggle('active', !AppState.videoZoomFill);
+  showToast(AppState.videoZoomFill ? '⛶ ফুল স্ক্রিন জুম' : '🖼️ সম্পূর্ণ ভিডিও (Fit)');
+}
+
+function toggleCallLandscape() {
+  AppState.videoLandscape = !AppState.videoLandscape;
+  const view = document.getElementById('meetingView');
+  if (view) view.classList.toggle('bt-video-landscape', AppState.videoLandscape);
+  const btn = document.getElementById('btCallRotateBtn');
+  if (btn) btn.classList.toggle('active', AppState.videoLandscape);
+  try {
+    window.BMeetNativeVoice?.setScreenOrientation?.(AppState.videoLandscape ? 'landscape' : 'portrait');
+  } catch (_) {}
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      if (AppState.videoLandscape) screen.orientation.lock('landscape').catch(() => {});
+      else screen.orientation.unlock?.();
+    }
+  } catch (_) {}
+  showToast(AppState.videoLandscape ? '⟳ চওড়া স্ক্রিন (Landscape) চালু' : '⟳ স্বাভাবিক স্ক্রিন (Portrait)');
+}
+
+function sendInCallQuickWrite() {
+  const inp = document.getElementById('btInCallWriteInput');
+  const text = (inp?.value || '').trim();
+  if (!text) return;
+  inp.value = '';
+  const lang = document.getElementById('btInCallWriteLang')?.value || AppState.speakLang || 'bn';
+  AppState.speakLang = lang;
+  postRoomEvent({ type: 'voice-speech', lang, text, inputMode: 'typed' });
+  showToast('💬 পাঠানো হয়েছে');
+}
+
+function renderVideoGrid(forceRebuild = false) {
   const grid = document.getElementById('videoGrid');
   if (!grid) return;
 
@@ -1274,9 +1376,48 @@ function renderVideoGrid() {
     banner?.classList.add('hidden');
   }
 
+  const isPip1on1 = !AppState.callAudioOnly && !presenter && !AppState.spotlightMode && !AppState.spotlightId && tiles.length === 2;
+  const sig = `${tiles.map((t) => t.id).join(',')}|p:${presenter?.id || ''}|s:${AppState.spotlightId || ''}|pip:${isPip1on1 ? 1 : 0}|a:${AppState.callAudioOnly ? 1 : 0}`;
+
+  // Smooth in-place update when participants haven't changed -> ZERO video black flash or jumping!
+  if (!forceRebuild && sig === _lastVideoGridSig && grid.children.length === tiles.length) {
+    tiles.forEach((p) => {
+      const isSelf = p.id === AppState.peerId;
+      const tile = document.getElementById(`tile-${p.id}`);
+      if (!tile) return;
+      const hasStream = isSelf
+        ? (BMeetRTC.isScreenSharing ? !!BMeetRTC.screenStream : (BMeetRTC.camOn && !!BMeetRTC.localStream))
+        : BMeetRTC.remoteStreams.has(p.id);
+      const vid = tile.querySelector('video');
+      const fb = tile.querySelector('.tile-avatar-fallback');
+      if (vid) {
+        vid.classList.toggle('hidden', !hasStream);
+        if (isSelf) {
+          vid.classList.toggle('mirrored', !BMeetRTC.isScreenSharing);
+          vid.classList.toggle('studio-light-on', Boolean(BMeetRTC.studioLight));
+          vid.classList.toggle('bg-blur-soft', Boolean(BMeetRTC.bgBlur));
+        }
+      }
+      if (fb) fb.classList.toggle('hidden', hasStream && !AppState.callAudioOnly);
+      const nameEl = tile.querySelector('.tile-name');
+      if (nameEl) {
+        nameEl.innerHTML = `<span class="net-dot ${escapeHtml(p.networkQuality || 'good')}"></span>${escapeHtml(p.name)}${isSelf ? ' (You)' : ''} ${p.mic ? '' : '🔇'}`;
+      }
+      if (isPip1on1) {
+        const isMain = AppState.pipSwapped ? isSelf : !isSelf;
+        tile.classList.toggle('pip-main', isMain);
+        tile.classList.toggle('pip-mini', !isMain);
+      }
+    });
+    return;
+  }
+  _lastVideoGridSig = sig;
+
   grid.className = 'video-grid';
   if (presenter) {
     grid.classList.add('presentation-mode');
+  } else if (isPip1on1) {
+    grid.classList.add('bt-pip-mode');
   } else if (AppState.spotlightMode || AppState.spotlightId) {
     grid.classList.add('spotlight-mode');
   } else if (tiles.length === 1) {
@@ -1285,10 +1426,14 @@ function renderVideoGrid() {
     grid.classList.add('count-2');
   }
 
+  grid.onclick = (ev) => toggleCallUiOverlay(ev);
+
   grid.innerHTML = tiles.map((p) => {
     const isSelf = p.id === AppState.peerId;
     const isSpot = AppState.spotlightId === p.id;
     const isPresenting = presenter && presenter.id === p.id;
+    const isMain = isPip1on1 ? (AppState.pipSwapped ? isSelf : !isSelf) : false;
+    const pipCls = isPip1on1 ? (isMain ? 'pip-main' : 'pip-mini') : '';
     const hasStream = isSelf
       ? (BMeetRTC.isScreenSharing ? !!BMeetRTC.screenStream : (BMeetRTC.camOn && !!BMeetRTC.localStream))
       : BMeetRTC.remoteStreams.has(p.id);
@@ -1297,13 +1442,13 @@ function renderVideoGrid() {
     const avatarBg = p.color || (isSelf ? '#0F766E' : '#1E3A8A');
 
     return `
-      <div class="video-tile ${isSelf ? 'self-tile' : ''} ${isSpot ? 'is-spotlight' : ''} ${isPresenting ? 'is-presenting' : ''}" id="tile-${p.id}">
+      <div class="video-tile ${isSelf ? 'self-tile' : ''} ${pipCls} ${isSpot ? 'is-spotlight' : ''} ${isPresenting ? 'is-presenting' : ''}" id="tile-${p.id}" onclick="if(this.classList.contains('pip-mini')) swapPipVideo(event)">
         <video
           ${isSelf ? 'id="selfVideoEl" muted' : `data-remote-peer="${p.id}"`}
           autoplay playsinline
           class="${hasStream ? '' : 'hidden'} ${isSelf && !BMeetRTC.isScreenSharing ? 'mirrored' : ''} ${isSelf && BMeetRTC.studioLight ? 'studio-light-on' : ''} ${isSelf && BMeetRTC.bgBlur ? 'bg-blur-soft' : ''}">
         </video>
-        <div class="tile-avatar-fallback ${hasStream ? 'hidden' : ''}">
+        <div class="tile-avatar-fallback ${hasStream && !AppState.callAudioOnly ? 'hidden' : ''}">
           <div class="big-avatar" style="background:${avatarBg};">${escapeHtml(p.initials || getInitials(p.name))}</div>
           <div style="font-weight:700;">${escapeHtml(p.name)}</div>
           <div style="font-size:0.75rem;color:#94A3B8;">🎙 ${VOICE_LANGS[p.speakLang]?.name || p.speakLang} → 🔊 ${VOICE_LANGS[p.listenLang]?.name || p.listenLang}</div>
@@ -1364,22 +1509,44 @@ function updateCallTranslationBtn() {
   const btn = document.getElementById('callTranslateToggleBtn');
   if (!btn) return;
   const on = AppState.callTranslationEnabled !== false;
-  btn.textContent = on ? '🌐 অনুবাদ: চালু' : '🌐 অনুবাদ: বন্ধ';
+  btn.textContent = on ? '🌐 ON' : '🌐 OFF';
   btn.classList.toggle('btn-teal-soft', on);
   btn.classList.toggle('btn-outline', !on);
 }
 
+function syncAutoLiveTranslation() {
+  const on = AppState.callTranslationEnabled !== false;
+  const peers = (AppState.participants || []).filter((p) => p.id !== AppState.peerId);
+  const peerWantsDiffLang = peers.some((p) => p.listenLang && p.listenLang !== AppState.speakLang);
+  const needRecognition = on && AppState.assistMode !== 'text-assist' && (peerWantsDiffLang || (peers.length > 0 && AppState.speakLang !== AppState.listenLang));
+  if (needRecognition && !VoiceAI.listening) {
+    try { toggleLiveVoiceRecognition(true); } catch (_) {}
+  } else if (!on && VoiceAI.listening) {
+    try { toggleLiveVoiceRecognition(true); } catch (_) {}
+  }
+}
+
 function syncCallTranslationPrefToBackend() {
-  if (typeof BTalkApp !== 'undefined' && BTalkApp.token && BTalkApp.activeCallId) {
-    BTalkApp.api('/api/btalk/calls/respond', {
+  if (typeof BTalkApp !== 'undefined' && BTalkApp.token) {
+    if (BTalkApp.user) {
+      BTalkApp.user.speakLang = AppState.speakLang;
+      BTalkApp.user.listenLang = AppState.listenLang;
+    }
+    if (BTalkApp.activeCallId) {
+      BTalkApp.api('/api/btalk/calls/respond', {
+        method: 'POST',
+        body: {
+          callId: BTalkApp.activeCallId,
+          action: 'translation-toggle',
+          enabled: AppState.callTranslationEnabled !== false,
+          speakLang: AppState.speakLang,
+          listenLang: AppState.listenLang
+        }
+      }).catch(() => {});
+    }
+    BTalkApp.api('/api/btalk/me/update', {
       method: 'POST',
-      body: {
-        callId: BTalkApp.activeCallId,
-        action: 'translation-toggle',
-        enabled: AppState.callTranslationEnabled !== false,
-        speakLang: AppState.speakLang,
-        listenLang: AppState.listenLang
-      }
+      body: { speakLang: AppState.speakLang, listenLang: AppState.listenLang, translationConsent: true }
     }).catch(() => {});
   }
 }
@@ -1391,48 +1558,64 @@ function syncCallLanguageControls() {
   const ll = document.getElementById('liveListenLang');
   const cs = document.getElementById('callSubLangSelect');
   const cc = document.getElementById('callChatLangSelect');
+  const cw = document.getElementById('btInCallWriteLang');
+  const gs = document.getElementById('grSpeakLang');
+  const gl = document.getElementById('grListenLang');
   if (ls) ls.value = s;
   if (ll) ll.value = l;
   if (cs) cs.value = s;
   if (cc) cc.value = s;
+  if (cw) cw.value = s;
+  if (gs) gs.value = s;
+  if (gl) gl.value = l;
 }
 
 function toggleCallTranslation() {
   AppState.callTranslationEnabled = !(AppState.callTranslationEnabled !== false);
   updateCallTranslationBtn();
   if (!AppState.callTranslationEnabled && VoiceAI.listening) {
-    toggleLiveVoiceRecognition();
-  } else if (AppState.callTranslationEnabled && !VoiceAI.listening) {
     toggleLiveVoiceRecognition(true);
+  } else if (AppState.callTranslationEnabled) {
+    VoiceAI.ttsEnabled = true;
+    syncAutoLiveTranslation();
   }
   BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
   syncCallTranslationPrefToBackend();
   showToast(
     AppState.callTranslationEnabled
-      ? `🌐 Two-Way Live Translation ON (${VOICE_LANGS[AppState.speakLang]?.name} ↔ ${VOICE_LANGS[AppState.listenLang]?.name})`
-      : '🌐 Live Translation OFF — speaking & listening without translation'
+      ? `🌐 ভয়েস অনুবাদ চালু (${VOICE_LANGS[AppState.speakLang]?.name} ⇄ ${VOICE_LANGS[AppState.listenLang]?.name})`
+      : '🌐 ভয়েস অনুবাদ বন্ধ'
   );
 }
 
 function onLiveLanguageChanged() {
-  AppState.speakLang = document.getElementById('liveSpeakLang').value;
-  AppState.listenLang = document.getElementById('liveListenLang').value;
+  const spVal = document.getElementById('liveSpeakLang')?.value;
+  const lsVal = document.getElementById('liveListenLang')?.value;
+  if (spVal) AppState.speakLang = spVal;
+  if (lsVal) AppState.listenLang = lsVal;
+  AppState.callTranslationEnabled = true;
+  VoiceAI.ttsEnabled = true;
+  updateCallTranslationBtn();
   syncCallLanguageControls();
   postRoomEvent({ type: 'media-state', speakLang: AppState.speakLang, listenLang: AppState.listenLang });
   syncCallTranslationPrefToBackend();
-  BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, AppState.callTranslationEnabled !== false);
+  BMeetRTC.syncCrossLanguageVolumes(AppState.participants, AppState.peerId, AppState.listenLang, true);
 
-  // Restart speech recognizer in the newly selected speak language if active
+  // Restart speech recognizer in the newly selected speak language (or start it if languages differ!)
   if (VoiceAI.listening) {
     VoiceAI.stopRecognition();
     toggleLiveVoiceRecognition(true);
+  } else {
+    syncAutoLiveTranslation();
   }
 
-  const sName = VOICE_LANGS[AppState.speakLang]?.name;
-  const lName = VOICE_LANGS[AppState.listenLang]?.name;
-  document.getElementById('subOriginal').innerHTML = `🎙 Speaking: <strong>${sName}</strong> • Listening in: <strong>${lName}</strong>`;
-  document.getElementById('subTranslated').textContent = `🔊 BMeet Voice AI synced! All incoming speech will now play in ${lName}.`;
-  showToast(`🌐 Voice AI: Speak ${sName} → Listen in ${lName}`);
+  const sName = VOICE_LANGS[AppState.speakLang]?.name || AppState.speakLang;
+  const lName = VOICE_LANGS[AppState.listenLang]?.name || AppState.listenLang;
+  const subOrig = document.getElementById('subOriginal');
+  const subTrans = document.getElementById('subTranslated');
+  if (subOrig) subOrig.innerHTML = `🗣️ বলবেন: <strong>${sName}</strong> • 🎧 শুনবেন: <strong>${lName}</strong>`;
+  if (subTrans) subTrans.textContent = `🔊 এখন অন্যের কথা ${lName} ভাষায় শোনা যাবে।`;
+  showToast(`🌐 বলবেন: ${sName} ⇄ শুনবেন: ${lName}`);
   renderAssistQuickPhrases();
   renderTranscriptList();
   renderChatList();
@@ -2192,12 +2375,31 @@ function shareViaEmailOrSms() {
 
 function startClock() {
   AppState.clockSeconds = 0;
+  AppState.ringSeconds = 0;
   clearInterval(AppState.clockInterval);
   AppState.clockInterval = setInterval(() => {
     const el = document.getElementById('meetClockText');
     const connected = (AppState.participants || []).length > 1;
     if (!connected && !AppState.isIncomingCallJoin) {
-      if (el) el.textContent = AppState.callAudioOnly ? '📞 অডিও কল রিং হচ্ছে...' : '📹 ভিডিও কল রিং হচ্ছে...';
+      AppState.ringSeconds = (AppState.ringSeconds || 0) + 1;
+      const left = Math.max(0, 60 - AppState.ringSeconds);
+      if (el) {
+        el.textContent = AppState.callAudioOnly
+          ? `📞 অডিও কল রিং হচ্ছে... (${AppState.ringSeconds}s)`
+          : `📹 ভিডিও কল রিং হচ্ছে... (${AppState.ringSeconds}s)`;
+      }
+      // Auto-disconnect outgoing call after 60 seconds (1 minute) if unanswered!
+      if (AppState.ringSeconds >= 60) {
+        clearInterval(AppState.clockInterval);
+        if (typeof BTalkApp !== 'undefined' && BTalkApp.activeCallId && BTalkApp.token) {
+          const cid = BTalkApp.activeCallId;
+          BTalkApp.activeCallId = null;
+          BTalkApp.activeCall = null;
+          BTalkApp.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: cid, action: 'timeout' } }).catch(() => {});
+        }
+        showToast('📞 ১ মিনিট রিং হয়েছে, কেউ ধরেনি — কল কেটে গেছে।');
+        leaveMeeting();
+      }
       return;
     }
     AppState.clockSeconds++;
@@ -2211,6 +2413,11 @@ function leaveMeeting() {
   stopCallRingbackTone();
   stopIncomingCallTone();
   try { window.BMeetNativeVoice?.setCallAudioMode?.(false, false); } catch (_) {}
+  try { window.BMeetNativeVoice?.setScreenOrientation?.('auto'); } catch (_) {}
+  AppState.callControlsHidden = false;
+  AppState.videoZoomFill = true;
+  AppState.videoLandscape = false;
+  AppState.pipSwapped = false;
   const sink = document.getElementById('btRemoteAudioSink');
   if (sink) sink.innerHTML = '';
   VoiceAI.stopRecognition();
@@ -2253,8 +2460,10 @@ function leaveMeeting() {
   const meetView = document.getElementById('meetingView');
   if (meetView) {
     meetView.classList.add('hidden');
-    meetView.classList.remove('bt-audio-call-mode');
+    meetView.classList.remove('bt-audio-call-mode', 'bt-controls-hidden', 'bt-video-fit-mode', 'bt-video-landscape');
   }
+  _lastVideoGridSig = '';
+  if (_autoHideCtrlTimer) { clearTimeout(_autoHideCtrlTimer); _autoHideCtrlTimer = null; }
   document.getElementById('btnCam')?.classList.remove('hidden');
   document.getElementById('btCallLangDrawer')?.classList.add('hidden');
   document.getElementById('dockCamBtn')?.classList.remove('hidden');
@@ -2272,9 +2481,13 @@ function leaveMeeting() {
   AppState.returnToBTalk = false;
   if (typeof BTalkApp !== 'undefined' && BTalkApp.activeCallId && BTalkApp.token) {
     const cid = BTalkApp.activeCallId;
+    const stillRingingOnlyMe = (AppState.participants || []).length <= 1 && !AppState.isIncomingCallJoin;
     BTalkApp.activeCallId = null;
     BTalkApp.activeCall = null;
-    BTalkApp.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: cid, action: 'leave' } }).catch(() => {});
+    BTalkApp.api('/api/btalk/calls/respond', {
+      method: 'POST',
+      body: { callId: cid, action: stillRingingOnlyMe ? 'end' : 'leave' }
+    }).catch(() => {});
   }
   // Always return cleanly to standalone BTalk view (never drop into BMeet home or broken audio screen!)
   document.getElementById('homeView')?.classList.add('hidden');

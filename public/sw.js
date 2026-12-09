@@ -1,13 +1,14 @@
 /* BMeet & BTalk Production Service Worker (v10)
    Instant-Refresh Network-First (no stale cache on refresh) + Offline Fallback + Auto-Update */
 
-const CACHE_NAME = 'btalk-v44';
+const CACHE_NAME = 'btalk-v50';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/css/btalk.css',
   '/css/shell.css',
+  '/css/btalk-clean.css',
   '/manifest.json',
   '/manifest.webmanifest',
   '/icon.svg',
