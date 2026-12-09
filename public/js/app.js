@@ -705,9 +705,15 @@ function applyAssistModeUI(mode, announce = false) {
 
   if (mode === 'text-assist') {
     document.getElementById('subtitlesBox')?.classList.remove('hidden');
-    if (subTag) subTag.textContent = '✍️ Live Writing & Type-to-Voice Assist (Speak by Typing)';
+    if (subTag) subTag.textContent = '✍️ ' + (typeof tSite === 'function' ? tSite('assistDeafTitle') : 'Deaf & Hard-of-Hearing Assist');
     renderAssistQuickPhrases();
-    if (announce) showToast('✍️ Text & Captions Mode ON — Type below to speak aloud; spoken words appear live on screen.');
+    if (announce) {
+      const msg = typeof tSite === 'function' ? tSite('toastDeafOn') : 'Deaf & Hard-of-Hearing Mode ON';
+      showToast(`✍️ ${msg}`);
+      if (typeof BTalkApp !== 'undefined' && typeof BTalkApp.triggerVisualAlert === 'function') {
+        BTalkApp.triggerVisualAlert(`✍️ ${msg}`, false);
+      }
+    }
   } else if (mode === 'voice-assist') {
     VoiceAI.ttsEnabled = true;
     const ttsBtn = document.getElementById('ttsToggleBtn');
@@ -715,18 +721,21 @@ function applyAssistModeUI(mode, announce = false) {
       ttsBtn.textContent = '🔊';
       ttsBtn.classList.add('active');
     }
-    if (subTag) subTag.textContent = '🔊 Voice-First Audio Bridge Active (All Speech Spoken Aloud)';
+    if (subTag) subTag.textContent = '🔊 ' + (typeof tSite === 'function' ? tSite('assistBlindTitle') : 'Blind & Low-Vision Assist');
     if (announce) {
-      showToast('🔊 Voice-First Blind Mode ON — Calls, messages & translations are read aloud automatically.');
-      VoiceAI.announceStatus(
-        'Voice First Assist Mode enabled. All incoming calls, messages, and live call translations will be spoken aloud.',
-        AppState.listenLang || 'en',
-        true
-      );
+      const msg = typeof tSite === 'function' ? tSite('toastBlindOn') : 'Blind & Low-Vision Mode ON';
+      showToast(`🔊 ${msg}`);
+      VoiceAI.announceStatus(msg, typeof getSiteLang === 'function' ? getSiteLang() : (AppState.listenLang || 'en'), true);
     }
   } else {
-    if (subTag) subTag.textContent = '🌐 Many-to-Many Live Voice Translator & Captions';
-    if (announce) showToast('♿ Standard Mode active');
+    if (subTag) subTag.textContent = '🌐 BTalk Live Voice Translator';
+    if (announce) {
+      const msg = typeof tSite === 'function' ? tSite('toastStdOn') : 'Standard Mode active';
+      showToast(`♿ ${msg}`);
+    }
+  }
+  if (typeof BTalkApp !== 'undefined' && typeof BTalkApp.syncAssistHeaderBadge === 'function') {
+    BTalkApp.syncAssistHeaderBadge();
   }
 
   if (typeof BTalkApp !== 'undefined' && typeof BTalkApp.renderQuickPhrases === 'function') {

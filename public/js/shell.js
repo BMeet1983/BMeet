@@ -60,7 +60,7 @@ const BimiShell = {
     document.title = 'BTalk — Fast Private Messaging & Calling';
 
     const verEl = document.getElementById('settingsVersionMeta');
-    if (verEl) verEl.textContent = `BTalk • Version 4.0 • Bright Career Technology`;
+    if (verEl) verEl.textContent = `BTalk • Version 5.2 • Bright Career Technology`;
 
     const bmitBtn = document.getElementById('navTabBMeet');
     if (bmitBtn) bmitBtn.classList.add('hidden');
@@ -157,6 +157,22 @@ const BimiShell = {
     if (openMenu && typeof BTalkApp !== 'undefined') {
       BTalkApp.closeAllMenus();
       return;
+    }
+
+    // 1b. Exit Chat List Selection Mode or Attachment Sheet / Dictation cleanly before navigating back
+    if (typeof BTalkApp !== 'undefined') {
+      if (BTalkApp.selectedChatIds && BTalkApp.selectedChatIds.size > 0) {
+        BTalkApp.clearChatListSelection();
+        return;
+      }
+      if (BTalkApp._attachSheetOpen) {
+        BTalkApp.closeAttachmentSheet();
+        return;
+      }
+      if (BTalkApp._isDictatingText) {
+        BTalkApp.stopVoiceToText();
+        return;
+      }
     }
 
     // 2. If in an active Audio/Video Call, cleanly end/leave it back to Chats

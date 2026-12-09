@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="BTalk">
-  <link rel="stylesheet" href="/styles.css?v=5.0">
-  <link rel="stylesheet" href="/css/btalk.css?v=5.0">
-  <link rel="stylesheet" href="/css/shell.css?v=5.0">
-  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.0">
+  <link rel="stylesheet" href="/styles.css?v=5.2">
+  <link rel="stylesheet" href="/css/btalk.css?v=5.2">
+  <link rel="stylesheet" href="/css/shell.css?v=5.2">
+  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.2">
 </head>
 <body class="app-flavor-btalk">
 
@@ -30,7 +30,7 @@
 <!-- ==================== STANDALONE BTALK TOP BAR ==================== -->
 <header class="topbar bimi-unified-topbar" id="mainTopbar">
   <div class="bimi-topbar-main">
-    <div class="brand-wrap" onclick="BimiShell.navigate('bitk-chats', { navCtx: 'bitk', subTab: 'chats' })">
+    <div class="brand-wrap" role="button" tabindex="0" onclick="BimiShell.navigate('bitk-chats', { navCtx: 'bitk', subTab: 'chats' })" onkeydown="if(event.key==='Enter'||event.key===' ')BimiShell.navigate('bitk-chats', { navCtx: 'bitk', subTab: 'chats' })" aria-label="BTalk Home">
       <div class="bmbk-dual-logos">
         <img src="/btalk-logo.png" alt="BTalk" class="bmbk-logo-primary">
       </div>
@@ -42,49 +42,64 @@
     <!-- Desktop Top Navigation (Standalone BTalk) -->
     <nav class="bimi-module-nav" aria-label="BTalk Navigation">
       <button class="bimi-nav-tab active" id="navTabBTalk" onclick="BimiShell.navigate('bitk-chats',{navCtx:'bitk',subTab:'chats'})">
-        <span>Chats</span>
+        <span data-i18n="navChats">Chats</span>
         <span class="nav-unread-pill hidden" id="navBTalkUnread">0</span>
       </button>
       <button class="bimi-nav-tab" id="navTabCalls" onclick="BimiShell.navigate('bitk-calls',{navCtx:'bitk'})">
-        <span>Calls</span>
+        <span data-i18n="navCalls">Calls</span>
       </button>
       <button class="bimi-nav-tab" id="navTabContacts" onclick="BimiShell.navigate('contacts',{navCtx:'bitk'})">
-        <span>Contacts</span>
+        <span data-i18n="navContacts">Contacts</span>
       </button>
       <button class="bimi-nav-tab" id="navTabSettings" onclick="BimiShell.navigate('settings',{navCtx:'bitk'})">
-        <span>Settings</span>
+        <span data-i18n="navSettings">Settings</span>
       </button>
     </nav>
 
-    <div class="top-actions">
-      <select id="assistModeSelect" class="assist-pill-select hidden" onchange="setAssistMode(this.value)" aria-label="Accessibility Call Mode">
+    <div class="top-actions bt-main-header-actions">
+      <select id="assistModeSelect" class="assist-pill-select hidden" onchange="setAssistMode(this.value)" aria-label="Accessibility Mode">
         <option value="standard">Standard</option>
-        <option value="text-assist">Text &amp; Captions</option>
-        <option value="voice-assist">Voice-First</option>
+        <option value="text-assist">Deaf / Captions</option>
+        <option value="voice-assist">Blind / Voice-First</option>
       </select>
 
-      <select id="uiLangSelect" class="pill-select" onchange="setSiteLang(this.value)" aria-label="App Language">
-        <option value="bn" selected>বাংলা</option>
+      <!-- Accessibility Assistant (Main Header Entry Point — Separate from AI) -->
+      <button type="button" class="icon-pill bt-hdr-assist-btn" id="topAssistBtn" onclick="BTalkApp.openAssistModeModal()" data-i18n-title="assistBtnAria" data-i18n-aria="assistBtnAria" title="Accessibility Assistant" aria-label="Accessibility Assistant">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M5 8.5l7 1.5 7-1.5"/><path d="M12 10v5"/><path d="M9 21l3-6 3 6"/></svg>
+      </button>
+
+      <!-- Profile Quick Access -->
+      <button type="button" class="bimi-profile-btn bt-hdr-profile-btn" id="topProfileBtn" onclick="BimiShell.navigate('profile',{navCtx:'bitk'})" data-i18n-title="profileBtnAria" data-i18n-aria="profileBtnAria" title="My Profile" aria-label="My Profile">
+        <span class="bimi-profile-avatar" id="topProfileAvatar">👤</span>
+        <span class="bimi-profile-name" id="topProfileName" data-i18n="signInLbl">Sign In</span>
+      </button>
+
+      <!-- 4 Primary Header Controls: 1. Share · 2. Dark/Light · 3. Language · 4. Main Menu -->
+      <button type="button" class="bt-global-share-pill" id="topGlobalShareBtn" onclick="BTalkApp.openAppDownloadShareModal('btalk')" data-i18n-title="shareBtn" data-i18n-aria="shareBtn" title="Share" aria-label="Share">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        <span data-i18n="shareBtn">Share</span>
+      </button>
+
+      <button type="button" class="icon-pill" id="themeToggleBtn" onclick="toggleTheme()" data-i18n-title="themeDarkAria" data-i18n-aria="themeDarkAria" title="Switch Dark / Light Mode" aria-label="Switch Dark / Light Mode">🌙</button>
+
+      <select id="uiLangSelect" class="pill-select bt-hdr-lang-select" onchange="setSiteLang(this.value, true)" data-i18n-aria="langSelectAria" aria-label="Application Language">
         <option value="en">EN</option>
+        <option value="bn">বাংলা</option>
         <option value="hi">हिन्दी</option>
       </select>
 
-      <button type="button" class="bt-global-share-pill" id="topGlobalShareBtn" onclick="BTalkApp.openAppDownloadShareModal('btalk')" title="Share BTalk Download Link" aria-label="Share BTalk">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        <span>Share</span>
-      </button>
-
-      <button class="bimi-profile-btn" id="topProfileBtn" onclick="BimiShell.navigate('profile',{navCtx:'bitk'})" title="BTalk Profile">
-        <span class="bimi-profile-avatar" id="topProfileAvatar">👤</span>
-        <span class="bimi-profile-name" id="topProfileName">Sign In</span>
-      </button>
-
-      <button class="icon-pill" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Mode">🌙</button>
-      <button class="icon-pill" id="topUniversalMenuBtn" onclick="BTalkApp.openSmartTopMenu(event)" title="Menu" aria-label="Menu">⋮</button>
-      <button class="btn btn-teal btn-sm pwa-install-chip hidden" id="topInstallAppBtn" onclick="triggerPwaInstall()">Install</button>
+      <button type="button" class="icon-pill" id="topUniversalMenuBtn" onclick="BTalkApp.openSmartTopMenu(event)" data-i18n-title="mainMenuAria" data-i18n-aria="mainMenuAria" title="Main Menu" aria-label="Main Menu">⋮</button>
+      <button class="btn btn-teal btn-sm pwa-install-chip hidden" id="topInstallAppBtn" onclick="triggerPwaInstall()" data-i18n="installAppBtn">Install</button>
     </div>
   </div>
 </header>
+
+<!-- Visual Flash Alert Banner for Deaf & Hard-of-Hearing Accessibility -->
+<div id="btVisualAlertBar" class="bt-visual-alert-bar hidden" role="alert" aria-live="assertive">
+  <span class="bt-va-pulse-dot" aria-hidden="true"></span>
+  <span id="btVisualAlertText" class="bt-va-text"></span>
+  <button type="button" class="bt-va-close" onclick="BTalkApp.dismissVisualAlert()" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+</div>
 
 <!-- Legacy container kept hidden for standalone BTalk -->
 <main id="homeView" class="home-view hidden">
@@ -1125,27 +1140,28 @@
 
   <!-- Main Authenticated BTalk Workspace -->
   <section id="btWorkspace" class="bt-app-shell hidden">
-    <!-- Left Sidebar -->
-    <aside class="bt-sidebar">
-      <div class="bt-side-head">
+    <!-- Left Sidebar (Clean Context-Aware Chat List: Search, Camera, Main Menu, Conversation List ONLY) -->
+    <aside class="bt-sidebar" aria-label="Conversations">
+      <div class="bt-side-head" id="btSideNormalHeader">
         <div class="bt-side-title-row">
-          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-            <button type="button" class="bt-left-ai-btn" onclick="BTalkApp.openBTalkAiChat()" title="Open BTalk AI" aria-label="BTalk AI">🤖 <span>AI</span></button>
-            <h2 style="margin:0;font-size:1.15rem;letter-spacing:-0.2px;">BTalk</h2>
-          </div>
+          <h2 style="margin:0;font-size:1.12rem;letter-spacing:-0.2px;" data-i18n="chatsHeading">Chats</h2>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="bt-assist-pill" id="btTopAssistBtn" onclick="BTalkApp.openAssistModeModal()" title="Assistive Mode (Speech, Hearing &amp; Vision Care)">♿ Assist</button>
+            <input type="file" id="btChatListCameraInput" class="hidden" accept="image/*" capture="environment" onchange="BTalkApp.handleChatListCameraCapture(event)">
+            <button type="button" class="bt-icon-circle" id="btChatListCameraBtn" onclick="document.getElementById('btChatListCameraInput').click()" data-i18n-title="cameraOpenAria" data-i18n-aria="cameraOpenAria" title="Open Camera" aria-label="Open Camera">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-circle" id="btSideMoreBtn" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" title="Menu" aria-label="Menu">⋮</button>
-              <div id="btSideMoreMenu" class="bt-dd-menu hidden">
-                <button type="button" onclick="BTalkApp.closeAllMenus();BimiShell.openManualAddContactModal()">➕ Save New Contact</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openNewGroupModal()">👥 New Group</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openGroupCallModal()">📹 Group Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAddContactModal()">🔍 Find User by ID</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('bmeet')">📲 Share BMeet / BTalk Link</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 Invite &amp; QR</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 Copy ID (<span id="btMyIdBadge">BIMI-1001</span>)</button>
-                <div style="padding:5px 11px 2px;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--bimi-line);margin-top:4px;">BTalk v3.3</div>
+              <button type="button" class="bt-icon-circle" id="btSideMoreBtn" onclick="BTalkApp.toggleMenu('btSideMoreMenu', event)" data-i18n-title="mainMenuAria" data-i18n-aria="mainMenuAria" title="Main Menu" aria-label="Main Menu">⋮</button>
+              <div id="btSideMoreMenu" class="bt-dd-menu hidden" role="menu">
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BimiShell.openManualAddContactModal()">➕ <span data-i18n="saveNewContactMenu">Save New Contact</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openNewGroupModal()">👥 <span data-i18n="newGroupMenu">New Group</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openGroupCallModal()">📹 <span data-i18n="groupCallMenu">Group Call</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openAddContactModal()">🔍 <span data-i18n="findUserMenu">Find User by ID</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 <span data-i18n="shareAppMenu">Share BTalk Link</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openInviteModal()">🔗 <span data-i18n="inviteQrMenu">Invite &amp; QR</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.copyMyId()">🆔 <span data-i18n="copyMyIdMenu">Copy My ID</span> (<span id="btMyIdBadge">BT-USER</span>)</button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openAssistModeModal()">♿ <span data-i18n="accessibilityMenu">Accessibility Assistant</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BimiShell.navigate('settings',{navCtx:'bitk'})">⚙️ <span data-i18n="settingsMenu">Settings</span></button>
               </div>
             </div>
           </div>
@@ -1153,76 +1169,36 @@
         <!-- Clean Search Pill -->
         <div class="contact-search-field wa-chat-search-pill">
           <span class="contact-search-ico" aria-hidden="true">🔍</span>
-          <input type="search" id="btChatListSearch" placeholder="Search chats or contacts..." autocomplete="off" oninput="BTalkApp.filterConversationsLocal()">
+          <input type="search" id="btChatListSearch" data-i18n-ph="searchChatsPh" data-i18n-aria="searchChatsPh" placeholder="Search chats or contacts..." autocomplete="off" oninput="BTalkApp.filterConversationsLocal()">
         </div>
-        <!-- BTalk Signature Dual Send & Receive Language Bar (Replaces duplicate Chats/Calls top tabs!) -->
-        <div id="btDualLangBar" class="bt-dual-lang-bar">
-          <label class="bt-dl-box">
-            <span class="bt-dl-lbl">🗣️ Send</span>
-            <select id="btGlobalSpeakLang" onchange="BTalkApp.onGlobalLangChanged()" aria-label="Send or Speak Language">
-              <option value="bn">বাংলা</option>
-              <option value="hi">हिन्दी</option>
-              <option value="en">English</option>
-              <option value="te">తెలుగు</option>
-              <option value="ta">தமிழ்</option>
-              <option value="mr">मराठी</option>
-              <option value="gu">ગુજરાતી</option>
-              <option value="kn">ಕನ್ನಡ</option>
-              <option value="ml">മലയാളം</option>
-              <option value="pa">ਪੰਜਾਬੀ</option>
-              <option value="ur">اردو</option>
-              <option value="es">Español</option>
-              <option value="fr">Français</option>
-              <option value="ar">العربية</option>
-            </select>
-          </label>
-          <span class="bt-dl-swap" aria-hidden="true">⇄</span>
-          <label class="bt-dl-box">
-            <span class="bt-dl-lbl">🎧 Receive</span>
-            <select id="btGlobalListenLang" onchange="BTalkApp.onGlobalLangChanged()" aria-label="Receive or Hear Language">
-              <option value="en">English</option>
-              <option value="bn">বাংলা</option>
-              <option value="hi">हिन्दी</option>
-              <option value="te">తెలుగు</option>
-              <option value="ta">தமிழ்</option>
-              <option value="mr">मराठी</option>
-              <option value="gu">ગુજરાતી</option>
-              <option value="kn">ಕನ್ನಡ</option>
-              <option value="ml">മലയാളം</option>
-              <option value="pa">ਪੰਜਾਬੀ</option>
-              <option value="ur">اردو</option>
-              <option value="es">Español</option>
-              <option value="fr">Français</option>
-              <option value="ar">العربية</option>
-            </select>
-          </label>
+        <!-- Hidden legacy language sync refs (kept off Chat List to keep it 100% clean) -->
+        <div id="btDualLangBar" class="hidden" aria-hidden="true">
+          <select id="btGlobalSpeakLang"><option value="bn">বাংলা</option><option value="en">English</option><option value="hi">हिन्दी</option></select>
+          <select id="btGlobalListenLang"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
         </div>
         <span id="btReqCountBadge" class="hidden">0</span>
       </div>
 
-      <!-- Long-Press Chat List Action Bar (HIDDEN until user long-presses a chat row -> shows ONLY Pin, Download, Delete!) -->
-      <div id="btChatListSelectBar" class="bt-chatlist-sel-bar hidden">
+      <!-- Selection Mode Header (REPLACES normal header when 1+ chats selected: ONLY Back, Copy, Pin, Mute, Delete) -->
+      <div id="btChatListSelectBar" class="bt-chatlist-sel-bar hidden" role="toolbar" aria-label="Conversation Selection Actions">
         <div class="bt-sel-left">
-          <button type="button" class="bt-icon-circle" onclick="BTalkApp.clearChatListSelection()" title="বাতিল" aria-label="Cancel">✕</button>
+          <button type="button" class="bt-icon-circle" id="btSelBackBtn" onclick="BTalkApp.clearChatListSelection()" data-i18n-title="selBackAria" data-i18n-aria="selBackAria" title="Back" aria-label="Exit selection mode">←</button>
           <strong id="btChatListSelCount" class="bt-sel-count">1</strong>
         </div>
         <div class="bt-sel-actions">
-          <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.togglePinSelectedChats()" title="পিন করুন (Pin)" aria-label="Pin">📌<span>পিন</span></button>
-          <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.downloadSelectedChats()" title="ডাউনলোড (Download)" aria-label="Download">⬇️<span>সেভ</span></button>
-          <button type="button" class="bt-sel-act-btn danger" onclick="BTalkApp.deleteSelectedChats()" title="ডিলিট (Delete)" aria-label="Delete">🗑️<span>ডিলিট</span></button>
+          <button type="button" class="bt-sel-act-btn" id="btSelCopyBtn" onclick="BTalkApp.copySelectedChats()" data-i18n-title="selCopy" data-i18n-aria="selCopy" title="Copy" aria-label="Copy">📋<span data-i18n="selCopy">Copy</span></button>
+          <button type="button" class="bt-sel-act-btn" id="btSelPinBtn" onclick="BTalkApp.togglePinSelectedChats()" data-i18n-title="selPin" data-i18n-aria="selPin" title="Pin" aria-label="Pin">📌<span id="btSelPinLbl" data-i18n="selPin">Pin</span></button>
+          <button type="button" class="bt-sel-act-btn" id="btSelMuteBtn" onclick="BTalkApp.toggleMuteSelectedChats()" data-i18n-title="selMute" data-i18n-aria="selMute" title="Mute" aria-label="Mute"><span id="btSelMuteIco">🔕</span><span id="btSelMuteLbl" data-i18n="selMute">Mute</span></button>
+          <button type="button" class="bt-sel-act-btn danger" id="btSelDeleteBtn" onclick="BTalkApp.deleteSelectedChats()" data-i18n-title="selDelete" data-i18n-aria="selDelete" title="Delete" aria-label="Delete">🗑️<span data-i18n="selDelete">Delete</span></button>
         </div>
       </div>
 
-      <div id="btSideChats" class="bt-side-list"></div>
+      <div id="btSideChats" class="bt-side-list" role="list"></div>
       <div id="btSideContacts" class="bt-side-list hidden"></div>
       <div id="btSideCalls" class="bt-side-list hidden"></div>
 
-      <!-- Clean WhatsApp-Style BTalk AI Floating Icon right above Contacts FAB -->
-      <button type="button" class="bt-ai-fab" onclick="BTalkApp.openBTalkAiChat()" title="BTalk AI" aria-label="BTalk AI">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
-      </button>
-      <!-- Clean WhatsApp-Style Floating Action Button -> Open Total Contacts / New Chat -->
-      <button type="button" class="bt-fab" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" title="New Chat / Contacts" aria-label="New Chat">
+      <!-- Clean WhatsApp-Style Floating Action Button -> Open All Contacts / New Chat -->
+      <button type="button" class="bt-fab" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })" data-i18n-title="newChatAria" data-i18n-aria="newChatAria" title="New Chat" aria-label="New Chat">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
       </button>
     </aside>
@@ -1231,11 +1207,10 @@
     <section class="bt-chat-panel">
       <div id="btChatEmpty" class="bt-chat-empty">
         <img src="/btalk-logo.png" alt="BTalk">
-        <h3 style="margin:0 0 6px;color:var(--text);">Welcome to BTalk</h3>
-        <p style="max-width:360px;font-size:0.85rem;margin:0 0 16px;">Tap any chat on the left, press <strong>💬</strong> to start a new chat, or ask <strong>BTalk AI ✨</strong> in your language.</p>
+        <h3 style="margin:0 0 6px;color:var(--text);" data-i18n="welcomeTitle">Welcome to BTalk</h3>
+        <p style="max-width:360px;font-size:0.85rem;margin:0 0 16px;" data-i18n="welcomeSub">Tap any chat on the left or press New Chat to start messaging or calling.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn btn-teal btn-sm" onclick="BTalkApp.openBTalkAiChat()">✨ BTalk AI</button>
-          <button class="btn btn-outline btn-sm" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })">💬 New Chat</button>
+          <button class="btn btn-teal btn-sm" onclick="BimiShell.navigate('contacts', { navCtx: 'bitk' })">💬 <span data-i18n="newChatLbl">New Chat</span></button>
         </div>
       </div>
 
@@ -1331,23 +1306,22 @@
             </div>
           </div>
 
-          <!-- Top-Right Corner: Clean WhatsApp Audio Call + Video Call + ⋮ Menu (Copy/Share/Delete stay HIDDEN until selection!) -->
+          <!-- Top-Right Corner: Clean Audio Call + Video Call + Chat Menu -->
           <div class="bt-chat-head-actions">
-            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('voice')" title="অডিও কল (Audio Call)" aria-label="Audio Call">📞</button>
-            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('video')" title="ভিডিও কল (Video Call)" aria-label="Video Call">📹</button>
+            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('voice')" data-i18n-title="audioCallAria" data-i18n-aria="audioCallAria" title="Audio Call" aria-label="Audio Call">📞</button>
+            <button type="button" class="bt-icon-circle" onclick="BTalkApp.startChatToMeet('video')" data-i18n-title="videoCallAria" data-i18n-aria="videoCallAria" title="Video Call" aria-label="Video Call">📹</button>
             <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" title="Chat Menu" aria-label="Chat Menu">⋮</button>
-              <div id="btChatMoreMenu" class="bt-dd-menu hidden">
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 Contact Profile</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 Share BTalk Link</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 Audio Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 Video Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ Screen Share Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('group-meet')">👥 Group Call</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleChatToolsBar()">🌐 Toggle Language Bar</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.summarizeActiveChat()">✨ AI Chat Summary</button>
+              <button type="button" class="bt-icon-circle" onclick="BTalkApp.toggleMenu('btChatMoreMenu', event)" data-i18n-title="chatMenuAria" data-i18n-aria="chatMenuAria" title="Chat Options" aria-label="Chat Options">⋮</button>
+              <div id="btChatMoreMenu" class="bt-dd-menu hidden" role="menu">
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openActiveChatContactProfile()">👤 <span data-i18n="contactProfileMenu">Contact Profile</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 <span data-i18n="shareAppMenu">Share BTalk Link</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('voice')">📞 <span data-i18n="audioCallBtn">Audio Call</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('video')">📹 <span data-i18n="videoCallBtn">Video Call</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.startScreenShareCall()">🖥️ <span data-i18n="screenShareCallMenu">Screen Share Call</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.startChatToMeet('group-meet')">👥 <span data-i18n="groupCallMenu">Group Call</span></button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.toggleChatToolsBar()">🌐 <span data-i18n="toggleLangBarMenu">Send &amp; Receive Languages</span></button>
                 <div class="bt-dd-inline-row">
-                  <span>⏱️ Timer</span>
+                  <span>⏱️ <span data-i18n="disappearTimerMenu">Timer</span></span>
                   <select id="btChatTimerSelect" onchange="BTalkApp.setChatDisappearTimer(this.value);BTalkApp.closeAllMenus()">
                     <option value="0">Off</option>
                     <option value="30">30 sec</option>
@@ -1355,48 +1329,21 @@
                     <option value="86400">24 hr</option>
                   </select>
                 </div>
-                <div class="bt-dd-inline-row">
-                  <span>♿ Assist</span>
-                  <select id="btChatAssistMini" onchange="setAssistMode(this.value);BTalkApp.closeAllMenus()">
-                    <option value="standard">Standard</option>
-                    <option value="text-assist">Mute/Deaf</option>
-                    <option value="voice-assist">Blind</option>
-                  </select>
-                </div>
-                <button type="button" class="bt-dd-danger" onclick="BTalkApp.closeAllMenus();BTalkApp.reportActiveChat()">🛡️ Report / Block</button>
+                <button type="button" role="menuitem" onclick="BTalkApp.closeAllMenus();BTalkApp.openAssistModeModal()">♿ <span data-i18n="accessibilityMenu">Accessibility Assistant</span></button>
+                <button type="button" role="menuitem" class="bt-dd-danger" onclick="BTalkApp.closeAllMenus();BTalkApp.reportActiveChat()">🛡️ <span data-i18n="reportBlockMenu">Report / Block</span></button>
               </div>
             </div>
             <div id="btCallDropdownMenu" class="hidden"></div>
           </div>
         </div>
 
-        <!-- Clean 1-Line Clickable Send & Receive Language Strip directly at top of Chat Box -->
-        <div id="btChatLangBar" class="bt-chat-lang-bar">
+        <!-- Individual Chat Send & Receive Language Area (Only visible inside individual conversation!) -->
+        <div id="btChatLangBar" class="bt-chat-lang-bar" role="region" aria-label="Conversation Languages">
           <div class="bt-clb-item">
-            <label for="btChatWriteLang">🗣️ Send</label>
-            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged('send')" aria-label="Send Language">
+            <label for="btChatWriteLang">🗣️ <span data-i18n="sendLangLbl">Send</span></label>
+            <select id="btChatWriteLang" onchange="BTalkApp.onChatLangChanged('send')" data-i18n-aria="sendLangLbl" aria-label="Send Language">
               <option value="bn">বাংলা</option>
-              <option value="hi">हिन्दी</option>
               <option value="en">English</option>
-              <option value="te">తెలుగు</option>
-              <option value="ta">தமிழ்</option>
-              <option value="mr">मराठी</option>
-              <option value="gu">ગુજરાતી</option>
-              <option value="kn">ಕನ್ನಡ</option>
-              <option value="ml">മലയാളം</option>
-              <option value="pa">ਪੰਜਾਬੀ</option>
-              <option value="ur">اردو</option>
-              <option value="es">Español</option>
-              <option value="fr">Français</option>
-              <option value="ar">العربية</option>
-            </select>
-          </div>
-          <span style="opacity:0.55;font-size:0.78rem;">⇄</span>
-          <div class="bt-clb-item">
-            <label for="btChatReadLang">🎧 Recv</label>
-            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged('receive')" aria-label="Receive Language">
-              <option value="en">English</option>
-              <option value="bn">বাংলা</option>
               <option value="hi">हिन्दी</option>
               <option value="te">తెలుగు</option>
               <option value="ta">தமிழ்</option>
@@ -1411,7 +1358,27 @@
               <option value="ar">العربية</option>
             </select>
           </div>
-          <button type="button" class="bt-clb-pill-btn" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()">🌐 ON</button>
+          <span style="opacity:0.55;font-size:0.78rem;" aria-hidden="true">⇄</span>
+          <div class="bt-clb-item">
+            <label for="btChatReadLang">🎧 <span data-i18n="recvLangLbl">Receive</span></label>
+            <select id="btChatReadLang" onchange="BTalkApp.onChatLangChanged('receive')" data-i18n-aria="recvLangLbl" aria-label="Receive Language">
+              <option value="en">English</option>
+              <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
+              <option value="te">తెలుగు</option>
+              <option value="ta">தமிழ்</option>
+              <option value="mr">मराठी</option>
+              <option value="gu">ગુજરાતી</option>
+              <option value="kn">ಕನ್ನಡ</option>
+              <option value="ml">മലയാളം</option>
+              <option value="pa">ਪੰਜਾਬੀ</option>
+              <option value="ur">اردو</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
+            </select>
+          </div>
+          <button type="button" class="bt-clb-pill-btn" id="btChatAutoTrBtn" onclick="BTalkApp.toggleAutoTranslateThread()" data-i18n="autoTranslateOn">Auto: ON</button>
         </div>
 
         <!-- Pinned Message, Solo Unregistered Warning & AI Summary Strip -->
@@ -1419,15 +1386,15 @@
         <div id="btPinnedMsgBar" class="bt-pinned-bar hidden"></div>
         <div id="btChatSummaryBox" class="bt-smart-box hidden" style="margin:6px 10px 0;"></div>
 
-        <div id="btMessagesFeed" class="bt-messages"></div>
+        <div id="btMessagesFeed" class="bt-messages" role="log" aria-live="polite" aria-label="Messages"></div>
 
-        <!-- Clean WhatsApp-Style Composer (Single + Attach Dropdown, Clean Input, Voice Note, Send) -->
-        <div class="bt-composer-wrap">
+        <!-- Intelligent 5-State Context-Aware Message Composer (Idle · Typing · Voice-to-Text · Voice Recording · Attachments) -->
+        <div id="btComposerWrap" class="bt-composer-wrap" data-composer-state="idle">
           <div id="btSmartReplyRow" class="assist-phrases-row hidden"></div>
           <div id="btQuickPhrasesBar" class="assist-phrases-row hidden"></div>
           <div id="btReplyBanner" class="bt-reply-bar hidden">
             <span id="btReplyBannerText"></span>
-            <button class="btn btn-ghost btn-xxs" onclick="BTalkApp.clearComposerMode()">✕</button>
+            <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.clearComposerMode()" data-i18n-aria="cancelBtn" aria-label="Cancel">✕</button>
           </div>
           <div id="btPasteCopiedBar" class="bt-paste-copied-bar hidden">
             <span id="btPasteCopiedText" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📋 Copied items ready</span>
@@ -1436,74 +1403,84 @@
               <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.clearCopiedMessages()" aria-label="Dismiss">✕</button>
             </div>
           </div>
-          <div id="btVoiceRecBar" class="bt-voice-rec-bar hidden">
-            <span class="bt-rec-dot"></span>
-            <span id="btVoiceRecTimer" style="font-weight:800;font-size:0.86rem;min-width:36px;">0:00</span>
-            <select id="btVoiceRecLangSelect" class="bt-voice-rec-lang-dd" onchange="BTalkApp.onVoiceRecLangChanged(this.value)" aria-label="Voice Speak Language" title="কোন ভাষায় বলছেন">
-              <option value="bn">🌐 বাংলা</option>
-              <option value="hi">🌐 हिन्दी</option>
-              <option value="en">🌐 English</option>
-              <option value="te">🌐 తెలుగు</option>
-              <option value="ta">🌐 தமிழ்</option>
-              <option value="mr">🌐 मराठी</option>
-              <option value="gu">🌐 ગુજરાતી</option>
-              <option value="kn">🌐 ಕನ್ನಡ</option>
-              <option value="ml">🌐 മലയാളം</option>
-              <option value="pa">🌐 ਪੰਜਾਬੀ</option>
-              <option value="ur">🌐 اردو</option>
-              <option value="es">🌐 Español</option>
-              <option value="fr">🌐 Français</option>
-              <option value="ar">🌐 العربية</option>
-            </select>
-            <button type="button" class="btn btn-outline btn-xxs" onclick="BTalkApp.cancelVoiceNoteRecording()" aria-label="Cancel">✕</button>
-          </div>
-          <div class="bt-composer">
-            <input type="file" id="btPhotoInput" class="hidden" accept="image/*" multiple onchange="BTalkApp.handleFileSelected(event, 'image')">
-            <input type="file" id="btVideoInput" class="hidden" accept="video/*" multiple onchange="BTalkApp.handleFileSelected(event, 'video')">
-            <input type="file" id="btAudioInput" class="hidden" accept="audio/*" multiple onchange="BTalkApp.handleFileSelected(event, 'audio')">
-            <input type="file" id="btFileInput" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.md,application/*" multiple onchange="BTalkApp.handleFileSelected(event, 'file')">
-            <input type="file" id="btGalleryInput" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple onchange="BTalkApp.handleFileSelected(event, 'auto')">
-            <input type="file" id="btCameraInput" class="hidden" accept="image/*" capture="environment" onchange="BTalkApp.handleFileSelected(event, 'image')">
-            <div class="bt-dd-wrap">
-              <button type="button" class="bt-icon-btn bt-attach-handle-btn" onclick="BTalkApp.toggleMenu('btAttachMenu', event)" title="গ্যালারি, ছবি, ভিডিও, কন্টাক্ট" aria-label="Attachments">📎</button>
-              <div id="btAttachMenu" class="bt-dd-menu bt-dd-up hidden">
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btGalleryInput').click()">🖼️ গ্যালারি (Gallery)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btCameraInput').click()">📷 ক্যামেরা (Camera)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btPhotoInput').click()">🖼️ ছবি (Photo)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btVideoInput').click()">🎬 ভিডিও (Video)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btAudioInput').click()">🎵 অডিও (Audio)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();document.getElementById('btFileInput').click()">📄 ফাইল (Documents)</button>
-                <button type="button" id="btShareContactBtn" onclick="BTalkApp.closeAllMenus();BTalkApp.openShareContactInChatModal()">👤 কন্টাক্ট (Contact)</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAutoMessagesModal()">⚡ কুইক মেসেজ ▸</button>
-                <button type="button" onclick="BTalkApp.closeAllMenus();BTalkApp.openAppDownloadShareModal('btalk')">📲 BTalk লিংক শেয়ার</button>
-              </div>
+
+          <!-- STATE C: Voice-to-Text Dictation Bar (Speech Recognition -> Editable Text) -->
+          <div id="btDictateBar" class="bt-dictate-bar hidden" role="status" aria-live="polite">
+            <span class="bt-dictate-pulse" aria-hidden="true">🎤</span>
+            <div class="bt-dictate-copy">
+              <strong id="btDictateStatusText">Listening...</strong>
+              <span id="btDictateInterimText" class="bt-dictate-interim"></span>
             </div>
-            <div class="bt-msg-input-shell">
-              <input type="text" id="btMsgInput" placeholder="মেসেজ লিখুন..." oninput="BTalkApp.onTypingInput();BTalkApp.updateComposerSendState()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
-              <select id="btInlineWriteLang" class="bt-inline-lang-dd" onchange="const w=document.getElementById('btChatWriteLang');if(w){w.value=this.value;BTalkApp.onChatLangChanged('send');}" title="ভাষা বদলান" aria-label="Message Language">
-                <option value="bn">বাং</option>
-                <option value="en">EN</option>
-                <option value="hi">हि</option>
-                <option value="te">తె</option>
-                <option value="ta">த</option>
-                <option value="mr">म</option>
-                <option value="gu">ગુ</option>
-                <option value="kn">ಕ</option>
-                <option value="ml">മ</option>
-                <option value="pa">ਪੰ</option>
-                <option value="ur">ار</option>
-                <option value="es">ES</option>
-                <option value="fr">FR</option>
-                <option value="ar">AR</option>
+            <button type="button" class="btn btn-danger btn-xxs" id="btStopDictateBtn" onclick="BTalkApp.stopVoiceToText()" data-i18n="stopDictatingBtn">Stop</button>
+          </div>
+
+          <!-- STATE E: Clean Context-Aware Camera & Gallery Attachment Sheet -->
+          <div id="btAttachSheet" class="bt-attach-sheet hidden" role="region" aria-label="Attachment Options">
+            <div class="bt-attach-sheet-head">
+              <strong data-i18n="attachSheetTitle">Share Attachment</strong>
+              <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.closeAttachmentSheet()" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+            </div>
+            <div class="bt-attach-grid">
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btCameraInput').click()"><span>📷</span><small data-i18n="attachCamera">Camera</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btGalleryInput').click()"><span>🖼️</span><small data-i18n="attachGallery">Gallery</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btPhotoInput').click()"><span>📸</span><small data-i18n="attachPhoto">Photo</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btVideoInput').click()"><span>🎬</span><small data-i18n="attachVideo">Video</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btAudioInput').click()"><span>🎵</span><small data-i18n="attachAudio">Audio</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();document.getElementById('btFileInput').click()"><span>📄</span><small data-i18n="attachDocument">Document</small></button>
+              <button type="button" class="bt-attach-tile" id="btShareContactBtn" onclick="BTalkApp.closeAttachmentSheet();BTalkApp.openShareContactInChatModal()"><span>👤</span><small data-i18n="attachContact">Contact</small></button>
+              <button type="button" class="bt-attach-tile" onclick="BTalkApp.closeAttachmentSheet();BTalkApp.openAutoMessagesModal()"><span>⚡</span><small data-i18n="attachQuickMsg">Quick Messages</small></button>
+            </div>
+          </div>
+
+          <!-- STATE D: Dedicated Voice Message Recording Interface (Delete on LEFT · Duration + Lang in CENTER · Send on RIGHT; hides keyboard & text composer!) -->
+          <div id="btVoiceRecBar" class="bt-voice-rec-bar bt-voice-rec-dedicated hidden" role="region" aria-label="Voice Message Recording">
+            <button type="button" class="bt-vrec-discard-btn" id="btVoiceDiscardBtn" onclick="BTalkApp.cancelVoiceNoteRecording()" data-i18n-title="discardRecAria" data-i18n-aria="discardRecAria" title="Discard recording" aria-label="Discard voice recording">🗑️</button>
+            <div class="bt-vrec-center">
+              <span class="bt-rec-dot" aria-hidden="true"></span>
+              <span id="btVoiceRecTimer" class="bt-vrec-timer">0:00</span>
+              <select id="btVoiceRecLangSelect" class="bt-voice-rec-lang-dd" onchange="BTalkApp.onVoiceRecLangChanged(this.value)" data-i18n-aria="voiceRecLangAria" aria-label="Voice recording language">
+                <option value="bn">🌐 বাংলা</option>
+                <option value="en">🌐 English</option>
+                <option value="hi">🌐 हिन्दी</option>
+                <option value="te">🌐 తెలుగు</option>
+                <option value="ta">🌐 தமிழ்</option>
+                <option value="mr">🌐 मराठी</option>
+                <option value="gu">🌐 ગુજરાતી</option>
+                <option value="kn">🌐 ಕನ್ನಡ</option>
+                <option value="ml">🌐 മലയാളം</option>
+                <option value="pa">🌐 ਪੰਜਾਬੀ</option>
+                <option value="ur">🌐 اردو</option>
+                <option value="es">🌐 Español</option>
+                <option value="fr">🌐 Français</option>
+                <option value="ar">🌐 العربية</option>
               </select>
-              <button type="button" class="bt-inline-dictate-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" title="মুখে বলে লিখুন (Voice-to-Text)" aria-label="Voice Typing">🎤</button>
             </div>
-            <!-- Hidden legacy buttons kept strictly for JS safety -->
-            <button type="button" class="hidden" id="btGalleryBtn"></button>
-            <button type="button" class="hidden" id="btCameraBtn"></button>
-            <button type="button" class="bt-big-mic-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" title="ভয়েস মেসেজ পাঠান" aria-label="Record Voice Message">🎙️</button>
-            <button type="button" class="btn btn-teal btn-sm wa-send-btn hidden" id="btSendMsgBtn" onclick="BTalkApp.onComposerPrimarySend()" aria-label="Send">➤</button>
+            <button type="button" class="bt-vrec-send-btn" id="btVoiceSendBtn" onclick="BTalkApp.finishAndSendVoiceNote()" data-i18n-title="sendRecAria" data-i18n-aria="sendRecAria" title="Send voice recording" aria-label="Send voice recording">➤</button>
           </div>
+
+          <!-- Hidden File Inputs -->
+          <input type="file" id="btPhotoInput" class="hidden" accept="image/*" multiple onchange="BTalkApp.handleFileSelected(event, 'image')">
+          <input type="file" id="btVideoInput" class="hidden" accept="video/*" multiple onchange="BTalkApp.handleFileSelected(event, 'video')">
+          <input type="file" id="btAudioInput" class="hidden" accept="audio/*" multiple onchange="BTalkApp.handleFileSelected(event, 'audio')">
+          <input type="file" id="btFileInput" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.md,application/*" multiple onchange="BTalkApp.handleFileSelected(event, 'file')">
+          <input type="file" id="btGalleryInput" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple onchange="BTalkApp.handleFileSelected(event, 'auto')">
+          <input type="file" id="btCameraInput" class="hidden" accept="image/*" capture="environment" onchange="BTalkApp.handleFileSelected(event, 'image')">
+
+          <!-- STATES A & B: Main Composer Row (Idle vs Typing) -->
+          <div id="btComposerRow" class="bt-composer">
+            <button type="button" class="bt-icon-btn bt-attach-handle-btn" id="btGalleryBtn" onclick="BTalkApp.toggleAttachmentSheet(event)" data-i18n-title="attachAria" data-i18n-aria="attachAria" title="Gallery &amp; Attachments" aria-label="Attachments">📎</button>
+            <div class="bt-msg-input-shell">
+              <input type="text" id="btMsgInput" data-i18n-ph="msgPlaceholder" data-i18n-aria="msgPlaceholder" placeholder="Type a message..." oninput="BTalkApp.onTypingInput();BTalkApp.updateComposerState()" onfocus="BTalkApp.closeAttachmentSheet()" onkeydown="if(event.key==='Enter') BTalkApp.sendMessage()">
+              <button type="button" class="bt-inline-tool-btn" id="btVoiceToTextBtn" onclick="BTalkApp.dictateVoiceToText()" data-i18n-title="voiceToTextAria" data-i18n-aria="voiceToTextAria" title="Voice to text" aria-label="Voice to text">🎤</button>
+              <button type="button" class="bt-inline-tool-btn" id="btCameraBtn" onclick="document.getElementById('btCameraInput').click()" data-i18n-title="cameraAria" data-i18n-aria="cameraAria" title="Camera" aria-label="Camera">📷</button>
+            </div>
+            <!-- Idle state shows Voice Message Recorder; Typing state replaces it with Send Arrow -->
+            <button type="button" class="bt-big-mic-btn" id="btVoiceNoteBtn" onclick="BTalkApp.toggleVoiceNoteRecording()" data-i18n-title="voiceRecAria" data-i18n-aria="voiceRecAria" title="Record voice message" aria-label="Record voice message">🎙️</button>
+            <button type="button" class="btn btn-teal btn-sm wa-send-btn hidden" id="btSendMsgBtn" onclick="BTalkApp.onComposerPrimarySend()" data-i18n-title="sendMsgAria" data-i18n-aria="sendMsgAria" title="Send message" aria-label="Send message">➤</button>
+          </div>
+          <!-- Legacy hidden refs kept solely for backward JS safety -->
+          <div id="btAttachMenu" class="hidden"></div>
+          <select id="btInlineWriteLang" class="hidden"><option value="bn">bn</option><option value="en">en</option><option value="hi">hi</option></select>
         </div>
       </div>
     </section>
@@ -1932,24 +1909,24 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
       </button>
       <div>
-        <div style="font-weight:700;font-size:1rem;color:var(--bt-text);">Contacts</div>
-        <div style="font-size:0.74rem;color:var(--bt-muted);" id="waContactsCountSub">BTalk Contacts</div>
+        <div style="font-weight:700;font-size:1rem;color:var(--bt-text);" data-i18n="contactsTitle">Contacts</div>
+        <div style="font-size:0.74rem;color:var(--bt-muted);" id="waContactsCountSub" data-i18n="contactsSub">All BTalk &amp; Phone Contacts</div>
       </div>
     </div>
-    <button class="bt-row-icon-btn" onclick="document.getElementById('btContactsDropMenu').classList.toggle('hidden')" aria-label="Contact options" style="color:var(--bt-text);">
+    <button class="bt-row-icon-btn" onclick="document.getElementById('btContactsDropMenu').classList.toggle('hidden')" data-i18n-aria="mainMenuAria" aria-label="Contact options" style="color:var(--bt-text);">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
     </button>
     <div id="btContactsDropMenu" class="bt-clean-dd bt-dd-menu hidden">
-      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BimiShell.openManualAddContactModal();">Add New Contact</button>
-      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BTalkApp.openAddContactModal();">Find User by ID / Email</button>
-      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BimiShell.triggerPhoneContactSync();">Refresh Phone Contacts</button>
+      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BimiShell.openManualAddContactModal();" data-i18n="addNewContactBtn">Add New Contact</button>
+      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BTalkApp.openAddContactModal();" data-i18n="findUserByIdBtn">Find User by ID / Email</button>
+      <button onclick="document.getElementById('btContactsDropMenu').classList.add('hidden'); BimiShell.triggerPhoneContactSync();" data-i18n="refreshContactsBtn">Refresh Phone Contacts</button>
     </div>
   </div>
 
   <div class="bt-clean-search-strip">
     <div class="bt-clean-search-input-wrap">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--bt-muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input type="search" id="waContactSearchInput" placeholder="Find User — name, phone or email" autocomplete="off" oninput="BimiShell.filterFullContactsDebounced()">
+      <input type="search" id="waContactSearchInput" data-i18n-ph="findUserPh" data-i18n-aria="findUserPh" placeholder="Find user — name, phone or email" autocomplete="off" oninput="BimiShell.filterFullContactsDebounced()">
       <button type="button" id="waContactSearchClearBtn" class="contact-search-clear hidden" onclick="BimiShell.clearFullContactsSearch()" aria-label="Clear search">✕</button>
     </div>
     <button type="button" class="bt-row-icon-btn" id="waVoiceSearchBtn" onclick="BimiShell.startVoiceContactSearch()" title="Voice Search" style="background:var(--bt-accent-soft);">
@@ -1988,79 +1965,76 @@
 <main id="notificationsView" class="app-page-view hidden">
   <div class="app-page-header">
     <div class="app-page-head-left">
-      <button class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
+      <button class="app-back-btn" onclick="BimiShell.goBack()">← <span data-i18n="backBtn">Back</span></button>
       <div>
-        <h2 class="app-page-title">🔔 Notifications</h2>
-        <div class="app-page-sub">Requests, Calls &amp; BMeet &amp; BTalk System Updates</div>
+        <h2 class="app-page-title">🔔 <span data-i18n="notificationsTitle">Notifications</span></h2>
+        <div class="app-page-sub" data-i18n="notificationsSub">Requests, Calls &amp; BTalk Updates</div>
       </div>
     </div>
-    <button class="btn btn-outline btn-xs" onclick="BimiShell.markAllNotificationsRead()">✓ Mark All Read</button>
+    <button class="btn btn-outline btn-xs" onclick="BimiShell.markAllNotificationsRead()">✓ <span data-i18n="markAllReadBtn">Mark All Read</span></button>
   </div>
   <div id="notificationsListBox" class="wa-contacts-card"></div>
 </main>
 
-<!-- ==================== VIEW 9: MOBILE-APP SETTINGS PAGE (WITH TWO SIDE-BY-SIDE DROPDOWNS) ==================== -->
+<!-- ==================== VIEW 9: BTALK SETTINGS PAGE ==================== -->
 <main id="settingsView" class="app-page-view hidden">
   <div class="app-page-header">
     <div class="app-page-head-left">
-      <button class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
+      <button class="app-back-btn" onclick="BimiShell.goBack()">← <span data-i18n="backBtn">Back</span></button>
       <div>
-        <h2 class="app-page-title">⚙️ BMeet &amp; BTalk Settings</h2>
-        <div class="app-page-sub">Language, Accessibility, Privacy &amp; App Updates</div>
+        <h2 class="app-page-title" data-i18n="settingsTitle">BTalk Settings</h2>
+        <div class="app-page-sub" data-i18n="settingsSub">Language, Accessibility, Privacy &amp; App Updates</div>
       </div>
     </div>
   </div>
 
-  <!-- Required Two Side-by-Side Dropdowns (Touch-Friendly, Zero Overflow) -->
+  <!-- Quick Preferences -->
   <div class="settings-card">
-    <h4>🌐 Quick Preferences</h4>
+    <h4 data-i18n="quickPrefsTitle">Quick Preferences</h4>
     <div class="settings-dual-dropdowns">
       <div class="settings-dd-field">
-        <label for="setSiteLangDd">App Interface Language</label>
-        <select id="setSiteLangDd" onchange="setSiteLang(this.value)">
+        <label for="setSiteLangDd" data-i18n="appLangLbl">App Interface Language</label>
+        <select id="setSiteLangDd" onchange="setSiteLang(this.value, true)">
           <option value="en">English (EN)</option>
           <option value="bn">বাংলা (Bengali)</option>
           <option value="hi">हिन्दी (Hindi)</option>
         </select>
       </div>
       <div class="settings-dd-field">
-        <label for="setAssistModeDd">Call Assist Mode</label>
+        <label for="setAssistModeDd" data-i18n="assistModeLbl">Accessibility Mode</label>
         <select id="setAssistModeDd" onchange="setAssistMode(this.value)">
-          <option value="standard">Standard Mode</option>
-          <option value="text-assist">✍️ Text &amp; Captions (বোবা)</option>
-          <option value="voice-assist">🔊 Voice-First (অন্ধ)</option>
+          <option value="standard" data-i18n="assistStdTitle">Standard Mode</option>
+          <option value="text-assist" data-i18n="assistDeafTitle">Deaf &amp; Hard-of-Hearing Assist</option>
+          <option value="voice-assist" data-i18n="assistBlindTitle">Blind &amp; Low-Vision Assist</option>
         </select>
       </div>
     </div>
 
     <div class="settings-dual-dropdowns" style="margin-top:12px;">
       <div class="settings-dd-field">
-        <label for="setThemeDd">Display Theme</label>
+        <label for="setThemeDd" data-i18n="themeLbl">Display Theme</label>
         <select id="setThemeDd" onchange="BimiShell.setThemeExplicit(this.value)">
-          <option value="dark">🌙 Dark Theme</option>
-          <option value="light">☀️ Light Theme</option>
+          <option value="dark" data-i18n="darkThemeOpt">Dark Theme</option>
+          <option value="light" data-i18n="lightThemeOpt">Light Theme</option>
         </select>
       </div>
       <div class="settings-dd-field">
-        <label for="setDefaultModuleDd">Default Startup Module</label>
-        <select id="setDefaultModuleDd" onchange="localStorage.setItem('bmbk_default_mod', this.value);showToast('Default module saved')">
-          <option value="b2m">BMeet (Meetings)</option>
-          <option value="b2b">BTalk (Chats &amp; Calls)</option>
-        </select>
+        <label>&nbsp;</label>
+        <button type="button" class="btn btn-outline btn-sm full-w" onclick="BTalkApp.openAssistModeModal()">♿ <span data-i18n="accessibilityMenu">Accessibility Assistant</span></button>
       </div>
     </div>
   </div>
 
   <div class="settings-card">
-    <h4>🔒 Privacy, Contacts &amp; App Updates</h4>
+    <h4 data-i18n="privacySectionTitle">Privacy, Contacts &amp; App Updates</h4>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-blue btn-sm" onclick="BTalkApp.openProfileModal()">👤 Account &amp; Privacy</button>
-      <button class="btn btn-teal btn-sm" onclick="BimiShell.checkForAppUpdate(true)">🔄 Check for App Update</button>
-      <button class="btn btn-orange-soft btn-sm" onclick="BMeetAndroid.downloadLatestApk()">⬇️ Update Android APK</button>
-      <button class="btn btn-outline btn-sm" onclick="triggerPwaInstall()">📲 Install App</button>
-      <button class="btn btn-outline btn-sm" onclick="BTalkApp.openLegalModal()">🛡️ DPDP &amp; Legal</button>
+      <button class="btn btn-blue btn-sm" onclick="BTalkApp.openProfileModal()">👤 <span data-i18n="accountPrivacyBtn">Account &amp; Privacy</span></button>
+      <button class="btn btn-teal btn-sm" onclick="BimiShell.checkForAppUpdate(true)">🔄 <span data-i18n="checkUpdateBtn">Check for App Update</span></button>
+      <button class="btn btn-orange-soft btn-sm" onclick="BMeetAndroid.downloadLatestApk()">⬇️ <span data-i18n="updateApkBtn">Update Android APK</span></button>
+      <button class="btn btn-outline btn-sm" onclick="triggerPwaInstall()">📲 <span data-i18n="installAppBtn">Install App</span></button>
+      <button class="btn btn-outline btn-sm" onclick="BTalkApp.openLegalModal()">🛡️ <span data-i18n="legalPrivacyBtn">Privacy &amp; Legal</span></button>
     </div>
-    <div id="settingsVersionMeta" class="small-muted" style="margin-top:10px;">BMeet &amp; BTalk Version 2.1.0</div>
+    <div id="settingsVersionMeta" class="small-muted" style="margin-top:10px;">BTalk v5.2 • Bright Career Technology</div>
   </div>
 
   <!-- Android App / Backend Server Connection Card -->
@@ -2082,17 +2056,17 @@
   </div>
 </main>
 
-<!-- ==================== VIEW 9b: DEDICATED FULL-SCREEN MY PROFILE, ACCOUNT & PIN SETTINGS PAGE ==================== -->
+<!-- ==================== VIEW 9b: DEDICATED FULL-SCREEN MY PROFILE ==================== -->
 <main id="myProfileView" class="app-page-view hidden">
   <div class="app-page-header">
     <div class="app-page-head-left">
-      <button class="app-back-btn" onclick="BimiShell.goBack()">← Back</button>
+      <button class="app-back-btn" onclick="BimiShell.goBack()">← <span data-i18n="backBtn">Back</span></button>
       <div>
-        <h2 class="app-page-title">👤 My Profile</h2>
-        <div class="app-page-sub">Account, Privacy &amp; Assist Care</div>
+        <h2 class="app-page-title" data-i18n="profileTitle">My Profile</h2>
+        <div class="app-page-sub" data-i18n="profileSub">Account, Privacy &amp; Accessibility</div>
       </div>
     </div>
-    <button type="button" class="bt-assist-pill" onclick="BTalkApp.openAssistModeModal()" title="Assistive Care for Speech, Hearing &amp; Vision">♿ Assist Care</button>
+    <button type="button" class="bt-assist-pill" onclick="BTalkApp.openAssistModeModal()" data-i18n-aria="assistBtnAria" aria-label="Accessibility Assistant">♿ <span data-i18n="assistBtnLbl">Assist</span></button>
   </div>
   <div id="myProfilePageBody" class="wa-contacts-card"></div>
 </main>
@@ -2136,25 +2110,25 @@
 </div>
 
 <!-- 3-Option Delete Sheet (Delete for Everyone, Delete for Me, Delete All Chat Messages) -->
-<div id="btDeleteOptionsModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('btDeleteOptionsModal')">
+<div id="btDeleteOptionsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" onclick="if(event.target===this) BTalkApp.closeModal('btDeleteOptionsModal')">
   <div class="modal-box bt-msg-sheet" style="max-width:350px !important;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong style="font-size:0.94rem;">🗑️ Delete Options</strong>
-      <button type="button" class="close-x" style="width:36px;height:36px;font-size:1.1rem;" onclick="BTalkApp.closeModal('btDeleteOptionsModal')">✕</button>
+      <strong style="font-size:0.94rem;">🗑️ <span data-i18n="deleteSheetTitle">Delete Options</span></strong>
+      <button type="button" class="close-x" style="width:36px;height:36px;font-size:1.1rem;" onclick="BTalkApp.closeModal('btDeleteOptionsModal')" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
     </div>
-    <p id="btDeleteTargetSub" class="small-muted" style="margin:0 0 12px;font-size:0.78rem;">Choose how you want to delete:</p>
+    <p id="btDeleteTargetSub" class="small-muted" style="margin:0 0 12px;font-size:0.78rem;" data-i18n="deleteSheetSub">Choose how you want to delete:</p>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <button type="button" class="bt-del-opt-btn danger" id="btDelEveryoneBtn" onclick="BTalkApp.executeDeleteChoice('everyone')">
         <span>🗑️</span>
-        <span><strong>Delete for Everyone (সবার জন্য ডিলিট)</strong><small>Removes this message for both you and the other person</small></span>
+        <span><strong data-i18n="delEveryoneTitle">Delete for Everyone</strong><small data-i18n="delEveryoneSub">Removes this message for both you and the recipient</small></span>
       </button>
       <button type="button" class="bt-del-opt-btn" id="btDelForMeBtn" onclick="BTalkApp.executeDeleteChoice('me')">
         <span>👤</span>
-        <span><strong>Delete for Me (শুধু আমার জন্য ডিলিট)</strong><small>Removes this message only from your phone</small></span>
+        <span><strong data-i18n="delForMeTitle">Delete for Me</strong><small data-i18n="delForMeSub">Removes this message only from your device</small></span>
       </button>
       <button type="button" class="bt-del-opt-btn danger" onclick="BTalkApp.executeDeleteChoice('all')">
         <span>🧹</span>
-        <span><strong>Delete All Messages in Chat (সব ডিলিট)</strong><small>Clears the entire chat history (also unsends your messages)</small></span>
+        <span><strong data-i18n="delAllTitle">Clear All Messages in Chat</strong><small data-i18n="delAllSub">Clears the entire chat history on this device</small></span>
       </button>
     </div>
   </div>
@@ -2222,25 +2196,49 @@
   </div>
 </div>
 
-<!-- Respectful Inclusive Assist Care Modal (For Non-Speaking / Deaf & Visually Impaired Users) -->
-<div id="assistModeModal" class="modal-backdrop hidden" onclick="if(event.target===this) BTalkApp.closeModal('assistModeModal')">
-  <div class="modal-box" style="max-width:420px;">
-    <button class="close-x modal-x" onclick="BTalkApp.closeModal('assistModeModal')">✕</button>
-    <h3 style="margin:0 0 4px;">♿ BTalk Assist Care (সহজ ব্যবহার মোড)</h3>
-    <p class="small-muted" style="margin:0 0 12px;">সকলের জন্য সহজ ও সম্মানজনক যোগাযোগ — আপনার প্রয়োজন অনুযায়ী মোড বেছে নিন:</p>
+<!-- BTalk Accessibility Assistant Modal (Blind / Low-Vision + Deaf / Hard-of-Hearing) -->
+<div id="assistModeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="assistModalTitleEl" onclick="if(event.target===this) BTalkApp.closeModal('assistModeModal')">
+  <div class="modal-box" style="max-width:440px;">
+    <button type="button" class="close-x modal-x" onclick="BTalkApp.closeModal('assistModeModal')" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+    <h3 id="assistModalTitleEl" style="margin:0 0 4px;">♿ <span data-i18n="assistModalTitle">BTalk Accessibility Assistant</span></h3>
+    <p class="small-muted" style="margin:0 0 12px;" data-i18n="assistModalSub">Choose an assistive profile or customize Blind and Deaf/Hard-of-Hearing features:</p>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <button type="button" class="bt-assist-choice" data-amode="standard" onclick="BTalkApp.selectAssistMode('standard')">
         <span class="bt-ac-ico">👤</span>
-        <span class="bt-ac-txt"><strong>Standard Mode (সাধারণ মোড)</strong><small>স্বাভাবিক চ্যাট, ভয়েস ও ভিডিও কল</small></span>
+        <span class="bt-ac-txt"><strong data-i18n="assistStdTitle">Standard Mode</strong><small data-i18n="assistStdDesc">Normal chat, voice and video calls</small></span>
       </button>
       <button type="button" class="bt-assist-choice" data-amode="text-assist" onclick="BTalkApp.selectAssistMode('text-assist')">
         <span class="bt-ac-ico">✍️</span>
-        <span class="bt-ac-txt"><strong>Speech &amp; Hearing Assist (কথা বলতে / শুনতে অসুবিধা)</strong><small>টাইপ করলে কণ্ঠে শোনাবে + কলের সময় লাইভ লেখা ক্যাপশন দেখাবে</small></span>
+        <span class="bt-ac-txt"><strong data-i18n="assistDeafTitle">Deaf &amp; Hard-of-Hearing Assist</strong><small data-i18n="assistDeafDesc">Visual call/message flash alerts, live captions, speech-to-text &amp; voice transcription</small></span>
       </button>
       <button type="button" class="bt-assist-choice" data-amode="voice-assist" onclick="BTalkApp.selectAssistMode('voice-assist')">
         <span class="bt-ac-ico">🔊</span>
-        <span class="bt-ac-txt"><strong>Vision Assist (দৃষ্টি প্রতিবন্ধীদের জন্য)</strong><small>আসা সব মেসেজ ও অনুবাদ অটোমেটিক অডিওতে শোনাবে + ভয়েস টাইপিং</small></span>
+        <span class="bt-ac-txt"><strong data-i18n="assistBlindTitle">Blind &amp; Low-Vision Assist</strong><small data-i18n="assistBlindDesc">Screen-reader announcements, voice guidance &amp; auto-read incoming messages aloud</small></span>
       </button>
+    </div>
+
+    <div class="bt-assist-toggles">
+      <label class="bt-check">
+        <input type="checkbox" id="chkAssistVoiceGuide" onchange="BTalkApp.onAssistPrefToggle('voiceGuide', this.checked)">
+        <span data-i18n="assistToggleVoiceGuide">Voice Guidance for Actions</span>
+      </label>
+      <label class="bt-check">
+        <input type="checkbox" id="chkAssistAutoRead" onchange="BTalkApp.onAssistPrefToggle('autoRead', this.checked)">
+        <span data-i18n="assistToggleAutoRead">Auto-Read Incoming Messages Aloud</span>
+      </label>
+      <label class="bt-check">
+        <input type="checkbox" id="chkAssistVisualAlerts" onchange="BTalkApp.onAssistPrefToggle('visualAlerts', this.checked)">
+        <span data-i18n="assistToggleVisualAlerts">Visual Flash Alerts (Calls &amp; Messages)</span>
+      </label>
+      <label class="bt-check">
+        <input type="checkbox" id="chkAssistLargeText" onchange="BTalkApp.onAssistPrefToggle('largeText', this.checked)">
+        <span data-i18n="assistToggleLargeText">High-Contrast &amp; Large Text</span>
+      </label>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button type="button" class="btn btn-outline btn-xs" style="flex:1;" onclick="BTalkApp.testAssistVoice()">🔊 <span data-i18n="assistTestVoiceBtn">Test Voice Guidance</span></button>
+      <button type="button" class="btn btn-outline btn-xs" style="flex:1;" onclick="BTalkApp.testAssistVisual()">✨ <span data-i18n="assistTestVisualBtn">Test Visual Alert</span></button>
     </div>
   </div>
 </div>
@@ -2336,14 +2334,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=5.0"></script>
-<script src="/js/android-app.js?v=5.0"></script>
-<script src="/js/i18n.js?v=5.0"></script>
-<script src="/js/webrtc.js?v=5.0"></script>
-<script src="/js/voice-ai.js?v=5.0"></script>
-<script src="/js/native-contacts.js?v=5.0"></script>
-<script src="/js/app.js?v=5.0"></script>
-<script src="/js/btalk.js?v=5.0"></script>
-<script src="/js/shell.js?v=5.0"></script>
+<script src="/flavor.js?v=5.2"></script>
+<script src="/js/android-app.js?v=5.2"></script>
+<script src="/js/i18n.js?v=5.2"></script>
+<script src="/js/webrtc.js?v=5.2"></script>
+<script src="/js/voice-ai.js?v=5.2"></script>
+<script src="/js/native-contacts.js?v=5.2"></script>
+<script src="/js/app.js?v=5.2"></script>
+<script src="/js/btalk.js?v=5.2"></script>
+<script src="/js/shell.js?v=5.2"></script>
 </body>
 </html>

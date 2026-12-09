@@ -73,6 +73,14 @@ const BTalkApp = {
     try { return new Set(JSON.parse(localStorage.getItem('btalk_pinned_chats') || '[]')); }
     catch (_) { return new Set(); }
   })(),
+  mutedChatIds: (() => {
+    try { return new Set(JSON.parse(localStorage.getItem('btalk_muted_chats') || '[]')); }
+    catch (_) { return new Set(); }
+  })(),
+  _translatingIds: new Set(),
+  _showOriginalIds: new Set(),
+  _attachSheetOpen: false,
+  _visualAlertTimer: null,
   copiedMessages: [],
   forwardMsgIds: [],
   forwardSelectedKeys: new Set(),
@@ -100,6 +108,7 @@ const BTalkApp = {
 
   async _runInit() {
     try {
+      this.applyAssistPrefs();
       this.checkInviteOrModuleUrl();
       if (this.token) {
         // Instant WhatsApp-style launch from cached session while validating silently in background
@@ -708,6 +717,7 @@ const BTalkApp = {
 
     es.addEventListener('message-new', (e) => {
       const { conversationId, message } = JSON.parse(e.data);
+      const isMutedConv = this.mutedChatIds.has(conversationId);
       if (conversationId === this.activeConvId) {
         // Replace any optimistic local message cleanly without duplicate flicker
         const tempIdx = this.messages.findIndex((m) => m._optimistic && m.senderId === message.senderId && m.text === message.text);
@@ -719,15 +729,25 @@ const BTalkApp = {
           this.renderMessages();
           this.markConversationRead(conversationId);
         }
-      } else if (message.senderId !== this.user?.id) {
+      } else if (message.senderId !== this.user?.id && !isMutedConv) {
         showToast(`💬 ${message.senderName}: ${(message.text || `[${message.kind}]`).slice(0, 60)}`, () => {
           switchBimiModule('btalk');
           this.openConversation(conversationId);
         });
       }
-      // Blind / Voice-First Mode: automatically speak incoming chat messages aloud (with translation if consented!)
-      if (message.senderId !== this.user?.id && !message.deletedAt && AppState.assistMode === 'voice-assist') {
-        this.autoSpeakIncomingMessage(message);
+      // Accessibility: Blind screen-reader & auto-read + Deaf visual flash alert
+      if (message.senderId !== this.user?.id && !message.deletedAt && !isMutedConv) {
+        const previewTxt = (message.text || `[${message.kind}]`).slice(0, 90);
+        const prefs = this.getAssistPrefs();
+        if (AppState.assistMode === 'voice-assist' || prefs.autoRead) {
+          this.autoSpeakIncomingMessage(message);
+        } else {
+          const srEl = document.getElementById('bimiSrLive');
+          if (srEl) srEl.textContent = tSite('srNewMsgFrom', { name: message.senderName || 'Contact', text: previewTxt });
+        }
+        if (AppState.assistMode === 'text-assist' || prefs.visualAlerts) {
+          this.triggerVisualAlert(tSite('visualNewMsg', { name: message.senderName || 'Contact', text: previewTxt }), false);
+        }
       }
       this.loadConversations();
     });
@@ -951,8 +971,9 @@ const BTalkApp = {
 
     if (!list.length && !savedQuickList.length) {
       el.innerHTML = html + `<div class="empty-state" style="padding:18px 14px;font-size:0.84rem;color:var(--muted);text-align:center;">
-        ${q ? `No chats matching "<strong>${escapeHtml(q)}</strong>"` : 'Tap <strong>💬</strong> below to start a chat or save a contact.'}
+        ${q ? escapeHtml(tSite('noSearchMatch', { q })) : escapeHtml(tSite('noChatsHint'))}
       </div>`;
+      this.updateChatListSelectBar();
       return;
     }
     html += list.map((c) => {
@@ -960,19 +981,22 @@ const BTalkApp = {
       const isOnline = c.type === 'direct' && c.otherUser?.online;
       const isSel = this.selectedChatIds.has(c.id);
       const isPinned = this.pinnedChatIds.has(c.id);
+      const isMuted = this.mutedChatIds.has(c.id);
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const preview = c.lastMessage
         ? (c.lastMessage.kind === 'meet-invite'
-            ? (c.lastMessage.meetMeta?.mode === 'video' ? '📹 Missed Video Call' : '📞 Missed Call')
+            ? (c.lastMessage.meetMeta?.mode === 'video' ? `📹 ${tSite('missedVideoCallLbl')}` : `📞 ${tSite('missedCallLbl')}`)
             : c.lastMessage.kind === 'voice' ? '🎙 Voice Note'
             : c.lastMessage.kind === 'audio' ? '🎵 Audio'
             : c.lastMessage.kind === 'video' ? '🎬 Video'
             : c.lastMessage.kind === 'image' ? '🖼️ Photo'
             : c.lastMessage.kind === 'file' ? '📄 Document'
             : c.lastMessage.text)
-        : (c.savedPhone || 'Tap to message');
+        : (c.savedPhone || tSite('tapToMessage'));
+      const ariaDesc = `${c.title}${isPinned ? ', ' + tSite('selPin') : ''}${isMuted ? ', ' + tSite('mutedTag') : ''}, ${preview}`;
       return `
         <div class="bt-conv-item ${isActive ? 'active' : ''} ${isSel ? 'bt-conv-selected' : ''}"
+          role="listitem" tabindex="0" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${escapeHtml(ariaDesc)}"
           ontouchstart="BTalkApp.onChatRowPressStart('${c.id}')"
           ontouchend="BTalkApp.onChatRowPressEnd()"
           ontouchmove="BTalkApp.onChatRowPressEnd()"
@@ -980,14 +1004,15 @@ const BTalkApp = {
           onmouseup="BTalkApp.onChatRowPressEnd()"
           onmouseleave="BTalkApp.onChatRowPressEnd()"
           oncontextmenu="event.preventDefault();BTalkApp.toggleChatListSelection('${c.id}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();BTalkApp.onChatRowTap('${c.id}');}"
           onclick="BTalkApp.onChatRowTap('${c.id}')">
           <div class="bt-avatar ${c.type === 'group' ? 'group' : ''}">
-            ${isSel ? '<span class="bt-conv-check-ov">✓</span>' : (c.type === 'direct' && c.otherUser?.avatarDataUrl ? `<img src="${escapeHtml(c.otherUser.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(c.title)))}
+            ${isSel ? '<span class="bt-conv-check-ov" aria-hidden="true">✓</span>' : (c.type === 'direct' && c.otherUser?.avatarDataUrl ? `<img src="${escapeHtml(c.otherUser.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(c.title)))}
             ${isOnline && !isSel ? '<span class="bt-online-dot"></span>' : ''}
           </div>
           <div class="bt-conv-meta">
             <div class="bt-conv-top">
-              <span class="bt-conv-name">${isPinned ? '📌 ' : ''}${escapeHtml(c.title)}</span>
+              <span class="bt-conv-name">${isPinned ? '📌 ' : ''}${escapeHtml(c.title)}${isMuted ? ' <span class="bt-muted-ico" title="' + escapeHtml(tSite('mutedTag')) + '">🔕</span>' : ''}</span>
               <span class="bt-conv-time">${escapeHtml(timeStr)}</span>
             </div>
             <div class="bt-conv-preview">${escapeHtml(preview)}</div>
@@ -997,7 +1022,7 @@ const BTalkApp = {
       `;
     }).join('');
 
-    // Saved contacts without a chat yet: tapping ANY contact opens their Chat Box directly (never Profile!)
+    // Saved contacts without a chat yet: tapping ANY contact opens their Chat Box directly
     const existingOtherIds = new Set(list.filter((c) => c.type === 'direct' && c.otherUser).map((c) => c.otherUser.id));
     const existingSavedIds = new Set(list.filter((c) => c.savedContactId).map((c) => c.savedContactId));
     const extraSaved = savedQuickList.filter((sc) =>
@@ -1010,14 +1035,14 @@ const BTalkApp = {
           : escapeHtml(getInitials(sc.name));
         const uidArg = sc.user?.id ? `'${sc.user.id}'` : 'null';
         return `
-          <div class="bt-conv-item" onclick="BTalkApp.openChatForSavedContact('${sc.id}', ${uidArg})">
+          <div class="bt-conv-item" role="listitem" tabindex="0" aria-label="${escapeHtml(sc.name)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();BTalkApp.openChatForSavedContact('${sc.id}', ${uidArg});}" onclick="BTalkApp.openChatForSavedContact('${sc.id}', ${uidArg})">
             <div class="bt-avatar">${avHtml}</div>
             <div class="bt-conv-meta">
               <div class="bt-conv-top">
                 <span class="bt-conv-name">${escapeHtml(sc.name)}</span>
                 <span class="bt-conv-time"></span>
               </div>
-              <div class="bt-conv-preview">${escapeHtml(sc.phone || 'Tap to message')}</div>
+              <div class="bt-conv-preview">${escapeHtml(sc.phone || tSite('tapToMessage'))}</div>
             </div>
           </div>
         `;
@@ -1060,19 +1085,82 @@ const BTalkApp = {
       this.selectedChatIds.add(convId);
     }
     this.renderConversationsList();
+    if (typeof VoiceAI !== 'undefined') {
+      const n = this.selectedChatIds.size;
+      VoiceAI.announceStatus(n > 0 ? tSite('srSelectionEntered', { n }) : tSite('srSelectionExited'));
+    }
   },
 
   clearChatListSelection() {
     this.selectedChatIds.clear();
     this.renderConversationsList();
+    if (typeof VoiceAI !== 'undefined') VoiceAI.announceStatus(tSite('srSelectionExited'));
   },
 
   updateChatListSelectBar() {
+    const normalHead = document.getElementById('btSideNormalHeader');
     const bar = document.getElementById('btChatListSelectBar');
     const cnt = document.getElementById('btChatListSelCount');
+    const pinLbl = document.getElementById('btSelPinLbl');
+    const muteLbl = document.getElementById('btSelMuteLbl');
+    const muteIco = document.getElementById('btSelMuteIco');
     const n = this.selectedChatIds.size;
+    // Selection Mode REPLACES the normal chat-list header cleanly!
+    if (normalHead) normalHead.classList.toggle('hidden', n > 0);
     if (bar) bar.classList.toggle('hidden', n === 0);
     if (cnt) cnt.textContent = String(n);
+    if (n > 0) {
+      const ids = Array.from(this.selectedChatIds);
+      const allPinned = ids.every((id) => this.pinnedChatIds.has(id));
+      const allMuted = ids.every((id) => this.mutedChatIds.has(id));
+      if (pinLbl) pinLbl.textContent = tSite(allPinned ? 'selUnpin' : 'selPin');
+      if (muteLbl) muteLbl.textContent = tSite(allMuted ? 'selUnmute' : 'selMute');
+      if (muteIco) muteIco.textContent = allMuted ? '🔔' : '🔕';
+    }
+  },
+
+  async copySelectedChats() {
+    if (!this.selectedChatIds.size) return;
+    const ids = Array.from(this.selectedChatIds);
+    const parts = [];
+    for (const cid of ids) {
+      const conv = (this.conversations || []).find((c) => c.id === cid);
+      const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(cid)}/messages`);
+      const title = data?.conversation?.title || conv?.title || 'BTalk Chat';
+      if (ok && data && Array.isArray(data.messages) && data.messages.length) {
+        const lines = data.messages.filter((m) => !m.deletedAt).slice(-20).map((m) => {
+          const tm = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          return `[${tm}] ${m.senderName || ''}: ${m.text || '[' + m.kind + ']'}`;
+        });
+        parts.push(`${title}\n${lines.join('\n')}`);
+      } else {
+        const phone = conv?.savedPhone || conv?.otherUser?.phone || '';
+        const last = conv?.lastMessage?.text || '';
+        parts.push([title, phone, last].filter(Boolean).join(' — '));
+      }
+    }
+    const textToCopy = parts.join('\n\n').trim();
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = textToCopy;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {}
+    }
+    showToast(copied ? `📋 ${tSite('toastChatsCopied', { n: ids.length })}` : tSite('toastCopyFailed'));
+    this.clearChatListSelection();
   },
 
   togglePinSelectedChats() {
@@ -1086,57 +1174,58 @@ const BTalkApp = {
     try { localStorage.setItem('btalk_pinned_chats', JSON.stringify(Array.from(this.pinnedChatIds))); } catch (_) {}
     this.selectedChatIds.clear();
     this.renderConversationsList();
-    showToast(allPinned ? '📌 আনপিন করা হয়েছে' : '📌 চ্যাট উপরে পিন করা হয়েছে!');
+    showToast(`📌 ${tSite(allPinned ? 'toastChatsUnpinned' : 'toastChatsPinned')}`);
   },
 
-  async downloadSelectedChats() {
+  toggleMuteSelectedChats() {
     if (!this.selectedChatIds.size) return;
     const ids = Array.from(this.selectedChatIds);
-    const parts = [];
-    for (const cid of ids) {
-      const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(cid)}/messages`);
-      if (!ok || !data) continue;
-      const title = data.conversation?.title || 'BTalk Chat';
-      const lines = (data.messages || []).filter((m) => !m.deletedAt).map((m) => {
-        const tm = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
-        const txt = m.text || `[${m.kind}]`;
-        return `[${tm}] ${m.senderName || ''}: ${txt}`;
-      });
-      parts.push(`=== ${title} ===\n${lines.join('\n') || '(No messages)'}`);
-    }
-    const content = parts.join('\n\n');
-    try {
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `BTalk_Chat_${new Date().toISOString().slice(0, 10)}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      showToast('⬇️ চ্যাট হিস্ট্রি ডাউনলোড হয়েছে!');
-    } catch (_) {
-      showToast('ডাউনলোড করা যায়নি');
-    }
-    this.clearChatListSelection();
+    const allMuted = ids.every((id) => this.mutedChatIds.has(id));
+    ids.forEach((id) => {
+      if (allMuted) this.mutedChatIds.delete(id);
+      else this.mutedChatIds.add(id);
+    });
+    try { localStorage.setItem('btalk_muted_chats', JSON.stringify(Array.from(this.mutedChatIds))); } catch (_) {}
+    this.selectedChatIds.clear();
+    this.renderConversationsList();
+    showToast(allMuted ? `🔔 ${tSite('toastChatsUnmuted')}` : `🔕 ${tSite('toastChatsMuted')}`);
   },
 
   async deleteSelectedChats() {
     if (!this.selectedChatIds.size) return;
     const ids = Array.from(this.selectedChatIds);
-    if (!confirm(`সিলেক্ট করা ${ids.length}টি চ্যাটের মেসেজ ডিলিট করবেন?`)) return;
+    if (!confirm(tSite('confirmDeleteChats', { n: ids.length }))) return;
     for (const cid of ids) {
       await this.api('/api/btalk/conversations/clear', {
         method: 'POST',
         body: { conversationId: cid, scope: 'me' }
       });
       this.pinnedChatIds.delete(cid);
+      this.mutedChatIds.delete(cid);
     }
-    try { localStorage.setItem('btalk_pinned_chats', JSON.stringify(Array.from(this.pinnedChatIds))); } catch (_) {}
+    try {
+      localStorage.setItem('btalk_pinned_chats', JSON.stringify(Array.from(this.pinnedChatIds)));
+      localStorage.setItem('btalk_muted_chats', JSON.stringify(Array.from(this.mutedChatIds)));
+    } catch (_) {}
     this.selectedChatIds.clear();
     await this.loadConversations();
-    showToast('🗑️ চ্যাট ডিলিট করা হয়েছে');
+    showToast(`🗑️ ${tSite('toastChatsDeleted', { n: ids.length })}`);
+  },
+
+  async handleChatListCameraCapture(ev) {
+    const file = ev?.target?.files?.[0];
+    if (!file) return;
+    if (!this.activeConvId) {
+      const firstConv = (this.conversations || [])[0];
+      if (firstConv) {
+        await this.openConversation(firstConv.id);
+      } else {
+        showToast(tSite('noChatsHint'));
+        ev.target.value = '';
+        return;
+      }
+    }
+    await this.handleFileSelected(ev, 'image');
   },
 
   async openChatForSavedContact(savedContactId = null, targetUserId = null) {
@@ -1486,21 +1575,120 @@ const BTalkApp = {
     showToast(`🌐 Send: ${sName} ⇄ Receive: ${lName}`);
   },
 
+  getAssistPrefs() {
+    return {
+      voiceGuide: localStorage.getItem('btalk_assist_voice_guide') === '1',
+      autoRead: localStorage.getItem('btalk_assist_auto_read') === '1',
+      visualAlerts: localStorage.getItem('btalk_assist_visual_alerts') === '1',
+      largeText: localStorage.getItem('btalk_assist_large_text') === '1'
+    };
+  },
+
+  applyAssistPrefs() {
+    const p = this.getAssistPrefs();
+    document.body.classList.toggle('bt-high-contrast-lg', p.largeText);
+    const map = [
+      ['chkAssistVoiceGuide', p.voiceGuide],
+      ['chkAssistAutoRead', p.autoRead],
+      ['chkAssistVisualAlerts', p.visualAlerts],
+      ['chkAssistLargeText', p.largeText]
+    ];
+    map.forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    });
+    this.syncAssistHeaderBadge();
+  },
+
+  syncAssistHeaderBadge() {
+    const mode = (typeof AppState !== 'undefined' && AppState.assistMode) || this.user?.assistMode || 'standard';
+    const topBtn = document.getElementById('topAssistBtn');
+    if (topBtn) {
+      topBtn.classList.toggle('active', mode !== 'standard');
+      topBtn.setAttribute('aria-pressed', mode !== 'standard' ? 'true' : 'false');
+    }
+  },
+
+  onAssistPrefToggle(key, enabled) {
+    const lsMap = {
+      voiceGuide: 'btalk_assist_voice_guide',
+      autoRead: 'btalk_assist_auto_read',
+      visualAlerts: 'btalk_assist_visual_alerts',
+      largeText: 'btalk_assist_large_text'
+    };
+    const k = lsMap[key];
+    if (k) {
+      try { localStorage.setItem(k, enabled ? '1' : '0'); } catch (_) {}
+    }
+    this.applyAssistPrefs();
+  },
+
   openAssistModeModal() {
     const cur = (typeof AppState !== 'undefined' && AppState.assistMode) || this.user?.assistMode || 'standard';
     document.querySelectorAll('#assistModeModal .bt-assist-choice').forEach((b) => {
       b.classList.toggle('active', b.dataset.amode === cur);
     });
+    this.applyAssistPrefs();
     document.getElementById('assistModeModal')?.classList.remove('hidden');
   },
 
   selectAssistMode(mode) {
-    if (typeof setAssistMode === 'function') setAssistMode(mode);
-    this.closeModal('assistModeModal');
-    const btn = document.getElementById('btTopAssistBtn');
-    if (btn) {
-      btn.textContent = mode === 'text-assist' ? '✍️ Assist' : mode === 'voice-assist' ? '🔊 Assist' : '♿ Assist';
+    if (mode === 'voice-assist') {
+      try {
+        localStorage.setItem('btalk_assist_voice_guide', '1');
+        localStorage.setItem('btalk_assist_auto_read', '1');
+        localStorage.setItem('btalk_assist_large_text', '1');
+      } catch (_) {}
+    } else if (mode === 'text-assist') {
+      try {
+        localStorage.setItem('btalk_assist_visual_alerts', '1');
+      } catch (_) {}
+    } else {
+      try {
+        localStorage.setItem('btalk_assist_voice_guide', '0');
+        localStorage.setItem('btalk_assist_auto_read', '0');
+        localStorage.setItem('btalk_assist_visual_alerts', '0');
+        localStorage.setItem('btalk_assist_large_text', '0');
+      } catch (_) {}
     }
+    if (typeof setAssistMode === 'function') setAssistMode(mode);
+    this.applyAssistPrefs();
+    this.closeModal('assistModeModal');
+  },
+
+  triggerVisualAlert(text, urgent = false) {
+    const bar = document.getElementById('btVisualAlertBar');
+    const txt = document.getElementById('btVisualAlertText');
+    if (!bar || !txt || !text) return;
+    txt.textContent = text;
+    bar.classList.toggle('urgent', Boolean(urgent));
+    bar.classList.remove('hidden');
+    if (navigator.vibrate) {
+      try { navigator.vibrate(urgent ? [220, 100, 220, 100, 220] : [120, 60, 120]); } catch (_) {}
+    }
+    clearTimeout(this._visualAlertTimer);
+    this._visualAlertTimer = setTimeout(() => {
+      bar.classList.add('hidden');
+    }, urgent ? 12000 : 6000);
+  },
+
+  dismissVisualAlert() {
+    clearTimeout(this._visualAlertTimer);
+    document.getElementById('btVisualAlertBar')?.classList.add('hidden');
+  },
+
+  testAssistVoice() {
+    const lang = typeof getSiteLang === 'function' ? getSiteLang() : 'en';
+    const msg = tSite('toastBlindOn');
+    if (typeof VoiceAI !== 'undefined') {
+      VoiceAI.announceStatus(msg, lang, true);
+    }
+    showToast(`🔊 ${msg}`);
+  },
+
+  testAssistVisual() {
+    const msg = tSite('toastDeafOn');
+    this.triggerVisualAlert(`✨ ${msg}`, true);
   },
 
   renderPhoneLinkBannerHtml(scope = 'chats') {
@@ -1802,6 +1990,7 @@ const BTalkApp = {
     this.activeConvId = convId;
     this.clearComposerMode();
     this.clearMessageSelection(true);
+    this.closeAttachmentSheet();
     const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(convId)}/messages`);
     if (!ok) return showToast(data.error || 'Could not load conversation');
     this.activeConv = data.conversation;
@@ -1816,11 +2005,14 @@ const BTalkApp = {
 
     this.updateActiveChatHeader();
     this.syncChatLangBar();
-    this.updateComposerSendState();
+    this.updateComposerState();
     this.renderPasteCopiedBar();
     this.renderMessages();
     this.renderConversationsList();
     this.markConversationRead(convId);
+    if (typeof VoiceAI !== 'undefined') {
+      VoiceAI.announceStatus(tSite('srOpenedChat', { name: this.activeConv?.title || 'Chat' }));
+    }
   },
 
   syncChatLangBar() {
@@ -1828,11 +2020,19 @@ const BTalkApp = {
     const rEl = document.getElementById('btChatReadLang');
     const aEl = document.getElementById('btChatAutoTrBtn');
     const asEl = document.getElementById('btChatAssistMini');
+    const savedSend = localStorage.getItem('btalk_send_lang') || this.user?.speakLang || 'bn';
+    const savedRecv = localStorage.getItem('btalk_recv_lang') || this.user?.listenLang || 'en';
+    if (this.user) {
+      if (!this.user.speakLang) this.user.speakLang = savedSend;
+      if (!this.user.listenLang) this.user.listenLang = savedRecv;
+    }
     this.syncGlobalLangBar();
-    if (wEl && this.user?.speakLang) wEl.value = this.user.speakLang;
-    if (rEl && this.user?.listenLang) rEl.value = this.user.listenLang;
+    if (wEl) wEl.value = savedSend;
+    if (rEl) rEl.value = savedRecv;
+    const vrEl = document.getElementById('btVoiceRecLangSelect');
+    if (vrEl) vrEl.value = savedSend;
     if (aEl) {
-      aEl.textContent = this.autoTranslateThread ? '🌐 ON' : '🌐 OFF';
+      aEl.textContent = tSite(this.autoTranslateThread ? 'autoTranslateOn' : 'autoTranslateOff');
       aEl.classList.toggle('active', this.autoTranslateThread);
     }
     const tEl = document.getElementById('btChatTimerSelect');
@@ -1842,7 +2042,7 @@ const BTalkApp = {
     const pinBar = document.getElementById('btPinnedMsgBar');
     if (pinBar) {
       if (this.activeConv?.pinnedMessage?.text) {
-        pinBar.innerHTML = `<span>📌 <strong>Pinned:</strong> ${escapeHtml(this.activeConv.pinnedMessage.text)}</span><button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.pinMessage('')">✕</button>`;
+        pinBar.innerHTML = `<span>📌 <strong>${escapeHtml(tSite('selPin'))}:</strong> ${escapeHtml(this.activeConv.pinnedMessage.text)}</span><button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.pinMessage('')">✕</button>`;
         pinBar.classList.remove('hidden');
       } else {
         pinBar.classList.add('hidden');
@@ -1939,11 +2139,22 @@ const BTalkApp = {
   async onChatLangChanged(which = 'both') {
     const speakLang = document.getElementById('btChatWriteLang')?.value || 'bn';
     const listenLang = document.getElementById('btChatReadLang')?.value || 'en';
+    try {
+      localStorage.setItem('btalk_send_lang', speakLang);
+      localStorage.setItem('btalk_recv_lang', listenLang);
+    } catch (_) {}
     if (this.user) {
       this.user.speakLang = speakLang;
       this.user.listenLang = listenLang;
       this.user.translationConsent = true;
     }
+    if (typeof AppState !== 'undefined') {
+      AppState.speakLang = speakLang;
+      AppState.listenLang = listenLang;
+    }
+    const vrEl = document.getElementById('btVoiceRecLangSelect');
+    if (vrEl) vrEl.value = speakLang;
+    this._voiceRecSpeakLang = speakLang;
     this.autoTranslateThread = true;
     this.syncGlobalLangBar();
     this.syncChatLangBar();
@@ -1952,27 +2163,20 @@ const BTalkApp = {
       method: 'POST',
       body: { speakLang, listenLang, translationConsent: true }
     });
-    // Also immediately translate any text already typed in the chat input box when switching Send language!
-    const msgInp = document.getElementById('btMsgInput');
-    const draft = (msgInp?.value || '').trim();
-    if ((which === 'send' || which === 'both') && draft) {
-      const trDraft = await this.api('/api/btalk/translate', {
-        method: 'POST',
-        body: { text: draft, source: 'auto', target: speakLang, feature: 'btalk-draft', grantConsent: true }
-      });
-      if (trDraft.ok && trDraft.data?.translated && msgInp) {
-        msgInp.value = trDraft.data.translated;
-      }
+    // If voice dictation is active, restart it cleanly in the newly chosen Send language!
+    if (this._isDictatingText && (which === 'send' || which === 'both')) {
+      this.stopVoiceToText();
+      setTimeout(() => this.dictateVoiceToText(), 120);
     }
     await this.retranslateActiveChatMessages(which);
     const sName = VOICE_LANGS[speakLang]?.name || speakLang;
     const lName = VOICE_LANGS[listenLang]?.name || listenLang;
     showToast(
       which === 'send'
-        ? `🗣️ Send language changed to ${sName}`
+        ? `🗣️ ${tSite('toastSendLangChanged', { lang: sName })}`
         : which === 'receive'
-          ? `🎧 Receive language changed to ${lName}`
-          : `🌐 Send: ${sName} ⇄ Receive: ${lName}`
+          ? `🎧 ${tSite('toastRecvLangChanged', { lang: lName })}`
+          : `🌐 ${tSite('toastBothLangChanged', { send: sName, recv: lName })}`
     );
   },
 
@@ -2519,38 +2723,45 @@ const BTalkApp = {
     const feed = document.getElementById('btMessagesFeed');
     if (!feed) return;
     if (!this.messages.length) {
-      feed.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:0.84rem;margin:auto;">No messages yet. Say hello or start a Voice/Video call above!</div>`;
+      feed.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:0.84rem;margin:auto;padding:18px;">${escapeHtml(tSite('noMessagesYet'))}</div>`;
       return;
     }
     const myId = this.user?.id;
+    const isDeafMode = (typeof AppState !== 'undefined' && AppState.assistMode === 'text-assist') || this.getAssistPrefs().visualAlerts;
     feed.innerHTML = this.messages.map((m) => {
       const mine = m.senderId === myId;
       const isDeleted = Boolean(m.deletedAt);
       const time = new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const readTicks = mine ? (m.readBy && m.readBy.length > 1 ? '✓✓' : '✓') : '';
-      const tr = this.translatedCache[m.id];
+      const serverTr = (m.translatedText && m.translatedLang && m.translatedText.trim() !== String(m.text || '').trim())
+        ? { text: m.translatedText, target: m.translatedLang }
+        : null;
+      const tr = this.translatedCache[m.id] || serverTr;
+      const showingOriginalOnly = this._showOriginalIds.has(m.id);
+      const isTranslating = this._translatingIds.has(m.id);
 
       let bodyHtml = '';
       if (isDeleted) {
-        bodyHtml = `<em style="opacity:0.75;">This message was deleted</em>`;
+        bodyHtml = `<em style="opacity:0.75;">${escapeHtml(tSite('deletedMsgLbl'))}</em>`;
       } else {
         if (m.forwardedFrom) {
-          bodyHtml += `<div class="bt-msg-fwd">↪ Forwarded from ${escapeHtml(m.forwardedFrom)}</div>`;
+          bodyHtml += `<div class="bt-msg-fwd">↪ ${escapeHtml(tSite('forwardedFrom', { name: m.forwardedFrom }))}</div>`;
         }
         if (m.replyPreview) {
           bodyHtml += `<div class="bt-msg-reply-box"><strong>${escapeHtml(m.replyPreview.senderName)}</strong>: ${escapeHtml(m.replyPreview.text)}</div>`;
         }
-        if (m.text) {
-          bodyHtml += `<div style="white-space:pre-line;">${this.formatMessageTextWithLinks(m.text)}</div>`;
-          const dlInfo = this.detectAppDownloadLink(m.text);
+        if (m.text && m.kind !== 'meet-invite') {
+          const origText = m.originalText || m.text;
+          bodyHtml += `<div class="bt-msg-original-txt" style="white-space:pre-line;">${this.formatMessageTextWithLinks(origText)}</div>`;
+          const dlInfo = this.detectAppDownloadLink(origText);
           if (dlInfo) {
             bodyHtml += `
               <div class="bt-app-dl-card">
-                <div class="bt-app-dl-head">${dlInfo.app === 'btalk' ? '💬 BTalk Android App' : '📹 BMeet Android App'}</div>
-                <div class="bt-app-dl-sub">Tap Download to install or Share via WhatsApp, Telegram &amp; BTalk</div>
+                <div class="bt-app-dl-head">💬 BTalk Android App</div>
+                <div class="bt-app-dl-sub">Tap Download to install or Share</div>
                 <div class="bt-app-dl-actions">
-                  <a href="${escapeHtml(dlInfo.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-xs" onclick="event.stopPropagation()">⬇️ Download ${dlInfo.app === 'btalk' ? 'BTalk' : 'BMeet'}</a>
-                  <button type="button" class="btn btn-outline btn-xs" onclick="event.stopPropagation();BTalkApp.openAppDownloadShareModal('${dlInfo.app}')">📲 Share</button>
+                  <a href="${escapeHtml(dlInfo.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-xs" onclick="event.stopPropagation()">⬇️ Download BTalk</a>
+                  <button type="button" class="btn btn-outline btn-xs" onclick="event.stopPropagation();BTalkApp.openAppDownloadShareModal('btalk')">📲 ${escapeHtml(tSite('shareBtn'))}</button>
                 </div>
               </div>
             `;
@@ -2569,12 +2780,13 @@ const BTalkApp = {
             <div class="bt-voice-tr-card" onclick="event.stopPropagation()">
               <div class="bt-voice-inline-row">
                 ${hasText ? `
-                  <button type="button" class="bt-voice-play-mini" onclick="event.stopPropagation();BTalkApp.playTranslatedVoiceMessage('${m.id}')" title="শুনুন">▶</button>
+                  <button type="button" class="bt-voice-play-mini" onclick="event.stopPropagation();BTalkApp.playTranslatedVoiceMessage('${m.id}')" title="${escapeHtml(tSite('listenAction'))}" aria-label="${escapeHtml(tSite('listenAction'))}">▶</button>
                 ` : ''}
                 ${m.attachment?.dataUrl ? `<audio controls src="${m.attachment.dataUrl}" class="bt-voice-audio-el"></audio>` : ''}
               </div>
+              ${isDeafMode && hasText ? `<div class="bt-deaf-transcript">📝 ${escapeHtml(m.text)}</div>` : ''}
               <div class="bt-voice-lang-row">
-                <select class="bt-voice-msg-lang-dd" onclick="event.stopPropagation()" onchange="event.stopPropagation();BTalkApp.onVoiceMsgListenLangChange('${m.id}', this.value)" aria-label="Listen Language" title="কোন ভাষায় শুনবেন">
+                <select class="bt-voice-msg-lang-dd" onclick="event.stopPropagation()" onchange="event.stopPropagation();BTalkApp.onVoiceMsgListenLangChange('${m.id}', this.value)" aria-label="${escapeHtml(tSite('listenAction'))}">
                   ${langOpts}
                 </select>
               </div>
@@ -2584,7 +2796,7 @@ const BTalkApp = {
           bodyHtml += `
             <div class="bt-att-video-wrap" onclick="event.stopPropagation()">
               <video controls playsinline src="${m.attachment.dataUrl}" class="bt-att-video"></video>
-              <button type="button" class="bt-vid-expand-btn" onclick="event.stopPropagation();BTalkApp.openVideoLightbox('${m.id}')" title="বড় / চওড়া করে দেখুন">⛶ বড় করুন</button>
+              <button type="button" class="bt-vid-expand-btn" onclick="event.stopPropagation();BTalkApp.openVideoLightbox('${m.id}')">⛶</button>
             </div>
           `;
         } else if (m.kind === 'image' && m.attachment?.dataUrl) {
@@ -2594,13 +2806,42 @@ const BTalkApp = {
         }
         if (m.kind === 'meet-invite') {
           const isVid = m.meetMeta?.mode === 'video' || m.meetMeta?.mode === 'group-video';
-          bodyHtml = `<div class="bt-simple-call-log">${isVid ? '📹 Missed Video Call' : '📞 Missed Call'}</div>`;
+          bodyHtml = `<div class="bt-simple-call-log">${isVid ? `📹 ${escapeHtml(tSite('missedVideoCallLbl'))}` : `📞 ${escapeHtml(tSite('missedCallLbl'))}`}</div>`;
         }
-        if (tr) {
-          bodyHtml += `<div class="bt-msg-translated">🌐 <strong>${escapeHtml(tr.target.toUpperCase())}:</strong> ${escapeHtml(tr.text)}</div>`;
+        // Translation block + Original/Translated toggle & inline Translate chip
+        if (m.text && m.kind !== 'meet-invite') {
+          if (tr && !showingOriginalOnly) {
+            const langLabel = VOICE_LANGS[tr.target]?.name || tr.target.toUpperCase();
+            bodyHtml += `
+              <div class="bt-msg-translated">
+                <div class="bt-msg-tr-head">
+                  <span>🌐 <strong>${escapeHtml(tSite('translatedBadge', { lang: langLabel }))}</strong></span>
+                  <div class="bt-msg-tr-btns">
+                    <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.speakMessageAloud('${m.id}')" aria-label="${escapeHtml(tSite('listenAction'))}">🔊</button>
+                    <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.toggleMessageOriginal('${m.id}')">${escapeHtml(tSite('showOriginalAction'))}</button>
+                  </div>
+                </div>
+                <div class="bt-msg-tr-body">${escapeHtml(tr.text)}</div>
+              </div>
+            `;
+          } else if (tr && showingOriginalOnly) {
+            bodyHtml += `
+              <div class="bt-msg-inline-bar">
+                <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.toggleMessageOriginal('${m.id}')">🌐 ${escapeHtml(tSite('showTranslationAction'))}</button>
+                <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.speakMessageAloud('${m.id}')" aria-label="${escapeHtml(tSite('listenAction'))}">🔊 ${escapeHtml(tSite('listenAction'))}</button>
+              </div>
+            `;
+          } else if (!mine) {
+            bodyHtml += `
+              <div class="bt-msg-inline-bar">
+                <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.translateMessage('${m.id}', false)" ${isTranslating ? 'disabled' : ''}>🌐 ${escapeHtml(isTranslating ? tSite('translatingLbl') : tSite('translateAction'))}</button>
+                <button type="button" class="bt-msg-mini-chip" onclick="event.stopPropagation();BTalkApp.speakMessageAloud('${m.id}')" aria-label="${escapeHtml(tSite('listenAction'))}">🔊</button>
+              </div>
+            `;
+          }
         }
         if (m.scamWarning?.flagged) {
-          bodyHtml += `<div class="bt-scam-alert">🛡️ <strong>AI Anti-Scam Alert:</strong> ${escapeHtml(m.scamWarning.reason)}</div>`;
+          bodyHtml += `<div class="bt-scam-alert">🛡️ <strong>Alert:</strong> ${escapeHtml(m.scamWarning.reason)}</div>`;
         }
         if (m.expiresAt) {
           bodyHtml += `<div style="font-size:0.66rem;opacity:0.75;margin-top:3px;">⏱️ Disappearing message</div>`;
@@ -2616,12 +2857,12 @@ const BTalkApp = {
             ${!mine && this.activeConv?.type === 'group' ? `<div class="bt-msg-sender">${escapeHtml(m.senderName)}</div>` : ''}
             ${bodyHtml}
             <div class="bt-msg-meta">
-              ${m.editedAt ? '<span>edited</span>' : ''}
+              ${m.editedAt ? `<span>${escapeHtml(tSite('editedLbl'))}</span>` : ''}
               <span>${escapeHtml(time)}</span>
               <span>${readTicks}</span>
             </div>
           </div>
-          ${!isDeleted ? `<button type="button" class="bt-msg-opt-pill" onclick="BTalkApp.openMsgOptionsMenu('${m.id}', event)" title="Message Options">Options ▾</button>` : ''}
+          ${!isDeleted ? `<button type="button" class="bt-msg-opt-pill" onclick="BTalkApp.openMsgOptionsMenu('${m.id}', event)" aria-label="${escapeHtml(tSite('msgOptTitle'))}">▾</button>` : ''}
         </div>
       `;
     }).join('');
@@ -2631,7 +2872,7 @@ const BTalkApp = {
     if (this.autoTranslateThread) {
       const target = document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en';
       this.messages.slice(-15).forEach((m) => {
-        if (!m.deletedAt && m.text && m.senderId !== myId && !this.translatedCache[m.id]) {
+        if (!m.deletedAt && m.text && m.kind !== 'meet-invite' && m.senderId !== myId && !this.translatedCache[m.id] && !this._translatingIds.has(m.id)) {
           const detected = this.detectQuickTextScript(m.text);
           if (detected !== target) {
             this.translateMessage(m.id, true, target);
@@ -2639,6 +2880,12 @@ const BTalkApp = {
         }
       });
     }
+  },
+
+  toggleMessageOriginal(msgId) {
+    if (this._showOriginalIds.has(msgId)) this._showOriginalIds.delete(msgId);
+    else this._showOriginalIds.add(msgId);
+    this.renderMessages();
   },
 
   onMessageRowClick(msgId, ev) {
@@ -2798,18 +3045,53 @@ const BTalkApp = {
     document.getElementById('btReplyBanner')?.classList.add('hidden');
   },
 
-  updateComposerSendState() {
+  toggleAttachmentSheet(ev) {
+    if (ev) ev.stopPropagation();
+    this._attachSheetOpen = !this._attachSheetOpen;
+    if (this._attachSheetOpen) {
+      document.getElementById('btMsgInput')?.blur();
+    }
+    this.updateComposerState();
+  },
+
+  closeAttachmentSheet() {
+    if (!this._attachSheetOpen) return;
+    this._attachSheetOpen = false;
+    this.updateComposerState();
+  },
+
+  updateComposerState() {
+    const wrap = document.getElementById('btComposerWrap');
+    const row = document.getElementById('btComposerRow');
     const inp = document.getElementById('btMsgInput');
     const hasText = Boolean((inp?.value || '').trim().length > 0);
     const sendBtn = document.getElementById('btSendMsgBtn');
     const micBtn = document.getElementById('btVoiceNoteBtn');
-    const camBtn = document.getElementById('btCameraBtn');
-    const galBtn = document.getElementById('btGalleryBtn');
-    const showSend = hasText || this.isRecordingVoice;
-    if (sendBtn) sendBtn.classList.toggle('hidden', !showSend);
-    if (micBtn) micBtn.classList.toggle('hidden', showSend);
-    if (camBtn) camBtn.classList.toggle('hidden', this.isRecordingVoice);
-    if (galBtn) galBtn.classList.toggle('hidden', this.isRecordingVoice);
+    const recBar = document.getElementById('btVoiceRecBar');
+    const dicBar = document.getElementById('btDictateBar');
+    const attSheet = document.getElementById('btAttachSheet');
+
+    let state = 'idle';
+    if (this.isRecordingVoice) state = 'recording';
+    else if (this._attachSheetOpen) state = 'attach';
+    else if (this._isDictatingText) state = 'dictating';
+    else if (hasText) state = 'typing';
+
+    if (wrap) wrap.setAttribute('data-composer-state', state);
+
+    // State D (Voice Recording): HIDE normal composer row & keyboard; SHOW dedicated recording bar (Delete Left · Timer+Lang Center · Send Right)
+    if (row) row.classList.toggle('hidden', state === 'recording');
+    if (recBar) recBar.classList.toggle('hidden', state !== 'recording');
+    if (dicBar) dicBar.classList.toggle('hidden', state !== 'dictating');
+    if (attSheet) attSheet.classList.toggle('hidden', state !== 'attach');
+
+    // State A (Idle) vs State B (Typing): Send arrow ONLY visible when text exists!
+    if (sendBtn) sendBtn.classList.toggle('hidden', !hasText);
+    if (micBtn) micBtn.classList.toggle('hidden', hasText);
+  },
+
+  updateComposerSendState() {
+    this.updateComposerState();
   },
 
   onComposerPrimarySend() {
@@ -2825,6 +3107,9 @@ const BTalkApp = {
     const text = inp?.value.trim();
     if (!text || !this.activeConvId) return;
 
+    if (this._isDictatingText) this.stopVoiceToText();
+    this.closeAttachmentSheet();
+
     if (this.editingMsg) {
       const { ok, data } = await this.api('/api/btalk/messages/edit', {
         method: 'POST',
@@ -2833,20 +3118,22 @@ const BTalkApp = {
       if (!ok) return showToast(data.error || 'Edit failed');
       inp.value = '';
       this.clearComposerMode();
-      this.updateComposerSendState();
+      this.updateComposerState();
       return;
     }
 
     inp.value = '';
-    this.updateComposerSendState();
-    const speakLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
-    let finalText = text;
-    const detected = this.detectQuickTextScript(text);
+    this.updateComposerState();
+    const speakLang = document.getElementById('btChatWriteLang')?.value || localStorage.getItem('btalk_send_lang') || this.user?.speakLang || 'bn';
+    const originalText = text;
+    let translatedText = null;
+    let translatedLang = null;
+    const detected = this.detectQuickTextScript(originalText);
     const needsTranslate = this.autoTranslateThread && (detected !== speakLang);
     const replyToId = this.replyToMsg?.id || null;
     this.clearComposerMode();
 
-    // Instant 0ms Optimistic UI render so sending messages feels lightning-fast like WhatsApp!
+    // Instant Optimistic UI render — ALWAYS preserves original text, never silently replaces it!
     const tempId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     const tempMsg = {
       id: tempId,
@@ -2855,7 +3142,10 @@ const BTalkApp = {
       senderId: this.user?.id || 'me',
       senderName: this.user?.displayName || 'You',
       kind: 'text',
-      text: finalText,
+      text: originalText,
+      originalText,
+      translatedText: null,
+      translatedLang: null,
       lang: speakLang,
       readBy: [this.user?.id || 'me'],
       createdAt: new Date().toISOString()
@@ -2863,19 +3153,22 @@ const BTalkApp = {
     this.messages.push(tempMsg);
     this.renderMessages();
 
-    // Fast non-blocking translate (1.5s cap so sending NEVER stalls or fails!)
+    // Real outgoing translation workflow (preserves originalText + attaches clearly labeled translation!)
     if (needsTranslate) {
       try {
         const trRes = await Promise.race([
           this.api('/api/btalk/translate', {
             method: 'POST',
-            body: { text, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
+            body: { text: originalText, source: 'auto', target: speakLang, feature: 'btalk-send', grantConsent: true }
           }),
-          new Promise((r) => setTimeout(() => r({ ok: false }), 1500))
+          new Promise((r) => setTimeout(() => r({ ok: false }), 2500))
         ]);
-        if (trRes?.ok && trRes.data?.translated) {
-          finalText = trRes.data.translated;
-          tempMsg.text = finalText;
+        if (trRes?.ok && trRes.data?.translated && trRes.data.translated.trim() !== originalText.trim()) {
+          translatedText = trRes.data.translated.trim();
+          translatedLang = speakLang;
+          tempMsg.translatedText = translatedText;
+          tempMsg.translatedLang = translatedLang;
+          this.translatedCache[tempId] = { text: translatedText, target: translatedLang };
           this.renderMessages();
           if (this.user) this.user.translationConsent = true;
         }
@@ -2885,13 +3178,15 @@ const BTalkApp = {
     const payload = {
       conversationId: this.activeConvId,
       kind: 'text',
-      text: finalText,
+      text: originalText,
+      originalText,
+      translatedText,
+      translatedLang,
       lang: speakLang,
       replyToId
     };
     let { ok, status, data } = await this.api('/api/btalk/messages/send', { method: 'POST', body: payload });
     if (!ok && status === 404 && (this.activeConv?.otherUser?.id || this.activeConv?.savedContactId)) {
-      // Auto-recover if conversation ID was stale so the user's message NEVER vanishes!
       const re = await this.api('/api/btalk/conversations/saved-direct', {
         method: 'POST',
         body: { savedContactId: this.activeConv.savedContactId || '', targetUserId: this.activeConv.otherUser?.id || '' }
@@ -2907,10 +3202,17 @@ const BTalkApp = {
     if (!ok) {
       this.messages = this.messages.filter((m) => m.id !== tempId);
       this.renderMessages();
-      showToast(data?.error || 'মেসেজ পাঠানো যায়নি — ইন্টারনেট চেক করুন।');
+      showToast(data?.error || tSite('toastMsgSendFailed'));
       return;
     }
     if (data?.message) {
+      if (translatedText && translatedLang) {
+        data.message.originalText = data.message.originalText || originalText;
+        data.message.translatedText = data.message.translatedText || translatedText;
+        data.message.translatedLang = data.message.translatedLang || translatedLang;
+        this.translatedCache[data.message.id] = { text: translatedText, target: translatedLang };
+      }
+      delete this.translatedCache[tempId];
       const idx = this.messages.findIndex((m) => m.id === tempId);
       if (idx >= 0) {
         this.messages[idx] = data.message;
@@ -3315,7 +3617,7 @@ const BTalkApp = {
       try { this.voiceRecorder.stop(); } catch (_) {}
     }
     this.stopVoiceRecUi();
-    showToast('🗑️ বাতিল হয়েছে');
+    showToast(`🗑️ ${tSite('toastVoiceDiscarded')}`);
   },
 
   stopVoiceRecUi() {
@@ -3325,8 +3627,7 @@ const BTalkApp = {
       this._voiceRecInterval = null;
     }
     document.getElementById('btVoiceNoteBtn')?.classList.remove('recording');
-    document.getElementById('btVoiceRecBar')?.classList.add('hidden');
-    this.updateComposerSendState();
+    this.updateComposerState();
   },
 
   async toggleVoiceNoteRecording() {
@@ -3442,16 +3743,17 @@ const BTalkApp = {
       };
       mr.start(250);
       this.isRecordingVoice = true;
+      this.closeAttachmentSheet();
+      if (this._isDictatingText) this.stopVoiceToText();
+      document.getElementById('btMsgInput')?.blur();
       btn?.classList.add('recording');
-      const recBar = document.getElementById('btVoiceRecBar');
       const recTimer = document.getElementById('btVoiceRecTimer');
       const recLangSel = document.getElementById('btVoiceRecLangSelect');
-      const activeSpeakLang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+      const activeSpeakLang = document.getElementById('btChatWriteLang')?.value || localStorage.getItem('btalk_send_lang') || this.user?.speakLang || 'bn';
       this._voiceRecSpeakLang = activeSpeakLang;
       if (recLangSel) recLangSel.value = activeSpeakLang;
       this._voiceNoteTranscriptParts = [];
       this._startVoiceNoteTranscriptHelper(activeSpeakLang);
-      if (recBar) recBar.classList.remove('hidden');
       let sec = 0;
       if (recTimer) recTimer.textContent = '0:00';
       this._voiceRecInterval = setInterval(() => {
@@ -3460,119 +3762,162 @@ const BTalkApp = {
         const s = String(sec % 60).padStart(2, '0');
         if (recTimer) recTimer.textContent = `${m}:${s}`;
       }, 1000);
-      this.updateComposerSendState();
+      this.updateComposerState();
     } catch (err) {
-      showToast('🎙️ মাইক্রোফোন পারমিশন Allow করুন যাতে ভয়েস রেকর্ড করা যায়।');
+      showToast(`🎙️ ${tSite('errMicPermission')}`);
     }
+  },
+
+  stopVoiceToText() {
+    this._isDictatingText = false;
+    document.getElementById('btVoiceToTextBtn')?.classList.remove('dictating');
+    const interimEl = document.getElementById('btDictateInterimText');
+    if (interimEl) interimEl.textContent = '';
+    if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
+    try { this._webDictationRec?.stop(); } catch (_) {}
+    this._webDictationRec = null;
+    this.updateComposerState();
   },
 
   dictateVoiceToText() {
     const btn = document.getElementById('btVoiceToTextBtn');
-    const lang = document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn';
+    const lang = document.getElementById('btChatWriteLang')?.value || localStorage.getItem('btalk_send_lang') || this.user?.speakLang || 'bn';
     if (this._isDictatingText) {
-      this._isDictatingText = false;
-      btn?.classList.remove('dictating');
-      if (typeof VoiceAI !== 'undefined') VoiceAI.stopRecognition();
-      try { this._webDictationRec?.stop(); } catch (_) {}
-      this._webDictationRec = null;
+      this.stopVoiceToText();
       return;
     }
+    if (typeof VOICE_LANGS !== 'undefined' && !VOICE_LANGS[lang]) {
+      return showToast(`⚠️ ${tSite('toastUnsupportedLang')}`);
+    }
+    this.closeAttachmentSheet();
+    const langName = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[lang]?.name) || lang;
+    const statusEl = document.getElementById('btDictateStatusText');
+    const interimEl = document.getElementById('btDictateInterimText');
+    if (statusEl) statusEl.textContent = tSite('dictatingBanner', { lang: langName });
+    if (interimEl) interimEl.textContent = '';
+
     if (typeof VoiceAI !== 'undefined' && VoiceAI.hasNativeSpeech()) {
       this._isDictatingText = true;
       btn?.classList.add('dictating');
+      this.updateComposerState();
       const ok = VoiceAI.startRecognition(
-        () => lang,
+        () => document.getElementById('btChatWriteLang')?.value || lang,
         (text) => {
-          this._isDictatingText = false;
-          btn?.classList.remove('dictating');
-          VoiceAI.stopRecognition();
           const inp = document.getElementById('btMsgInput');
           if (text && inp) {
             inp.value = (inp.value ? inp.value + ' ' : '') + text;
-            this.updateComposerSendState();
             inp.focus();
           }
+          this.stopVoiceToText();
+        },
+        (interim) => {
+          if (interimEl) interimEl.textContent = interim;
         }
       );
-      if (ok) return showToast(`🎤 বলুন (${VOICE_LANGS[lang]?.name || lang})...`);
-      this._isDictatingText = false;
-      btn?.classList.remove('dictating');
+      if (ok) return;
+      this.stopVoiceToText();
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return showToast('ভয়েস টাইপিং এই ডিভাইসে সাপোর্ট করছে না।');
-    const rec = new SR();
-    this._webDictationRec = rec;
-    this._isDictatingText = true;
-    btn?.classList.add('dictating');
-    rec.lang = VOICE_LANGS[lang]?.bcp47 || 'bn-IN';
-    rec.interimResults = false;
-    rec.onresult = (ev) => {
-      const text = ev.results?.[0]?.[0]?.transcript;
-      const inp = document.getElementById('btMsgInput');
-      if (text && inp) {
-        inp.value = (inp.value ? inp.value + ' ' : '') + text;
-        this.updateComposerSendState();
-        inp.focus();
-      }
-    };
-    rec.onend = () => {
-      this._isDictatingText = false;
-      btn?.classList.remove('dictating');
-      this._webDictationRec = null;
-    };
-    rec.onerror = () => {
-      this._isDictatingText = false;
-      btn?.classList.remove('dictating');
-      this._webDictationRec = null;
-    };
-    rec.start();
-    showToast(`🎤 বলুন (${VOICE_LANGS[lang]?.name || lang})...`);
+    if (!SR) {
+      showToast(`⚠️ ${tSite('errSpeechUnsupported')}`);
+      return;
+    }
+    try {
+      const rec = new SR();
+      this._webDictationRec = rec;
+      this._isDictatingText = true;
+      btn?.classList.add('dictating');
+      this.updateComposerState();
+      rec.lang = (typeof VOICE_LANGS !== 'undefined' && VOICE_LANGS[lang]?.bcp47) || 'en-IN';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (ev) => {
+        let interimTxt = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const chunk = ev.results[i]?.[0]?.transcript?.trim();
+          if (!chunk) continue;
+          if (ev.results[i].isFinal) {
+            const inp = document.getElementById('btMsgInput');
+            if (inp) {
+              inp.value = (inp.value ? inp.value + ' ' : '') + chunk;
+              this.updateComposerState();
+              inp.focus();
+            }
+          } else {
+            interimTxt += (interimTxt ? ' ' : '') + chunk;
+          }
+        }
+        if (interimEl) interimEl.textContent = interimTxt;
+      };
+      rec.onend = () => {
+        if (this._isDictatingText) this.stopVoiceToText();
+      };
+      rec.onerror = (ev) => {
+        const code = ev?.error || '';
+        this.stopVoiceToText();
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          showToast(`🎙️ ${tSite('errMicPermission')}`);
+        } else if (code === 'language-not-supported') {
+          showToast(`⚠️ ${tSite('toastUnsupportedLang')}`);
+        }
+      };
+      rec.start();
+    } catch (_) {
+      this.stopVoiceToText();
+      showToast(`⚠️ ${tSite('errSpeechUnsupported')}`);
+    }
   },
 
-  // ==================== BIMI LANGUAGE BRIDGE (OPT-IN TRANSLATION) ====================
+  // ==================== BTALK REAL TRANSLATION ENGINE ====================
   toggleAutoTranslateThread() {
     if (!this.user?.translationConsent) {
-      const agreed = confirm(
-        'Enable Bimi Language Bridge?\n\nMessages translated by AI are processed on our secure server translation gateway (not end-to-end encrypted). Do you consent to opt-in AI translation?'
-      );
-      if (!agreed) return;
       this.api('/api/btalk/me/update', { method: 'POST', body: { translationConsent: true } }).then(() => this.refreshMe());
+      if (this.user) this.user.translationConsent = true;
     }
     this.autoTranslateThread = !this.autoTranslateThread;
     const btn = document.getElementById('btAutoTrToggleBtn');
     btn?.classList.toggle('btn-teal-soft', this.autoTranslateThread);
     this.syncChatLangBar();
-    showToast(this.autoTranslateThread ? '🌐 Auto-translate ON for this chat' : 'Auto-translate OFF');
+    showToast(`🌐 ${tSite(this.autoTranslateThread ? 'toastAutoTrOn' : 'toastAutoTrOff')}`);
     this.renderMessages();
   },
 
   async translateMessage(msgId, silent = false, explicitTarget = null) {
     const m = this.messages.find((x) => x.id === msgId);
     if (!m || !m.text) return;
+    if (this._translatingIds.has(msgId)) return;
     const isMine = m.senderId === this.user?.id;
     const target = explicitTarget || (isMine
-      ? (document.getElementById('btChatWriteLang')?.value || this.user?.speakLang || 'bn')
-      : (document.getElementById('btChatReadLang')?.value || this.user?.listenLang || 'en'));
-    const source = this.detectQuickTextScript(m.text);
-
-    // Skip if already written in the exact target script (only when silent auto-pass)
-    if (silent && source === target && !explicitTarget) return;
-
-    const { ok, data } = await this.api('/api/btalk/translate', {
-      method: 'POST',
-      body: { text: m.text, source, target, feature: 'btalk-msg', grantConsent: true }
-    });
-    if (!ok) {
-      if (!silent) showToast(data.error || 'Translation unavailable');
+      ? (document.getElementById('btChatWriteLang')?.value || localStorage.getItem('btalk_send_lang') || this.user?.speakLang || 'bn')
+      : (document.getElementById('btChatReadLang')?.value || localStorage.getItem('btalk_recv_lang') || this.user?.listenLang || 'en'));
+    if (typeof VOICE_LANGS !== 'undefined' && !VOICE_LANGS[target]) {
+      if (!silent) showToast(`⚠️ ${tSite('toastUnsupportedLang')}`);
       return;
     }
-    if (this.user) this.user.translationConsent = true;
-    if (data.usage) this.user.translationUsedChars = data.usage.usedChars;
-    if (data.translated && data.translated.trim() && data.translated.trim() !== m.text.trim()) {
-      this.translatedCache[msgId] = { text: data.translated, target };
-      this.renderMessages();
-    } else if (!silent) {
-      this.translatedCache[msgId] = { text: data.translated || m.text, target };
+    const sourceText = m.originalText || m.text;
+    const source = this.detectQuickTextScript(sourceText);
+
+    if (silent && source === target && !explicitTarget) return;
+
+    this._translatingIds.add(msgId);
+    if (!silent) this.renderMessages();
+    try {
+      const { ok, data } = await this.api('/api/btalk/translate', {
+        method: 'POST',
+        body: { text: sourceText, source, target, feature: 'btalk-msg', grantConsent: true }
+      });
+      if (!ok || !data?.translated) {
+        if (!silent) showToast(data?.error || tSite('toastTranslateFailed'));
+        return;
+      }
+      if (this.user) this.user.translationConsent = true;
+      if (data.usage) this.user.translationUsedChars = data.usage.usedChars;
+      this._showOriginalIds.delete(msgId);
+      if (data.translated.trim() && (data.translated.trim() !== sourceText.trim() || !silent)) {
+        this.translatedCache[msgId] = { text: data.translated.trim(), target, engine: data.engine || 'server' };
+      }
+    } finally {
+      this._translatingIds.delete(msgId);
       this.renderMessages();
     }
   },
@@ -3697,10 +4042,17 @@ const BTalkApp = {
       }
     }, 60000);
 
-    if (AppState.assistMode === 'voice-assist') {
+    const prefs = this.getAssistPrefs();
+    if (AppState.assistMode === 'text-assist' || prefs.visualAlerts) {
+      this.triggerVisualAlert(
+        tSite('visualIncomingCall', { mode: isVideoCall ? tSite('videoLbl') : 'Audio', name: callerName }),
+        true
+      );
+    }
+    if (AppState.assistMode === 'voice-assist' || prefs.voiceGuide) {
       VoiceAI.announceStatus(
-        `Incoming ${isVideoCall ? 'video' : 'audio'} call from ${callerName}.`,
-        this.user?.listenLang || 'en',
+        tSite('visualIncomingCall', { mode: isVideoCall ? tSite('videoLbl') : 'Audio', name: callerName }),
+        this.user?.listenLang || getSiteLang(),
         true
       );
     }

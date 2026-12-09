@@ -671,6 +671,9 @@ function createBTalkModule(deps) {
       senderLang: sender?.speakLang || m.lang || 'bn',
       kind: m.kind,
       text: m.deletedAt ? 'This message was deleted' : m.text,
+      originalText: m.deletedAt ? null : (m.originalText || null),
+      translatedText: m.deletedAt ? null : (m.translatedText || null),
+      translatedLang: m.deletedAt ? null : (m.translatedLang || null),
       lang: m.lang || 'bn',
       attachment: m.deletedAt ? null : (m.attachment || null),
       meetMeta: m.deletedAt ? null : (m.meetMeta || null),
@@ -2826,6 +2829,9 @@ function createBTalkModule(deps) {
           senderId: user.id,
           kind,
           text,
+          originalText: body.originalText ? String(body.originalText).trim().slice(0, 2000) : null,
+          translatedText: body.translatedText ? String(body.translatedText).trim().slice(0, 2000) : null,
+          translatedLang: (body.translatedLang && SUPPORTED_LANGS.includes(body.translatedLang)) ? body.translatedLang : null,
           lang: SUPPORTED_LANGS.includes(body.lang) ? body.lang : (user.speakLang || 'bn'),
           attachment,
           meetMeta: body.meetMeta || null,
@@ -3344,6 +3350,9 @@ function createBTalkModule(deps) {
         const text = String(body.text || '').trim().slice(0, 1500);
         if (!text) return sendJson(res, 400, { error: 'Nothing to translate.' });
         const source = body.source || 'auto';
+        if (body.target && !SUPPORTED_LANGS.includes(body.target)) {
+          return sendJson(res, 400, { error: `Unsupported translation language: ${body.target}`, unsupportedLang: true });
+        }
         const target = SUPPORTED_LANGS.includes(body.target) ? body.target : (user.listenLang || 'en');
 
         const quota = (PLAN_QUOTAS[user.plan || 'free']?.monthlyTranslationChars || 25000) + (user.translationBonusChars || 0);
@@ -3383,7 +3392,11 @@ function createBTalkModule(deps) {
         return sendJson(res, 200, {
           ok: true,
           translated: result.translated,
+          original: text,
+          source,
+          target,
           engine: result.engine,
+          changed: Boolean(result.translated && result.translated.trim() !== text.trim()),
           audioBase64,
           usage: {
             usedChars: user.translationUsedChars,

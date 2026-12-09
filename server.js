@@ -676,8 +676,8 @@ const server = http.createServer(async (req, res) => {
 
   // 1b-2. Live App Version Endpoint for Pull-to-Refresh & Auto-Update on the SAME Link
   if (pathname === '/api/app-version' && req.method === 'GET') {
-    let version = '5.1';
-    let versionCode = 37;
+    let version = '5.2';
+    let versionCode = 38;
     try {
       const gradleTxt = fs.readFileSync(path.join(__dirname, 'android', 'app', 'build.gradle'), 'utf8');
       const vm = gradleTxt.match(/versionName\s+"([^"]+)"/);

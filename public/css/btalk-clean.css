@@ -1528,3 +1528,434 @@ body.bt-in-chat-room .bt-composer-wrap {
   background: #00A884;
   box-shadow: 0 6px 20px rgba(0, 168, 132, 0.45);
 }
+
+/* ==================== BTALK v5.2: SMART CONTEXT-AWARE UI, 5-STATE COMPOSER, TRANSLATION & ACCESSIBILITY ==================== */
+
+/* Main Header Responsive Fit (360px to Desktop — zero wrap, zero overflow) */
+.bt-main-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.bt-hdr-assist-btn {
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50% !important;
+}
+.bt-hdr-assist-btn.active {
+  background: var(--bt-accent) !important;
+  color: #FFFFFF !important;
+  border-color: var(--bt-accent) !important;
+}
+.bt-hdr-lang-select {
+  min-width: 56px !important;
+  max-width: 78px;
+  height: 32px !important;
+  padding: 0 6px !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  border-radius: 999px !important;
+  background: var(--bt-subtle) !important;
+  color: var(--bt-text) !important;
+  border: 1px solid var(--bt-border) !important;
+}
+@media (max-width: 480px) {
+  .topbar.bimi-unified-topbar {
+    padding: 6px 8px !important;
+  }
+  .bimi-topbar-main {
+    gap: 6px !important;
+  }
+  .bt-main-header-actions {
+    gap: 4px !important;
+  }
+  .bt-hdr-profile-btn .bimi-profile-name {
+    display: none !important;
+  }
+  .bt-hdr-profile-btn {
+    padding: 2px !important;
+    border-radius: 50% !important;
+  }
+  .bt-global-share-pill {
+    padding: 5px 8px !important;
+    font-size: 0.74rem !important;
+  }
+  .bt-global-share-pill span {
+    display: none !important;
+  }
+  .bt-hdr-lang-select {
+    max-width: 64px;
+    font-size: 0.72rem !important;
+    height: 30px !important;
+  }
+  .icon-pill,
+  .bt-hdr-assist-btn {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 0.85rem !important;
+  }
+  .brand-name {
+    font-size: 1rem !important;
+  }
+}
+
+/* Selection Mode Header (Replaces Normal Chat List Header: ONLY Back, Copy, Pin, Mute, Delete) */
+.bt-chatlist-sel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  min-height: 54px;
+}
+.bt-chatlist-sel-bar .bt-icon-circle {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+}
+.bt-chatlist-sel-bar .bt-sel-count {
+  color: #FFFFFF;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+.bt-chatlist-sel-bar .bt-sel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bt-chatlist-sel-bar .bt-sel-act-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 44px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.bt-chatlist-sel-bar .bt-sel-act-btn span:last-child {
+  font-size: 0.62rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.bt-chatlist-sel-bar .bt-sel-act-btn.danger {
+  background: rgba(220, 38, 38, 0.85);
+}
+.bt-conv-selected {
+  background: var(--bt-accent-soft) !important;
+}
+.bt-conv-check-ov {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.bt-muted-ico {
+  font-size: 0.78rem;
+  opacity: 0.72;
+  margin-left: 4px;
+}
+
+/* 5-State Intelligent Message Composer */
+.bt-msg-input-shell {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  background: var(--bt-surface);
+  border: 1px solid var(--bt-border);
+  border-radius: 24px;
+  padding: 3px 6px 3px 12px;
+}
+.bt-msg-input-shell input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  color: var(--bt-text) !important;
+  font-size: 0.94rem;
+  padding: 7px 4px !important;
+  outline: none;
+}
+.bt-inline-tool-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--bt-muted);
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.bt-inline-tool-btn:active,
+.bt-inline-tool-btn.dictating {
+  background: var(--bt-accent-soft);
+  color: var(--bt-accent);
+}
+/* State C: Voice-to-Text Dictation Live Bar */
+.bt-dictate-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin: 0 8px 6px;
+  border-radius: 12px;
+  background: var(--bt-accent-soft);
+  border: 1px solid rgba(0, 128, 105, 0.3);
+}
+.bt-dictate-pulse {
+  font-size: 1.15rem;
+  animation: btPulseRec 1.1s infinite ease-in-out;
+}
+.bt-dictate-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+}
+.bt-dictate-interim {
+  color: var(--bt-muted);
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* State D: Dedicated Voice Message Recording Interface (Delete LEFT · Duration+Lang CENTER · Send RIGHT) */
+.bt-voice-rec-dedicated {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--bt-surface);
+  border-top: 1px solid var(--bt-border);
+}
+.bt-vrec-discard-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(220, 38, 38, 0.14);
+  color: var(--bt-danger);
+  font-size: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.bt-vrec-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.bt-vrec-timer {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--bt-text);
+  font-variant-numeric: tabular-nums;
+}
+.bt-vrec-send-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  font-size: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* State E: Context-Aware Camera & Gallery Attachment Sheet */
+.bt-attach-sheet {
+  padding: 10px 12px 12px;
+  background: var(--bt-surface);
+  border-top: 1px solid var(--bt-border);
+}
+.bt-attach-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+}
+.bt-attach-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.bt-attach-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--bt-border);
+  background: var(--bt-subtle);
+  color: var(--bt-text);
+  cursor: pointer;
+}
+.bt-attach-tile span {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.bt-attach-tile small {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+/* Message Translation Block + Inline Original/Translated Toggle */
+.bt-msg-translated {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 128, 105, 0.09);
+  border-left: 3px solid var(--bt-accent);
+  font-size: 0.86rem;
+}
+.bt-msg-tr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--bt-accent);
+  margin-bottom: 3px;
+}
+.bt-msg-tr-btns,
+.bt-msg-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.bt-msg-mini-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--bt-border);
+  background: var(--bt-surface);
+  color: var(--bt-accent);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bt-deaf-transcript {
+  margin-top: 4px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--bt-subtle);
+  font-size: 0.78rem;
+  color: var(--bt-text);
+}
+
+/* Accessibility: Deaf Visual Alert Flash Banner + Blind High-Contrast & Large Text */
+.bt-visual-alert-bar {
+  position: sticky;
+  top: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #F59E0B;
+  color: #111827;
+  font-weight: 700;
+  font-size: 0.88rem;
+  border-bottom: 3px solid #111827;
+  animation: btVisualFlash 0.9s infinite alternate;
+}
+.bt-visual-alert-bar.urgent {
+  background: #EF4444;
+  color: #FFFFFF;
+  border-bottom-color: #FEF08A;
+}
+.bt-va-pulse-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.bt-va-text {
+  flex: 1;
+  min-width: 0;
+}
+.bt-va-close {
+  border: none;
+  background: rgba(0, 0, 0, 0.2);
+  color: inherit;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 800;
+  cursor: pointer;
+}
+@keyframes btVisualFlash {
+  from { opacity: 1; }
+  to { opacity: 0.82; }
+}
+@keyframes btPulseRec {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
+.bt-assist-toggles {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bt-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* High-Contrast & Large Text Accessibility Mode */
+body.bt-high-contrast-lg {
+  font-size: 112%;
+}
+body.bt-high-contrast-lg .bt-conv-name,
+body.bt-high-contrast-lg .bt-msg-bubble {
+  font-size: 1.05rem !important;
+  line-height: 1.45 !important;
+}
+body.bt-high-contrast-lg button:focus-visible,
+body.bt-high-contrast-lg input:focus-visible,
+body.bt-high-contrast-lg select:focus-visible,
+body.bt-high-contrast-lg [tabindex]:focus-visible {
+  outline: 3px solid #F59E0B !important;
+  outline-offset: 2px !important;
+}

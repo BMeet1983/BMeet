@@ -130,14 +130,31 @@ const VoiceAI = {
 
   _activeTtsAudio: null,
 
+  isSupportedLang(langCode) {
+    return Boolean(langCode && VOICE_LANGS[String(langCode).toLowerCase()]);
+  },
+
   speakTranslated(text, langCode, base64Audio = null, forceSpeak = false) {
-    if ((!this.ttsEnabled && !forceSpeak) || !text) return;
+    if ((!this.ttsEnabled && !forceSpeak) || !text) return false;
+    const normLang = String(langCode || 'en').toLowerCase();
+    if (!this.isSupportedLang(normLang)) {
+      if (typeof showToast === 'function') {
+        const msg = typeof tSite === 'function'
+          ? tSite('errTtsUnsupported', { lang: normLang })
+          : `Text-to-speech is not supported for ${normLang}`;
+        showToast(`⚠️ ${msg}`);
+      }
+      return false;
+    }
     this.lastSpokenText = text;
-    this.lastSpokenLang = langCode || 'en';
+    this.lastSpokenLang = normLang;
 
     // Update Screen-Reader ARIA Live Region for Blind / TalkBack / NVDA / VoiceOver users
     const srEl = document.getElementById('bimiSrLive');
-    if (srEl) srEl.textContent = text;
+    if (srEl) {
+      srEl.textContent = '';
+      setTimeout(() => { srEl.textContent = text; }, 20);
+    }
 
     // Stop any previous playing translated audio cleanly
     if (this._activeTtsAudio) {
@@ -152,25 +169,31 @@ const VoiceAI = {
       // Native Android TextToSpeech backup if MP3 proxy cannot play
       try {
         if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.speak === 'function') {
-          const bcp = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
+          const bcp = VOICE_LANGS[normLang]?.bcp47 || 'en-IN';
           window.BMeetNativeVoice.speak(text, bcp);
           setTimeout(() => { if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false); }, Math.min(6000, Math.max(1500, text.length * 75)));
-          return;
+          return true;
         }
       } catch (_) {}
       if (!('speechSynthesis' in window)) {
         if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false);
-        return;
+        if (forceSpeak && typeof showToast === 'function') {
+          const msg = typeof tSite === 'function'
+            ? tSite('errTtsUnsupported', { lang: VOICE_LANGS[normLang]?.name || normLang })
+            : `Text-to-speech unavailable for ${normLang}`;
+          showToast(`⚠️ ${msg}`);
+        }
+        return false;
       }
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
-        const bcp = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
+        const bcp = VOICE_LANGS[normLang]?.bcp47 || 'en-IN';
         utter.lang = bcp;
         utter.rate = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
-        const match = voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ||
+        const match = voices.find((v) => v.lang.toLowerCase().startsWith(normLang)) ||
                       voices.find((v) => v.lang.toLowerCase().includes(bcp.toLowerCase()));
         if (match) utter.voice = match;
 
@@ -178,8 +201,10 @@ const VoiceAI = {
         utter.onend = () => { if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false); };
         utter.onerror = () => { if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false); };
         window.speechSynthesis.speak(utter);
+        return true;
       } catch (_) {
         if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false);
+        return false;
       }
     };
 
@@ -191,13 +216,13 @@ const VoiceAI = {
       audio.onended = () => { this._activeTtsAudio = null; if (typeof BMeetRTC !== 'undefined') BMeetRTC.setAudioDucking(false); };
       audio.onerror = () => { this._activeTtsAudio = null; fallbackBrowserSpeech(); };
       audio.play().catch(() => { this._activeTtsAudio = null; fallbackBrowserSpeech(); });
-      return;
+      return true;
     }
 
     // 2. Real Server MP3 Neural TTS Proxy (/api/tts) — guarantees crystal-clear Bengali/Hindi/English/Indic voice on ALL Android phones!
     try {
       const cleanSnippet = String(text).trim().slice(0, 195);
-      const rawUrl = `/api/tts?lang=${encodeURIComponent(langCode || 'en')}&text=${encodeURIComponent(cleanSnippet)}`;
+      const rawUrl = `/api/tts?lang=${encodeURIComponent(normLang)}&text=${encodeURIComponent(cleanSnippet)}`;
       const resolvedUrl = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.resolveUrl === 'function')
         ? BMeetAndroid.resolveUrl(rawUrl)
         : rawUrl;
@@ -219,24 +244,38 @@ const VoiceAI = {
           fallbackBrowserSpeech();
         });
       }
-      return;
+      return true;
     } catch (_) {
-      fallbackBrowserSpeech();
+      return fallbackBrowserSpeech();
     }
   },
 
-  announceStatus(text, langCode = 'en', forceAudio = false) {
+  announceStatus(text, langCode = null, forceAudio = false) {
     if (!text) return;
+    const normLang = String(langCode || (typeof getSiteLang === 'function' ? getSiteLang() : 'en')).toLowerCase();
     const srEl = document.getElementById('bimiSrLive');
-    if (srEl) srEl.textContent = text;
-    if (!forceAudio && typeof AppState !== 'undefined' && AppState.assistMode !== 'voice-assist') return;
+    if (srEl) {
+      srEl.textContent = '';
+      setTimeout(() => { srEl.textContent = text; }, 20);
+    }
+    const voiceGuideOn = (typeof AppState !== 'undefined' && AppState.assistMode === 'voice-assist')
+      || localStorage.getItem('btalk_assist_voice_guide') === '1';
+    if (!forceAudio && !voiceGuideOn) return;
+    const bcp = VOICE_LANGS[normLang]?.bcp47 || 'en-IN';
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.speak === 'function') {
+        window.BMeetNativeVoice.speak(text, bcp);
+        return;
+      }
+    } catch (_) {}
     if (!('speechSynthesis' in window)) return;
     try {
+      window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = VOICE_LANGS[langCode]?.bcp47 || 'en-IN';
-      utter.rate = 1.02;
+      utter.lang = bcp;
+      utter.rate = 1.0;
       const voices = window.speechSynthesis.getVoices();
-      const match = voices.find((v) => v.lang.toLowerCase().startsWith(langCode));
+      const match = voices.find((v) => v.lang.toLowerCase().startsWith(normLang));
       if (match) utter.voice = match;
       window.speechSynthesis.speak(utter);
     } catch (_) {}
@@ -355,15 +394,28 @@ const VoiceAI = {
   },
 
   async translateDirect(text, source, target, wantAudio = false) {
-    if (!text || source === target) return { translated: text, audioBase64: null };
+    if (!text) return { ok: false, translated: '', audioBase64: null, error: 'Empty text' };
+    if (target && !this.isSupportedLang(target)) {
+      return { ok: false, translated: '', audioBase64: null, error: `Unsupported language: ${target}` };
+    }
+    if (source && source !== 'auto' && source === target) return { ok: true, translated: text, audioBase64: null, engine: 'direct' };
     try {
-      const r = await fetch('/api/translate', {
+      const url = (typeof BMeetAndroid !== 'undefined' && typeof BMeetAndroid.resolveUrl === 'function')
+        ? BMeetAndroid.resolveUrl('/api/translate')
+        : '/api/translate';
+      const r = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, source, target, wantAudio })
       });
-      if (r.ok) return await r.json();
-    } catch (_) {}
-    return { translated: text, audioBase64: null };
+      if (r.ok) {
+        const d = await r.json();
+        return { ok: true, ...d };
+      }
+      const errData = await r.json().catch(() => ({}));
+      return { ok: false, translated: '', audioBase64: null, error: errData.error || 'Translation request failed' };
+    } catch (e) {
+      return { ok: false, translated: '', audioBase64: null, error: e?.message || 'Network error' };
+    }
   }
 };
