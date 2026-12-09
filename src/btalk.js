@@ -1164,7 +1164,12 @@ function createBTalkModule(deps) {
         const displayName = String(body.displayName || '').trim().slice(0, 60);
         const fullName = String(body.fullName || displayName).trim().slice(0, 80);
         const optionalEmail = String(body.email || '').trim().toLowerCase().slice(0, 100);
-        const optionalPhoneRaw = String(body.phone || '').replace(/[^0-9]/g, '').slice(0, 15);
+        const optionalCountryCode = String(body.countryCode || '+91').trim().slice(0, 6);
+        const rawPhoneProvided = String(body.phone || '').trim();
+        const optionalPhoneRaw = rawPhoneProvided.replace(/[^0-9]/g, '').slice(0, 15);
+        if (rawPhoneProvided && (optionalPhoneRaw.length < 7 || optionalPhoneRaw.length > 15)) {
+          return sendJson(res, 400, { error: 'Please enter a valid mobile number (7–15 digits) or leave it blank to skip.' });
+        }
         const speakLang = SUPPORTED_LANGS.includes(body.speakLang) ? body.speakLang : 'bn';
         const listenLang = SUPPORTED_LANGS.includes(body.listenLang) ? body.listenLang : 'hi';
         const avatarDataUrl = typeof body.avatarDataUrl === 'string' && body.avatarDataUrl.startsWith('data:image/') && body.avatarDataUrl.length <= 450000
@@ -1223,8 +1228,9 @@ function createBTalkModule(deps) {
           username: `bt_${unameBase || 'usr'}_${crypto.randomBytes(2).toString('hex')}`,
           displayName,
           fullName,
-          countryCode: rec.countryCode || '+91',
+          countryCode: optionalCountryCode || rec.countryCode || '+91',
           phone: finalPhone,
+          phoneVerified: false,
           phoneVisible: false,
           phoneVisibility: 'contacts',
           profilePhotoVisibility: 'everyone',
@@ -1626,13 +1632,92 @@ function createBTalkModule(deps) {
           };
         });
 
+      const activeCallIds = incomingCalls.map((ic) => ic.call.id);
+
+      const userConvIds = new Set(conversations.map((c) => c.id));
+      const unreadMessages = (store.db.messages || [])
+        .filter((m) =>
+          userConvIds.has(m.conversationId) &&
+          m.senderId !== user.id &&
+          !m.deletedAt &&
+          m.kind !== 'meet-invite' &&
+          (!Array.isArray(m.readBy) || !m.readBy.includes(user.id)) &&
+          (nowMs - new Date(m.createdAt).getTime()) < 10 * 60 * 1000
+        )
+        .slice(-10)
+        .map((m) => {
+          const sender = store.db.users.find((u) => u.id === m.senderId);
+          return {
+            id: m.id,
+            conversationId: m.conversationId,
+            senderName: sender?.displayName || 'BTalk Contact',
+            kind: m.kind,
+            preview: m.kind === 'text' ? String(m.text || '').slice(0, 100) : `[${m.kind}]`,
+            createdAt: m.createdAt
+          };
+        });
+
+      const missedCalls = (store.db.callSessions || [])
+        .filter((c) =>
+          c.calleeIds.includes(user.id) &&
+          c.status === 'missed' &&
+          (nowMs - new Date(c.startedAt).getTime()) < 10 * 60 * 1000
+        )
+        .slice(-5)
+        .map((c) => {
+          const caller = store.db.users.find((u) => u.id === c.callerId);
+          return {
+            id: c.id,
+            conversationId: c.conversationId || '',
+            callerName: caller?.displayName || c.callerName || 'BTalk Contact',
+            mode: c.mode || 'voice',
+            startedAt: c.startedAt
+          };
+        });
+
       return sendJson(res, 200, {
         ok: true,
         serverTime: nowMs,
         conversations,
         activeMessages,
-        incomingCalls
+        incomingCalls,
+        activeCallIds,
+        unreadMessages,
+        missedCalls,
+        appUpdate: {
+          version: '5.3',
+          versionCode: 39,
+          downloadUrl: 'https://btalk-bctpl.netlify.app/download/btalk.apk'
+        }
       });
+    }
+
+    // Authenticated Device Push Token & Notification Privacy Registration
+    if (pathname === '/api/btalk/push-token' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const deviceToken = String(body.deviceToken || '').trim().slice(0, 240);
+        if (!deviceToken) return sendJson(res, 400, { error: 'deviceToken is required.' });
+        if (!Array.isArray(store.db.pushTokens)) store.db.pushTokens = [];
+        const existingIdx = store.db.pushTokens.findIndex((p) => p.userId === user.id && p.deviceToken === deviceToken);
+        const rec = {
+          userId: user.id,
+          deviceToken,
+          platform: ['android', 'ios', 'web'].includes(body.platform) ? body.platform : 'web',
+          lockScreenPrivacy: body.lockScreenPrivacy !== false,
+          notificationsEnabled: Boolean(body.notificationsEnabled),
+          updatedAt: new Date().toISOString()
+        };
+        if (existingIdx >= 0) store.db.pushTokens[existingIdx] = rec;
+        else store.db.pushTokens.push(rec);
+        if (store.db.pushTokens.length > 500) {
+          store.db.pushTokens.splice(0, store.db.pushTokens.length - 500);
+        }
+        store.scheduleSave();
+        return sendJson(res, 200, { ok: true, registered: true });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
     }
 
     // ==================== 3. CONTACTS, SEARCH, BLOCK & INVITATIONS ====================
@@ -3681,8 +3766,17 @@ function createBTalkModule(deps) {
       };
     }
 
+    function userHasMobileNumber(u) {
+      if (!u) return false;
+      const digits = String(u.phone || '').replace(/[^0-9]/g, '');
+      return digits.length >= 7 && digits.length <= 15;
+    }
+
     if (pathname === '/api/btalk/calls/start' && req.method === 'POST') {
       try {
+        if (!userHasMobileNumber(user)) {
+          return sendJson(res, 403, { error: 'Add your mobile number to use voice and video calling.', mobileNumberRequired: true });
+        }
         const body = await readJsonBody(req);
         let conv = store.db.conversations.find((c) => c.id === body.conversationId && c.memberIds.includes(user.id));
         if (!conv) return sendJson(res, 404, { error: 'Conversation not found.' });
@@ -3761,6 +3855,9 @@ function createBTalkModule(deps) {
     // WhatsApp-Style Direct Call by Phone Number, Email, Name, Saved Contact, or User ID — NO saving required!
     if (pathname === '/api/btalk/calls/start-direct' && req.method === 'POST') {
       try {
+        if (!userHasMobileNumber(user)) {
+          return sendJson(res, 403, { error: 'Add your mobile number to use voice and video calling.', mobileNumberRequired: true });
+        }
         const body = await readJsonBody(req);
         const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode)
           ? body.mode
@@ -3976,6 +4073,9 @@ function createBTalkModule(deps) {
     // Direct Single or Group Audio/Video Call Creation (Search & Select Participants One-by-One)
     if (pathname === '/api/btalk/calls/start-group' && req.method === 'POST') {
       try {
+        if (!userHasMobileNumber(user)) {
+          return sendJson(res, 403, { error: 'Add your mobile number to use voice and video calling.', mobileNumberRequired: true });
+        }
         const body = await readJsonBody(req);
         const rawIds = Array.isArray(body.participantIds) ? body.participantIds : [];
         const mode = ['voice', 'video', 'group-voice', 'group-video', 'group-meet', 'text-voice'].includes(body.mode)

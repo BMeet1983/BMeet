@@ -232,7 +232,66 @@ const BTALK_I18N = {
     srOpenedChat: 'Opened conversation with {name}',
     srSelectionEntered: 'Selection mode active. {n} selected.',
     srSelectionExited: 'Selection mode closed.',
-    srNewMsgFrom: 'New message from {name}: {text}'
+    srNewMsgFrom: 'New message from {name}: {text}',
+
+    // Email OTP Sign-In & First-Time Profile Setup (No Mobile OTP)
+    otpSignInTitle: 'Sign In with Email OTP',
+    otpSignInSub: 'Enter your email address — we will send a 6-digit sign-in code.',
+    emailIdLbl: 'Email Address *',
+    emailIdPh: 'Enter your Gmail / Email address',
+    sendEmailOtpBtn: 'Send Email OTP →',
+    sendingOtpLbl: 'Sending OTP...',
+    verifyOtpTitle: 'Enter Email OTP',
+    verifyOtpSub: 'Enter the 6-digit code sent to your email.',
+    sixDigitOtpLbl: '6-Digit Code *',
+    sixDigitOtpPh: 'Enter 6-digit OTP',
+    verifyOtpBtn: 'Verify & Continue →',
+    changeEmailBtn: '← Change Email',
+    resendOtpBtn: 'Resend OTP',
+    profileSetupTitle: 'Set Up Your Profile',
+    profileSetupSub: 'Add your photo, name, and optional mobile number to get started.',
+    uploadPhotoBtn: 'Upload Photo',
+    takePhotoBtn: 'Take Photo',
+    displayNameLbl: 'Your Name *',
+    displayNamePh: 'Enter your display name',
+    mobileNumberOptLbl: 'Mobile Number (Optional)',
+    mobileNumberPh: 'Enter mobile number (no OTP needed)',
+    mobileNumberHelper: 'Saved as your contact number to enable voice & video calling. No SMS OTP required.',
+    skipMobileContinueBtn: 'Skip Mobile Number',
+    saveAndContinueBtn: 'Save & Continue →',
+    errNameRequired: 'Please enter your name (at least 2 characters).',
+    errInvalidEmail: 'Please enter a valid email address.',
+    errInvalidMobileFormat: 'Please enter a valid mobile number (7–15 digits) or leave it blank to skip.',
+
+    // Persistent Missing-Number Reminder & Calling Gate
+    missingPhoneReminderText: 'Add your mobile number to use voice and video calling.',
+    addMobileNumberBtn: 'Add Mobile Number',
+    addMobileModalTitle: 'Add Mobile Number',
+    addMobileModalSub: 'Add your mobile number with country code to enable voice and video calling. No SMS OTP is required.',
+    mobileCountryCodeLbl: 'Country Code',
+    mobileNumberReqLbl: 'Mobile Number *',
+    saveMobileNumberBtn: 'Save Mobile Number',
+    toastMobileSavedCallingOn: 'Mobile number saved. Voice and video calling are now enabled.',
+    toastCallingNeedsMobile: 'Add your mobile number to use voice and video calling.',
+    textChatAllowedHint: 'Text chat works without a mobile number. Add your mobile number anytime to unlock calls.',
+
+    // Smart Notifications & Lock-Screen Privacy
+    notifSettingsTitle: 'Notifications & Lock-Screen Privacy',
+    notifPermissionLbl: 'Notification Permission',
+    notifStatusAllowed: 'Allowed',
+    notifStatusDenied: 'Disabled or Denied',
+    notifEnableBtn: 'Enable Notifications',
+    notifOpenSettingsBtn: 'Open Notification Settings',
+    notifPermExplain: 'Allow BTalk notifications so you receive new messages, incoming voice/video calls, missed calls, and app updates.',
+    lockScreenPrivacyLbl: 'Hide sensitive content on lock screen',
+    lockScreenPrivacyDesc: 'Shows generic alerts on locked screen without exposing message text or phone numbers.',
+    toastNotifAllowed: 'Notifications enabled for BTalk.',
+    toastNotifDenied: 'Notification permission denied. You can enable it anytime in Device Notification Settings.',
+    toastPrivacySaved: 'Lock-screen notification privacy updated.',
+    notifNewMsgGeneric: 'New BTalk message',
+    notifMissedCallTitle: 'Missed BTalk Call',
+    notifUpdateTitle: 'BTalk Update Available',
+    notifUpdateBody: 'A new BTalk version ({ver}) is ready. Tap to view update options.'
   },
 
   bn: {
@@ -465,7 +524,66 @@ const BTALK_I18N = {
     srOpenedChat: '{name}-এর চ্যাট খোলা হয়েছে',
     srSelectionEntered: 'সিলেকশন মোড চালু। {n}টি সিলেক্ট করা হয়েছে।',
     srSelectionExited: 'সিলেকশন মোড বন্ধ হয়েছে।',
-    srNewMsgFrom: '{name} মেসেজ পাঠিয়েছেন: {text}'
+    srNewMsgFrom: '{name} মেসেজ পাঠিয়েছেন: {text}',
+
+    // Email OTP Sign-In & First-Time Profile Setup (No Mobile OTP)
+    otpSignInTitle: 'ইমেইল OTP দিয়ে সাইন ইন করুন',
+    otpSignInSub: 'আপনার ইমেইল লিখুন — ৬ সংখ্যার সাইন-ইন কোড পাঠানো হবে।',
+    emailIdLbl: 'ইমেইল অ্যাড্রেস *',
+    emailIdPh: 'আপনার Gmail / ইমেইল লিখুন',
+    sendEmailOtpBtn: 'ইমেইল OTP পাঠান →',
+    sendingOtpLbl: 'OTP পাঠানো হচ্ছে...',
+    verifyOtpTitle: 'ইমেইল OTP দিন',
+    verifyOtpSub: 'আপনার ইমেইলে পাঠানো ৬ সংখ্যার কোডটি লিখুন।',
+    sixDigitOtpLbl: '৬ সংখ্যার কোড *',
+    sixDigitOtpPh: '৬ সংখ্যার OTP লিখুন',
+    verifyOtpBtn: 'ভেরিফাই করে এগিয়ে যান →',
+    changeEmailBtn: '← ইমেইল বদলান',
+    resendOtpBtn: 'পুনরায় OTP পাঠান',
+    profileSetupTitle: 'আপনার প্রোফাইল সেটআপ করুন',
+    profileSetupSub: 'শুরু করতে আপনার ছবি, নাম এবং ঐচ্ছিক মোবাইল নম্বর দিন।',
+    uploadPhotoBtn: 'ছবি আপলোড করুন',
+    takePhotoBtn: 'ছবি তুলুন',
+    displayNameLbl: 'আপনার নাম *',
+    displayNamePh: 'আপনার নাম লিখুন',
+    mobileNumberOptLbl: 'মোবাইল নম্বর (ঐচ্ছিক)',
+    mobileNumberPh: 'মোবাইল নম্বর লিখুন (কোনো OTP লাগবে না)',
+    mobileNumberHelper: 'ভয়েস ও ভিডিও কলিং চালু রাখতে কন্টাক্ট নম্বর হিসেবে সেভ হবে। কোনো SMS OTP লাগবে না।',
+    skipMobileContinueBtn: 'মোবাইল নম্বর ছাড়াই এগিয়ে যান',
+    saveAndContinueBtn: 'সেভ করে এগিয়ে যান →',
+    errNameRequired: 'অনুগ্রহ করে আপনার নাম লিখুন (কমপক্ষে ২ অক্ষর)।',
+    errInvalidEmail: 'অনুগ্রহ করে সঠিক ইমেইল অ্যাড্রেস লিখুন।',
+    errInvalidMobileFormat: 'সঠিক মোবাইল নম্বর (৭–১৫ সংখ্যা) লিখুন অথবা ফাঁকা রেখে এগিয়ে যান।',
+
+    // Persistent Missing-Number Reminder & Calling Gate
+    missingPhoneReminderText: 'ভয়েস ও ভিডিও কলিং ব্যবহার করতে আপনার মোবাইল নম্বর যোগ করুন।',
+    addMobileNumberBtn: 'মোবাইল নম্বর যোগ করুন',
+    addMobileModalTitle: 'মোবাইল নম্বর যোগ করুন',
+    addMobileModalSub: 'ভয়েস ও ভিডিও কলিং চালু করতে কান্ট্রি কোডসহ আপনার মোবাইল নম্বর যোগ করুন। কোনো SMS OTP লাগবে না।',
+    mobileCountryCodeLbl: 'কান্ট্রি কোড',
+    mobileNumberReqLbl: 'মোবাইল নম্বর *',
+    saveMobileNumberBtn: 'মোবাইল নম্বর সেভ করুন',
+    toastMobileSavedCallingOn: 'মোবাইল নম্বর সেভ হয়েছে। এখন ভয়েস ও ভিডিও কলিং চালু হয়ে গেছে।',
+    toastCallingNeedsMobile: 'ভয়েস ও ভিডিও কলিং ব্যবহার করতে আগে আপনার মোবাইল নম্বর যোগ করুন।',
+    textChatAllowedHint: 'মোবাইল নম্বর ছাড়াই টেক্সট চ্যাট চলবে। কল করতে যেকোনো সময় মোবাইল নম্বর যোগ করুন।',
+
+    // Smart Notifications & Lock-Screen Privacy
+    notifSettingsTitle: 'নোটিফিকেশন ও লক-স্ক্রিন প্রাইভেসি',
+    notifPermissionLbl: 'নোটিফিকেশন পারমিশন',
+    notifStatusAllowed: 'চালু আছে',
+    notifStatusDenied: 'বন্ধ বা অনুমতি নেই',
+    notifEnableBtn: 'নোটিফিকেশন চালু করুন',
+    notifOpenSettingsBtn: 'নোটিফিকেশন সেটিংস খুলুন',
+    notifPermExplain: 'নতুন মেসেজ, ইনকামিং অডিও/ভিডিও কল, মিসড কল ও অ্যাপ আপডেট পেতে BTalk নোটিফিকেশন Allow করুন।',
+    lockScreenPrivacyLbl: 'লক স্ক্রিনে সংবেদনশীল তথ্য গোপন রাখুন',
+    lockScreenPrivacyDesc: 'ফোন লক থাকলে মেসেজের লেখা বা ফোন নম্বর না দেখিয়ে সাধারণ অ্যালার্ট দেখাবে।',
+    toastNotifAllowed: 'BTalk-এর জন্য নোটিফিকেশন চালু হয়েছে।',
+    toastNotifDenied: 'নোটিফিকেশন পারমিশন দেওয়া হয়নি। ডিভাইস সেটিংস থেকে যেকোনো সময় চালু করতে পারবেন।',
+    toastPrivacySaved: 'লক-স্ক্রিন প্রাইভেসি সেটিংস সেভ হয়েছে।',
+    notifNewMsgGeneric: 'নতুন BTalk মেসেজ',
+    notifMissedCallTitle: 'মিসড BTalk কল',
+    notifUpdateTitle: 'BTalk-এর নতুন আপডেট এসেছে',
+    notifUpdateBody: 'নতুন BTalk ভার্সন ({ver}) প্রস্তুত। আপডেট দেখতে ট্যাপ করুন।'
   },
 
   hi: {
@@ -698,7 +816,66 @@ const BTALK_I18N = {
     srOpenedChat: '{name} के साथ चैट खोली गई',
     srSelectionEntered: 'सिलेक्शन मोड चालू। {n} चयनित।',
     srSelectionExited: 'सिलेक्शन मोड बंद।',
-    srNewMsgFrom: '{name} ने मैसेज भेजा: {text}'
+    srNewMsgFrom: '{name} ने मैसेज भेजा: {text}',
+
+    // Email OTP Sign-In & First-Time Profile Setup (No Mobile OTP)
+    otpSignInTitle: 'ईमेल OTP से साइन इन करें',
+    otpSignInSub: 'अपना ईमेल पता लिखें — हम 6 अंकों का साइन-इन कोड भेजेंगे।',
+    emailIdLbl: 'ईमेल पता *',
+    emailIdPh: 'अपना Gmail / ईमेल पता लिखें',
+    sendEmailOtpBtn: 'ईमेल OTP भेजें →',
+    sendingOtpLbl: 'OTP भेजा जा रहा है...',
+    verifyOtpTitle: 'ईमेल OTP दर्ज करें',
+    verifyOtpSub: 'आपके ईमेल पर भेजा गया 6 अंकों का कोड दर्ज करें।',
+    sixDigitOtpLbl: '6 अंकों का कोड *',
+    sixDigitOtpPh: '6 अंकों का OTP लिखें',
+    verifyOtpBtn: 'वेरिफ़ाई करें और आगे बढ़ें →',
+    changeEmailBtn: '← ईमेल बदलें',
+    resendOtpBtn: 'OTP फिर भेजें',
+    profileSetupTitle: 'अपनी प्रोफ़ाइल सेट करें',
+    profileSetupSub: 'शुरू करने के लिए अपनी फोटो, नाम और वैकल्पिक मोबाइल नंबर जोड़ें।',
+    uploadPhotoBtn: 'फोटो अपलोड करें',
+    takePhotoBtn: 'फोटो खींचें',
+    displayNameLbl: 'आपका नाम *',
+    displayNamePh: 'अपना डिस्प्ले नाम लिखें',
+    mobileNumberOptLbl: 'मोबाइल नंबर (वैकल्पिक)',
+    mobileNumberPh: 'मोबाइल नंबर लिखें (OTP नहीं लगेगा)',
+    mobileNumberHelper: 'वॉइस और वीडियो कॉलिंग चालू करने के लिए कॉन्टैक्ट नंबर के रूप में सेव होगा। कोई SMS OTP नहीं लगेगा।',
+    skipMobileContinueBtn: 'मोबाइल नंबर छोड़ें',
+    saveAndContinueBtn: 'सेव करें और आगे बढ़ें →',
+    errNameRequired: 'कृपया अपना नाम लिखें (कम से कम 2 अक्षर)।',
+    errInvalidEmail: 'कृपया सही ईमेल पता लिखें।',
+    errInvalidMobileFormat: 'सही मोबाइल नंबर (7–15 अंक) लिखें या छोड़ने के लिए खाली रहने दें।',
+
+    // Persistent Missing-Number Reminder & Calling Gate
+    missingPhoneReminderText: 'वॉइस और वीडियो कॉलिंग का उपयोग करने के लिए अपना मोबाइल नंबर जोड़ें।',
+    addMobileNumberBtn: 'मोबाइल नंबर जोड़ें',
+    addMobileModalTitle: 'मोबाइल नंबर जोड़ें',
+    addMobileModalSub: 'वॉइस और वीडियो कॉलिंग चालू करने के लिए कंट्री कोड सहित अपना मोबाइल नंबर जोड़ें। कोई SMS OTP नहीं लगेगा।',
+    mobileCountryCodeLbl: 'कंट्री कोड',
+    mobileNumberReqLbl: 'मोबाइल नंबर *',
+    saveMobileNumberBtn: 'मोबाइल नंबर सेव करें',
+    toastMobileSavedCallingOn: 'मोबाइल नंबर सेव हो गया। वॉइस और वीडियो कॉलिंग अब चालू हैं।',
+    toastCallingNeedsMobile: 'वॉइस और वीडियो कॉलिंग के लिए पहले अपना मोबाइल नंबर जोड़ें।',
+    textChatAllowedHint: 'मोबाइल नंबर के बिना टेक्स्ट चैट चालू रहेगी। कॉल करने के लिए कभी भी नंबर जोड़ें।',
+
+    // Smart Notifications & Lock-Screen Privacy
+    notifSettingsTitle: 'नोटिफिकेशन और लॉक-स्क्रीन प्राइवेसी',
+    notifPermissionLbl: 'नोटिफिकेशन अनुमति',
+    notifStatusAllowed: 'चालू है',
+    notifStatusDenied: 'बंद या अनुमति नहीं',
+    notifEnableBtn: 'नोटिफिकेशन चालू करें',
+    notifOpenSettingsBtn: 'नोटिफिकेशन सेटिंग्स खोलें',
+    notifPermExplain: 'नए मैसेज, इनकमिंग वॉइस/वीडियो कॉल, मिस्ड कॉल और ऐप अपडेट पाने के लिए BTalk नोटिफिकेशन Allow करें।',
+    lockScreenPrivacyLbl: 'लॉक स्क्रीन पर संवेदनशील जानकारी छिपाएँ',
+    lockScreenPrivacyDesc: 'लॉक स्क्रीन पर मैसेज का टेक्स्ट या फोन नंबर दिखाए बिना सामान्य अलर्ट दिखाता है।',
+    toastNotifAllowed: 'BTalk नोटिफिकेशन चालू हो गए हैं।',
+    toastNotifDenied: 'नोटिफिकेशन अनुमति नहीं मिली। आप डिवाइस सेटिंग्स से कभी भी चालू कर सकते हैं।',
+    toastPrivacySaved: 'लॉक-स्क्रीन प्राइवेसी सेटिंग सेव हो गई।',
+    notifNewMsgGeneric: 'नया BTalk मैसेज',
+    notifMissedCallTitle: 'मिस्ड BTalk कॉल',
+    notifUpdateTitle: 'BTalk अपडेट उपलब्ध है',
+    notifUpdateBody: 'नया BTalk वर्ज़न ({ver}) तैयार है। अपडेट देखने के लिए टैप करें।'
   }
 };
 
@@ -801,6 +978,8 @@ function setSiteLang(lang, announce = false) {
         BTalkApp.renderMyProfilePage();
       }
       if (typeof BTalkApp.syncAssistHeaderBadge === 'function') BTalkApp.syncAssistHeaderBadge();
+      if (typeof BTalkApp.syncNotificationSettingsUi === 'function') BTalkApp.syncNotificationSettingsUi();
+      if (typeof BTalkApp.syncMissingPhoneUi === 'function') BTalkApp.syncMissingPhoneUi();
     }
   } catch (_) {}
 

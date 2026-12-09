@@ -60,7 +60,7 @@ const BimiShell = {
     document.title = 'BTalk — Fast Private Messaging & Calling';
 
     const verEl = document.getElementById('settingsVersionMeta');
-    if (verEl) verEl.textContent = `BTalk • Version 5.2 • Bright Career Technology`;
+    if (verEl) verEl.textContent = `BTalk • Version 5.3 • Bright Career Technology`;
 
     const bmitBtn = document.getElementById('navTabBMeet');
     if (bmitBtn) bmitBtn.classList.add('hidden');

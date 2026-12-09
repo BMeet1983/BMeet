@@ -1,6 +1,7 @@
 package com.brightcareertech.bmeet;
 
 import android.Manifest;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -16,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -25,6 +27,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import java.util.ArrayList;
@@ -38,6 +41,7 @@ public class MainActivity extends BridgeActivity {
     private static volatile boolean appInForeground = false;
     private volatile boolean inCallAudioActive = false;
     private String pendingIncomingCallJson = null;
+    private String pendingNotifActionJson = null;
 
     public static boolean isAppInForeground() {
         return appInForeground;
@@ -70,23 +74,41 @@ public class MainActivity extends BridgeActivity {
             );
         }
         initNativeTts();
+        BTalkCallService.createNotificationChannels(this);
         handleIncomingCallIntent(getIntent());
     }
 
     private void handleIncomingCallIntent(Intent intent) {
         if (intent == null) return;
-        String json = intent.getStringExtra(BTalkCallService.EXTRA_INCOMING_CALL_JSON);
-        if (json != null && !json.trim().isEmpty()) {
+        String action = intent.getStringExtra(BTalkCallService.EXTRA_NOTIF_ACTION);
+        String callJson = intent.getStringExtra(BTalkCallService.EXTRA_INCOMING_CALL_JSON);
+        String convId = intent.getStringExtra(BTalkCallService.EXTRA_CONV_ID);
+        String updUrl = intent.getStringExtra(BTalkCallService.EXTRA_UPDATE_URL);
+
+        if ((action != null && !action.trim().isEmpty()) || (callJson != null && !callJson.trim().isEmpty())) {
+            intent.removeExtra(BTalkCallService.EXTRA_NOTIF_ACTION);
             intent.removeExtra(BTalkCallService.EXTRA_INCOMING_CALL_JSON);
-            pendingIncomingCallJson = json;
-            BTalkCallService.cancelIncomingCallNotification(this);
+            intent.removeExtra(BTalkCallService.EXTRA_CONV_ID);
+            intent.removeExtra(BTalkCallService.EXTRA_UPDATE_URL);
+            try {
+                JSONObject obj = new JSONObject();
+                String resolvedAction = (action != null && !action.trim().isEmpty()) ? action.trim() : "incoming-call";
+                obj.put("action", resolvedAction);
+                if (convId != null && !convId.isEmpty()) obj.put("convId", convId);
+                if (callJson != null && !callJson.isEmpty()) obj.put("callJson", callJson);
+                if (updUrl != null && !updUrl.isEmpty()) obj.put("updateUrl", updUrl);
+                pendingNotifActionJson = obj.toString();
+            } catch (Exception ignored) {}
+            if ("incoming-call".equals(action) || (callJson != null && !callJson.isEmpty())) {
+                BTalkCallService.cancelIncomingCallNotification(this);
+            }
             mainHandler.postDelayed(() -> {
-                if (pendingIncomingCallJson != null) {
-                    String payload = pendingIncomingCallJson;
-                    pendingIncomingCallJson = null;
-                    dispatchJs("__onNativeIncomingCall", payload);
+                if (pendingNotifActionJson != null) {
+                    String payload = pendingNotifActionJson;
+                    pendingNotifActionJson = null;
+                    dispatchJs("__onNativeNotificationAction", payload);
                 }
-            }, 450);
+            }, 600);
         }
     }
 
@@ -342,6 +364,9 @@ public class MainActivity extends BridgeActivity {
                 }
             }
             dispatchJs("__onNativeCallPermsResult", allGranted ? "granted" : "denied");
+        } else if (requestCode == REQ_NOTIF_PERM) {
+            boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            dispatchJs("__onNativeNotifPermResult", granted ? "granted" : "denied");
         }
     }
 
@@ -486,15 +511,85 @@ public class MainActivity extends BridgeActivity {
                         ed.putString(BTalkCallService.KEY_SERVER, serverUrl.trim());
                     }
                     ed.apply();
-                    // Ask POST_NOTIFICATIONS once on Android 13+ so lock-screen call alerts show reliably
-                    if (Build.VERSION.SDK_INT >= 33 &&
-                        ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
-                    }
+                    BTalkCallService.createNotificationChannels(MainActivity.this);
                     Intent svc = new Intent(MainActivity.this, BTalkCallService.class);
                     ContextCompat.startForegroundService(MainActivity.this, svc);
                 } catch (Exception ignored) {}
             });
+        }
+
+        @JavascriptInterface
+        public String getNotificationStatus() {
+            try {
+                boolean permGranted = Build.VERSION.SDK_INT < 33 ||
+                    ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+                boolean enabled = NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+                SharedPreferences prefs = getSharedPreferences(BTalkCallService.PREFS_NAME, MODE_PRIVATE);
+                boolean hideSens = prefs.getBoolean(BTalkCallService.KEY_HIDE_SENSITIVE, true);
+                boolean canFullScreen = true;
+                if (Build.VERSION.SDK_INT >= 34) {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) canFullScreen = nm.canUseFullScreenIntent();
+                }
+                JSONObject res = new JSONObject();
+                res.put("permissionGranted", permGranted);
+                res.put("notificationsEnabled", enabled);
+                res.put("lockScreenPrivacy", hideSens);
+                res.put("canFullScreenIntent", canFullScreen);
+                res.put("sdkInt", Build.VERSION.SDK_INT);
+                return res.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            mainHandler.post(() -> {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                        dispatchJs("__onNativeNotifPermResult", "granted");
+                    } else {
+                        ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+                    }
+                } else {
+                    boolean enabled = NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+                    dispatchJs("__onNativeNotifPermResult", enabled ? "granted" : "denied");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            mainHandler.post(() -> {
+                try {
+                    Intent intent = new Intent();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                        intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        intent.setData(Uri.fromParts("package", getPackageName(), null));
+                    }
+                    startActivity(intent);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void setNotificationPrefs(boolean hideSensitive, String lang) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(BTalkCallService.PREFS_NAME, MODE_PRIVATE);
+                prefs.edit()
+                    .putBoolean(BTalkCallService.KEY_HIDE_SENSITIVE, hideSensitive)
+                    .putString(BTalkCallService.KEY_LANG, (lang != null && !lang.isEmpty()) ? lang : "en")
+                    .apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void clearIncomingCallNotification() {
+            BTalkCallService.cancelIncomingCallNotification(MainActivity.this);
         }
 
         @JavascriptInterface

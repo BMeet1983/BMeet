@@ -109,6 +109,7 @@ const BTalkApp = {
   async _runInit() {
     try {
       this.applyAssistPrefs();
+      window.__onNativeNotificationAction = (raw) => this.handleNativeNotificationAction(raw);
       this.checkInviteOrModuleUrl();
       if (this.token) {
         // Instant WhatsApp-style launch from cached session while validating silently in background
@@ -246,6 +247,8 @@ const BTalkApp = {
 
     this.renderTopProfile();
     this.renderAuthOrWorkspace();
+    this.syncMissingPhoneUi();
+    this.syncNotificationSettingsUi();
     return true;
   },
 
@@ -337,29 +340,19 @@ const BTalkApp = {
     });
     document.getElementById('btPasswordFormsBox')?.classList.add('hidden');
     if (step === 'phone') {
-      this.switchOtpAuthMode(this.otpState.mode || 'email');
+      this.otpState.mode = 'email';
+      setTimeout(() => document.getElementById('btOtpEmail')?.focus(), 60);
     }
     if (step === 'code') setTimeout(() => document.getElementById('btOtpCodeInput')?.focus(), 80);
     if (step === 'names') {
-      const extraRow = document.getElementById('btOtpExtraContactRow');
-      if (extraRow) extraRow.classList.toggle('hidden', this.otpState.mode === 'email');
-      const extraPhoneRow = document.getElementById('btOtpExtraPhoneRow');
-      if (extraPhoneRow) extraPhoneRow.classList.toggle('hidden', this.otpState.mode !== 'email');
       setTimeout(() => document.getElementById('btOtpDisplayName')?.focus(), 80);
     }
   },
 
-  switchOtpAuthMode(mode = 'email') {
-    const m = mode === 'phone' ? 'phone' : 'email';
-    this.otpState.mode = m;
+  switchOtpAuthMode() {
+    this.otpState.mode = 'email';
     this.showAuthError('');
-    document.getElementById('btOtpTabEmail')?.classList.toggle('active', m === 'email');
-    document.getElementById('btOtpTabPhone')?.classList.toggle('active', m === 'phone');
-    document.getElementById('btOtpEmailWrap')?.classList.toggle('hidden', m !== 'email');
-    document.getElementById('btOtpPhoneWrap')?.classList.toggle('hidden', m !== 'phone');
-    const btn = document.getElementById('btOtpSendBtn');
-    if (btn) btn.textContent = m === 'email' ? 'Send Email OTP →' : 'Send Mobile OTP →';
-    setTimeout(() => document.getElementById(m === 'email' ? 'btOtpEmail' : 'btOtpPhone')?.focus(), 60);
+    setTimeout(() => document.getElementById('btOtpEmail')?.focus(), 60);
   },
 
   togglePasswordAuthMode() {
@@ -381,24 +374,14 @@ const BTalkApp = {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (this._otpRequesting) return;
     this.showAuthError('');
-    const mode = this.otpState.mode === 'phone' ? 'phone' : 'email';
-    let payload;
-    if (mode === 'email') {
-      const email = (document.getElementById('btOtpEmail')?.value || this.otpState.email || '').trim().toLowerCase();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return this.showAuthError('Please enter a valid Email ID (e.g. name@gmail.com).');
-      }
-      payload = { mode: 'email', email };
-    } else {
-      const countryCode = document.getElementById('btOtpCC')?.value || '+91';
-      const phone = (document.getElementById('btOtpPhone')?.value || this.otpState.phone || '').trim();
-      if (!phone || phone.replace(/[^0-9]/g, '').length < 7) {
-        return this.showAuthError('Please enter a valid mobile number (at least 7 digits).');
-      }
-      payload = { mode: 'phone', countryCode, phone };
+    // Email OTP ONLY (DLT / SMS OTP service is not available)
+    const email = (document.getElementById('btOtpEmail')?.value || this.otpState.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return this.showAuthError(tSite('errInvalidEmail'));
     }
+    const payload = { mode: 'email', email };
 
-    // Immediate visual feedback: dim/fade button & lock against accidental double/triple taps!
+    // Immediate visual feedback: dim button & prevent double/triple taps
     this._otpRequesting = true;
     const sendBtn = document.getElementById('btOtpSendBtn');
     const origBtnText = sendBtn ? sendBtn.textContent : '';
@@ -406,7 +389,7 @@ const BTalkApp = {
       sendBtn.disabled = true;
       sendBtn.style.opacity = '0.52';
       sendBtn.style.pointerEvents = 'none';
-      sendBtn.textContent = mode === 'email' ? 'ওটিপি পাঠানো হচ্ছে... (Sending...)' : 'ওটিপি তৈরি হচ্ছে...';
+      sendBtn.textContent = tSite('sendingOtpLbl');
     }
 
     let ok = false;
@@ -424,32 +407,27 @@ const BTalkApp = {
         sendBtn.disabled = false;
         sendBtn.style.opacity = '';
         sendBtn.style.pointerEvents = '';
-        sendBtn.textContent = origBtnText || (mode === 'email' ? 'Send Email OTP →' : 'Send Mobile OTP →');
+        sendBtn.textContent = origBtnText || tSite('sendEmailOtpBtn');
       }
     }
     if (!ok) return this.showAuthError(data.error || 'Could not send OTP.');
 
     this.otpState.otpId = data.otpId;
-    this.otpState.mode = data.mode || mode;
-    this.otpState.email = data.email || '';
-    this.otpState.countryCode = data.countryCode || '+91';
-    this.otpState.phone = data.phone || '';
+    this.otpState.mode = 'email';
+    this.otpState.email = data.email || email;
+    this.otpState.countryCode = '+91';
+    this.otpState.phone = '';
 
-    const targetLabel = this.otpState.mode === 'email'
-      ? this.otpState.email
-      : `${this.otpState.countryCode} ${this.otpState.phone}`;
+    const targetLabel = this.otpState.email;
     const infoEl = document.getElementById('btOtpSentInfo');
     if (infoEl) {
-      infoEl.textContent = data.emailSent
-        ? `৬ সংখ্যার OTP পাঠানো হয়েছে ${targetLabel}-এ (${data.senderEmail || 'support@bctpl.org'} থেকে)`
-        : `${targetLabel}-এর জন্য ৬ সংখ্যার OTP নিচে দিন`;
+      infoEl.textContent = `${tSite('verifyOtpSub')} (${targetLabel})`;
     }
 
     const demoBanner = document.getElementById('btOtpDemoBanner');
     if (demoBanner) {
       if (data.demoOtp) {
-        const lbl = this.otpState.mode === 'email' ? '📧 Email OTP কোড' : '📲 SMS OTP কোড';
-        demoBanner.innerHTML = `${lbl}: <span style="font-size:1.15rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span><br><small style="opacity:0.8;">ক্লিক করলেই অটো-ফিল হয়ে যাবে</small>`;
+        demoBanner.innerHTML = `📧 Email OTP: <span style="font-size:1.15rem;letter-spacing:3px;color:#4ADE80;font-weight:900;">${escapeHtml(data.demoOtp)}</span>`;
         demoBanner.style.cursor = 'pointer';
         demoBanner.onclick = () => {
           const inp = document.getElementById('btOtpCodeInput');
@@ -457,14 +435,14 @@ const BTalkApp = {
         };
         demoBanner.classList.remove('hidden');
       } else {
-        demoBanner.innerHTML = `✅ <strong>${escapeHtml(targetLabel)}-এ OTP ইমেইল পাঠানো হয়েছে</strong><br><small style="opacity:0.8;">Inbox / Spam চেক করুন (${escapeHtml(data.senderEmail || 'support@bctpl.org')})</small>`;
+        demoBanner.innerHTML = `✅ <strong>${escapeHtml(targetLabel)}</strong><br><small style="opacity:0.8;">Inbox / Spam (${escapeHtml(data.senderEmail || 'support@bctpl.org')})</small>`;
         demoBanner.classList.remove('hidden');
       }
     }
     const codeInp = document.getElementById('btOtpCodeInput');
     if (codeInp) codeInp.value = '';
     this.showOtpStep('code');
-    showToast(data.emailSent ? `📧 OTP emailed to ${targetLabel}` : `🔑 OTP ready for ${targetLabel}`);
+    showToast(`📧 OTP → ${targetLabel}`);
   },
 
   async verifyPhoneOtp(e) {
@@ -499,17 +477,15 @@ const BTalkApp = {
     showToast('Verified! Complete your profile or tap Skip.');
   },
 
-  async skipProfileSetup() {
+  async skipMobileOnProfileSetup() {
     this.showAuthError('');
-    const typedName = (document.getElementById('btOtpDisplayName')?.value || '').trim();
-    const fallbackName = typedName.length >= 2
-      ? typedName
-      : (this.otpState.email
-          ? this.otpState.email.split('@')[0].replace(/[._-]+/g, ' ').trim().slice(0, 30)
-          : `BTalk User ${(this.otpState.phone || '').slice(-4) || ''}`.trim());
-    const nameInp = document.getElementById('btOtpDisplayName');
-    if (nameInp && !typedName) nameInp.value = fallbackName;
+    const phoneInp = document.getElementById('btOtpExtraPhone');
+    if (phoneInp) phoneInp.value = '';
     await this.completeOtpProfile(null, true);
+  },
+
+  async skipProfileSetup() {
+    await this.skipMobileOnProfileSetup();
   },
 
   handleOtpPhotoSelect(e) {
@@ -540,31 +516,36 @@ const BTalkApp = {
     reader.readAsDataURL(file);
   },
 
-  async completeOtpProfile(e, allowSkip = false) {
+  async completeOtpProfile(e, skipMobile = false) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     this.showAuthError('');
     const displayName = (document.getElementById('btOtpDisplayName')?.value || '').trim();
     const fullName = (document.getElementById('btOtpFullName')?.value || '').trim() || displayName;
-    const speakLang = document.getElementById('btOtpSpeakLang')?.value || 'bn';
-    const listenLang = document.getElementById('btOtpListenLang')?.value || 'bn';
+    const appLang = typeof getSiteLang === 'function' ? getSiteLang() : 'en';
     const dpdpConsent = document.getElementById('btOtpDpdp') ? Boolean(document.getElementById('btOtpDpdp').checked) : true;
     if (!displayName || displayName.length < 2) {
-      if (!allowSkip) return this.showAuthError('Please enter your Display Name.');
+      return this.showAuthError(tSite('errNameRequired'));
     }
-    const finalDisplay = displayName.length >= 2 ? displayName : 'BTalk User';
-    const extraEmail = (document.getElementById('btOtpExtraEmail')?.value || '').trim().toLowerCase();
-    const extraPhone = (document.getElementById('btOtpExtraPhone')?.value || '').replace(/[^0-9]/g, '').trim();
+
+    const countryCode = document.getElementById('btOtpExtraCC')?.value || '+91';
+    const rawPhoneInput = skipMobile ? '' : (document.getElementById('btOtpExtraPhone')?.value || '').trim();
+    const phoneDigits = rawPhoneInput.replace(/[^0-9]/g, '');
+    if (rawPhoneInput && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
+      return this.showAuthError(tSite('errInvalidMobileFormat'));
+    }
+
     const { ok, data } = await this.api('/api/btalk/auth/otp-complete', {
       method: 'POST',
       body: {
         verificationToken: this.otpState.verificationToken,
-        displayName: finalDisplay,
-        fullName: fullName || finalDisplay,
-        email: this.otpState.email || extraEmail,
-        phone: this.otpState.phone || extraPhone,
+        displayName,
+        fullName: fullName || displayName,
+        email: this.otpState.email || '',
+        countryCode,
+        phone: phoneDigits,
         avatarDataUrl: this.otpState.avatarDataUrl || '',
-        speakLang,
-        listenLang,
+        speakLang: appLang,
+        listenLang: appLang === 'en' ? 'bn' : 'en',
         dpdpConsent,
         translationConsent: true
       }
@@ -577,7 +558,7 @@ const BTalkApp = {
     if (typeof BimiShell !== 'undefined') {
       BimiShell.applyView('bitk-chats', 'bitk', false, { subTab: 'chats' });
     }
-    showToast(`Welcome to BTalk, ${data.user.displayName}!`);
+    showToast(phoneDigits ? tSite('toastMobileSavedCallingOn') : tSite('textChatAllowedHint'));
   },
 
   // ==================== AUTH UI ====================
@@ -679,6 +660,9 @@ const BTalkApp = {
     this.user = user;
     try { localStorage.setItem('bimi_user_cache', JSON.stringify(user)); } catch (_) {}
     this.syncNativeCallAuth();
+    this.syncMissingPhoneUi();
+    this.syncNotificationSettingsUi();
+    this.registerDevicePushPrefs();
     if (typeof BMeetRTC !== 'undefined') BMeetRTC.loadIceConfig().catch(() => {});
     await this.refreshMe();
     this.connectStream();
@@ -1691,54 +1675,282 @@ const BTalkApp = {
     this.triggerVisualAlert(`✨ ${msg}`, true);
   },
 
-  renderPhoneLinkBannerHtml(scope = 'chats') {
-    if (!this.user || (this.user.phone && String(this.user.phone).replace(/[^0-9]/g, '').length >= 7)) {
-      return '';
-    }
-    const inpId = `btQuickPhoneInp_${scope}`;
-    return `
-      <div class="bt-phone-link-card">
-        <div class="bt-phone-link-title">📱 কল ও মেসেজ রিসিভ করতে আপনার ১০ সংখ্যার মোবাইল নম্বর দিন</div>
-        <div class="bt-phone-link-row">
-          <input type="tel" id="${inpId}" inputmode="tel" maxlength="15" placeholder="যেমন: 9876543210" onkeydown="if(event.key==='Enter') BTalkApp.saveQuickMobileNumber('${inpId}')">
-          <button type="button" class="btn btn-teal btn-xs" onclick="BTalkApp.saveQuickMobileNumber('${inpId}')">সেভ</button>
-        </div>
-      </div>
-    `;
+  hasMobileNumber() {
+    if (!this.user) return false;
+    const digits = String(this.user.phone || '').replace(/[^0-9]/g, '');
+    return digits.length >= 7 && digits.length <= 15;
   },
 
-  async saveQuickMobileNumber(inputId) {
-    const raw = (document.getElementById(inputId)?.value || '').replace(/[^0-9]/g, '').trim();
-    if (raw.length < 7) {
-      return showToast('সঠিক ১০ সংখ্যার মোবাইল নম্বর লিখুন।');
+  syncMissingPhoneUi() {
+    const missing = Boolean(this.user && !this.hasMobileNumber());
+    const bar = document.getElementById('btMissingPhoneReminder');
+    if (bar) bar.classList.toggle('hidden', !missing);
+    // Visually mark outgoing Audio/Video call buttons when mobile number is missing
+    document.querySelectorAll('#btChatNormalHeader [aria-label="Audio Call"], #btChatNormalHeader [aria-label="Video Call"], #btChatNormalHeader [data-i18n-aria="audioCallAria"], #btChatNormalHeader [data-i18n-aria="videoCallAria"]').forEach((btn) => {
+      btn.classList.toggle('bt-call-locked', missing);
+    });
+  },
+
+  openAddMobileModal() {
+    const errEl = document.getElementById('btAddMobileErr');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+    const ccEl = document.getElementById('btAddMobileCC');
+    const phEl = document.getElementById('btAddMobilePhone');
+    if (ccEl && this.user?.countryCode) ccEl.value = this.user.countryCode;
+    if (phEl) phEl.value = this.user?.phone || '';
+    document.getElementById('addMobileNumberModal')?.classList.remove('hidden');
+    setTimeout(() => phEl?.focus(), 60);
+  },
+
+  async submitAddMobileNumber(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const errEl = document.getElementById('btAddMobileErr');
+    const showErr = (msg) => {
+      if (!errEl) return showToast(msg);
+      errEl.textContent = msg;
+      errEl.classList.toggle('hidden', !msg);
+    };
+    showErr('');
+    const countryCode = document.getElementById('btAddMobileCC')?.value || '+91';
+    const raw = (document.getElementById('btAddMobilePhone')?.value || '').trim();
+    const digits = raw.replace(/[^0-9]/g, '');
+    if (digits.length < 7 || digits.length > 15) {
+      return showErr(tSite('errInvalidMobileFormat'));
     }
     const { ok, data } = await this.api('/api/btalk/me/update', {
       method: 'POST',
-      body: { countryCode: '+91', phone: raw.slice(-10) }
+      body: { countryCode, phone: digits }
     });
-    if (!ok) return showToast(data?.error || 'নম্বর সেভ করা যায়নি');
+    if (!ok) return showErr(data?.error || 'Could not save mobile number.');
     if (data?.user) {
       this.user = data.user;
       try { localStorage.setItem('bimi_user_cache', JSON.stringify(this.user)); } catch (_) {}
     }
-    showToast('✅ মোবাইল নম্বর যুক্ত হয়েছে! এখন যে কেউ আপনার নম্বরে কল ও মেসেজ করতে পারবে।');
+    this.closeModal('addMobileNumberModal');
+    this.syncMissingPhoneUi();
+    showToast(`✅ ${tSite('toastMobileSavedCallingOn')}`);
+    await Promise.all([this.loadContacts(), this.loadConversations(), this.loadCallHistory()]);
+    if (typeof BimiShell !== 'undefined' && BimiShell.currentRoute === 'profile') {
+      this.renderMyProfilePage();
+    }
+  },
+
+  requireMobileForCalling() {
+    if (this.hasMobileNumber()) return true;
+    showToast(`📱 ${tSite('toastCallingNeedsMobile')}`);
+    this.openAddMobileModal();
+    return false;
+  },
+
+  getLockScreenPrivacy() {
+    const saved = localStorage.getItem('btalk_lock_privacy');
+    return saved === null ? true : saved === '1';
+  },
+
+  syncNotificationSettingsUi() {
+    const statusEl = document.getElementById('btNotifPermStatusTxt');
+    const enableBtn = document.getElementById('btEnableNotifBtn');
+    const privChk = document.getElementById('chkLockScreenPrivacy');
+    const hideSensitive = this.getLockScreenPrivacy();
+    if (privChk) privChk.checked = hideSensitive;
+
+    let allowed = false;
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.getNotificationStatus === 'function') {
+        const st = JSON.parse(window.BMeetNativeVoice.getNotificationStatus() || '{}');
+        allowed = Boolean(st.permissionGranted && st.notificationsEnabled !== false);
+      } else if (typeof Notification !== 'undefined') {
+        allowed = Notification.permission === 'granted';
+      }
+    } catch (_) {}
+
+    if (statusEl) {
+      statusEl.textContent = tSite(allowed ? 'notifStatusAllowed' : 'notifStatusDenied');
+      statusEl.style.color = allowed ? 'var(--bt-accent)' : 'var(--bt-danger)';
+    }
+    if (enableBtn) enableBtn.classList.toggle('hidden', allowed);
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.setNotificationPrefs === 'function') {
+        window.BMeetNativeVoice.setNotificationPrefs(hideSensitive, typeof getSiteLang === 'function' ? getSiteLang() : 'en');
+      }
+    } catch (_) {}
+  },
+
+  async requestSmartNotificationPermission() {
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.requestNotificationPermission === 'function') {
+        window.__onNativeNotifPermResult = (result) => {
+          this.syncNotificationSettingsUi();
+          this.registerDevicePushPrefs();
+          showToast(result === 'granted' ? `🔔 ${tSite('toastNotifAllowed')}` : `⚠️ ${tSite('toastNotifDenied')}`);
+        };
+        window.BMeetNativeVoice.requestNotificationPermission();
+        return;
+      }
+      if (typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
+        const perm = await Notification.requestPermission();
+        this.syncNotificationSettingsUi();
+        this.registerDevicePushPrefs();
+        showToast(perm === 'granted' ? `🔔 ${tSite('toastNotifAllowed')}` : `⚠️ ${tSite('toastNotifDenied')}`);
+        return;
+      }
+    } catch (_) {}
+    showToast(`⚠️ ${tSite('toastNotifDenied')}`);
+  },
+
+  openDeviceNotificationSettings() {
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.openNotificationSettings === 'function') {
+        window.BMeetNativeVoice.openNotificationSettings();
+        return;
+      }
+    } catch (_) {}
+    showToast(tSite('notifPermExplain'));
+  },
+
+  onLockScreenPrivacyToggle(hideSensitive) {
+    try { localStorage.setItem('btalk_lock_privacy', hideSensitive ? '1' : '0'); } catch (_) {}
+    try {
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.setNotificationPrefs === 'function') {
+        window.BMeetNativeVoice.setNotificationPrefs(Boolean(hideSensitive), typeof getSiteLang === 'function' ? getSiteLang() : 'en');
+      }
+    } catch (_) {}
+    this.registerDevicePushPrefs();
+    showToast(`🔒 ${tSite('toastPrivacySaved')}`);
+  },
+
+  async registerDevicePushPrefs() {
+    if (!this.token || !this.user) return;
+    let platform = 'web';
+    let notificationsEnabled = false;
+    try {
+      if (typeof BMeetAndroid !== 'undefined' && BMeetAndroid.isNative()) platform = 'android';
+      if (window.BMeetNativeVoice && typeof window.BMeetNativeVoice.getNotificationStatus === 'function') {
+        const st = JSON.parse(window.BMeetNativeVoice.getNotificationStatus() || '{}');
+        notificationsEnabled = Boolean(st.permissionGranted && st.notificationsEnabled !== false);
+      } else if (typeof Notification !== 'undefined') {
+        notificationsEnabled = Notification.permission === 'granted';
+      }
+    } catch (_) {}
+    const deviceKey = localStorage.getItem('btalk_device_id') || (() => {
+      const k = 'dev_' + Math.random().toString(36).slice(2, 12) + '_' + Date.now().toString(36);
+      try { localStorage.setItem('btalk_device_id', k); } catch (_) {}
+      return k;
+    })();
+    this.api('/api/btalk/push-token', {
+      method: 'POST',
+      body: {
+        deviceToken: deviceKey,
+        platform,
+        lockScreenPrivacy: this.getLockScreenPrivacy(),
+        notificationsEnabled
+      }
+    }).catch(() => {});
+  },
+
+  async handleNativeNotificationAction(rawJson) {
+    if (!this.token || !this.user) return;
+    let data = null;
+    try { data = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson; } catch (_) {}
+    if (!data || !data.action) return;
+
+    if (data.action === 'open-chat' && data.convId) {
+      await this.loadConversations();
+      const validConv = (this.conversations || []).find((c) => c.id === data.convId);
+      if (validConv) {
+        if (typeof BimiShell !== 'undefined') BimiShell.navigate('bitk-chats', { navCtx: 'bitk', subTab: 'chats' });
+        await this.openConversation(validConv.id);
+      }
+      return;
+    }
+
+    if (data.action === 'incoming-call' && data.callJson) {
+      let payload = null;
+      try { payload = typeof data.callJson === 'string' ? JSON.parse(data.callJson) : data.callJson; } catch (_) {}
+      const callId = payload?.call?.id;
+      if (!callId) return;
+      // Validate call is still active before showing incoming call screen
+      const syncRes = await this.api('/api/btalk/sync');
+      const liveCall = (syncRes.ok && Array.isArray(syncRes.data?.incomingCalls))
+        ? syncRes.data.incomingCalls.find((x) => x.call?.id === callId)
+        : null;
+      if (liveCall) {
+        this.showIncomingCall(liveCall);
+      } else {
+        if (typeof BimiShell !== 'undefined') BimiShell.navigate('bitk-calls', { navCtx: 'bitk' });
+        await this.loadCallHistory();
+      }
+      return;
+    }
+
+    if (data.action === 'open-missed-call') {
+      if (data.convId) {
+        await this.loadConversations();
+        const validConv = (this.conversations || []).find((c) => c.id === data.convId);
+        if (validConv) {
+          if (typeof BimiShell !== 'undefined') BimiShell.navigate('bitk-chats', { navCtx: 'bitk', subTab: 'chats' });
+          await this.openConversation(validConv.id);
+          return;
+        }
+      }
+      if (typeof BimiShell !== 'undefined') BimiShell.navigate('bitk-calls', { navCtx: 'bitk' });
+      await this.loadCallHistory();
+      return;
+    }
+
+    if (data.action === 'open-update') {
+      if (typeof BimiShell !== 'undefined') {
+        BimiShell.navigate('settings', { navCtx: 'bitk' });
+        BimiShell.checkForAppUpdate(true);
+      }
+    }
+  },
+
+  renderPhoneLinkBannerHtml() {
+    this.syncMissingPhoneUi();
+    return '';
+  },
+
+  async saveQuickMobileNumber(inputId) {
+    const raw = (document.getElementById(inputId)?.value || '').replace(/[^0-9]/g, '').trim();
+    if (raw.length < 7 || raw.length > 15) {
+      return showToast(tSite('errInvalidMobileFormat'));
+    }
+    const { ok, data } = await this.api('/api/btalk/me/update', {
+      method: 'POST',
+      body: { countryCode: '+91', phone: raw }
+    });
+    if (!ok) return showToast(data?.error || 'Could not save mobile number');
+    if (data?.user) {
+      this.user = data.user;
+      try { localStorage.setItem('bimi_user_cache', JSON.stringify(this.user)); } catch (_) {}
+    }
+    this.syncMissingPhoneUi();
+    showToast(`✅ ${tSite('toastMobileSavedCallingOn')}`);
     await Promise.all([this.loadContacts(), this.loadConversations(), this.loadCallHistory()]);
   },
 
   async startDirectNumberCall(mode = 'voice') {
+    if (!this.requireMobileForCalling()) return;
     const q = (document.getElementById('btDirectCallInput')?.value || '').trim();
     if (!q || q.length < 2) {
-      return showToast('যাকে কল করবেন তার মোবাইল নম্বর, নাম বা Email লিখুন।');
+      return showToast(tSite('callDirectPh'));
     }
     const { ok, data } = await this.api('/api/btalk/calls/start-direct', {
       method: 'POST',
       body: { query: q, phone: q, mode, translationEnabled: true }
     });
-    if (!ok) return showToast(data?.error || 'কল শুরু করা যায়নি');
+    if (!ok) {
+      if (data?.mobileNumberRequired) this.openAddMobileModal();
+      return showToast(data?.error || tSite('toastCallingNeedsMobile'));
+    }
     this.activeCallId = data.call.id;
     this.activeCall = data.call;
     const title = data.callee?.displayName || data.call.title || q;
-    showToast(`📞 ${title}-কে ${mode === 'video' ? 'ভিডিও' : 'অডিও'} কল যাচ্ছে...`);
+    showToast(`📞 ${title} — ${tSite('ringingLbl')}`);
     this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, title, false);
   },
 
@@ -1817,6 +2029,7 @@ const BTalkApp = {
   },
 
   openCallChoiceModal(savedContactId, targetUserId, name, phone, avatarDataUrl = '') {
+    if (!this.requireMobileForCalling()) return;
     this._pendingCallChoice = {
       savedContactId: savedContactId || null,
       targetUserId: targetUserId || null,
@@ -1844,6 +2057,7 @@ const BTalkApp = {
   },
 
   async callSavedContact(savedContactId, targetUserId, mode = 'voice', contactName = '', contactPhone = '') {
+    if (!this.requireMobileForCalling()) return;
     const { ok, data } = await this.api('/api/btalk/calls/start-direct', {
       method: 'POST',
       body: {
@@ -2113,6 +2327,7 @@ const BTalkApp = {
 
   async startScreenShareCall() {
     if (!this.activeConvId) return;
+    if (!this.requireMobileForCalling()) return;
     const { ok, data } = await this.api('/api/btalk/calls/start', {
       method: 'POST',
       body: { conversationId: this.activeConvId, mode: 'video', translationEnabled: true }
@@ -3949,6 +4164,7 @@ const BTalkApp = {
 
   async startChatToMeet(mode) {
     if (!this.activeConvId) return;
+    if (!this.requireMobileForCalling()) return;
     if (this.activeConv?.type === 'direct' && !this.activeConv?.otherUser) {
       // Try live direct lookup by phone/name first (even if unsaved or linked later!)
       return this.callSavedContact(this.activeConv.savedContactId || null, null, mode, this.activeConv.title || '', this.activeConv.savedPhone || this.activeConv.phone || '');
@@ -4192,6 +4408,7 @@ const BTalkApp = {
     const call = payload.call;
     this.incomingCall = null;
     if (typeof stopIncomingCallTone === 'function') stopIncomingCallTone();
+    try { window.BMeetNativeVoice?.clearIncomingCallNotification?.(); } catch (_) {}
     this.closeModal('incomingCallModal');
     this.activeCallId = call.id;
     this.activeCall = call;
@@ -4209,6 +4426,7 @@ const BTalkApp = {
     const call = this.incomingCall.call;
     this.incomingCall = null;
     if (typeof stopIncomingCallTone === 'function') stopIncomingCallTone();
+    try { window.BMeetNativeVoice?.clearIncomingCallNotification?.(); } catch (_) {}
     this.closeModal('incomingCallModal');
     await this.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: call.id, action: 'decline' } });
   },
@@ -4937,6 +5155,7 @@ const BTalkApp = {
   },
 
   async launchSelectedGroupCall(baseMode = 'voice') {
+    if (!this.requireMobileForCalling()) return;
     const participantIds = Array.from(this.selectedGroupCallMembers);
     if (!participantIds.length) {
       return showToast('Please add at least one participant to start the call.');

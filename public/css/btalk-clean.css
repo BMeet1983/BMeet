@@ -1959,3 +1959,50 @@ body.bt-high-contrast-lg [tabindex]:focus-visible {
   outline: 3px solid #F59E0B !important;
   outline-offset: 2px !important;
 }
+
+/* Persistent Home-Screen Missing Mobile Number Reminder & Calling Gate */
+.bt-missing-phone-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin: 0;
+  background: #FEF3C7;
+  color: #78350F;
+  border-bottom: 1px solid #F59E0B;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+html[data-theme="dark"] .bt-missing-phone-reminder {
+  background: rgba(245, 158, 11, 0.16);
+  color: #FDE68A;
+  border-bottom-color: rgba(245, 158, 11, 0.45);
+}
+.bt-mpr-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.3;
+}
+.bt-mpr-ico {
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+.bt-mpr-cta {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bt-accent);
+  color: #FFFFFF;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.bt-call-locked {
+  opacity: 0.45 !important;
+  position: relative;
+}

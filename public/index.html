@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="BTalk">
-  <link rel="stylesheet" href="/styles.css?v=5.2">
-  <link rel="stylesheet" href="/css/btalk.css?v=5.2">
-  <link rel="stylesheet" href="/css/shell.css?v=5.2">
-  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.2">
+  <link rel="stylesheet" href="/styles.css?v=5.3">
+  <link rel="stylesheet" href="/css/btalk.css?v=5.3">
+  <link rel="stylesheet" href="/css/shell.css?v=5.3">
+  <link rel="stylesheet" href="/css/btalk-clean.css?v=5.3">
 </head>
 <body class="app-flavor-btalk">
 
@@ -889,125 +889,85 @@
           <button type="button" class="btn btn-teal full-w" onclick="BTalkApp.showOtpStep('phone')">Continue →</button>
         </div>
 
-        <!-- Step 1: Enter Email ID or Mobile Number (Optional Switch!) -->
+        <!-- Step 1: Email OTP Sign In (Email OTP Only — No SMS/Mobile OTP) -->
         <form id="btOtpStepPhone" class="hidden" onsubmit="BTalkApp.requestPhoneOtp(event)">
-          <div class="center-text" style="margin-bottom:10px;">
+          <div class="center-text" style="margin-bottom:12px;">
             <img src="/btalk-logo.png" alt="BTalk" style="width:52px;height:52px;border-radius:14px;margin:0 auto 8px;display:block;">
-            <h3 style="margin:0 0 4px;" id="btOtpStepTitle">Sign In with Email or Mobile OTP</h3>
-            <div class="small-muted" id="btOtpStepSubtitle" style="margin:0;">Choose Email OTP or Mobile OTP — we will send a 6-digit code instantly.</div>
-          </div>
-          <div class="bt-otp-mode-tabs">
-            <button type="button" id="btOtpTabEmail" class="bt-otp-mode-btn active" onclick="BTalkApp.switchOtpAuthMode('email')">📧 Email OTP</button>
-            <button type="button" id="btOtpTabPhone" class="bt-otp-mode-btn" onclick="BTalkApp.switchOtpAuthMode('phone')">📱 Mobile OTP</button>
+            <h3 style="margin:0 0 4px;" id="btOtpStepTitle" data-i18n="otpSignInTitle">Sign In with Email OTP</h3>
+            <div class="small-muted" id="btOtpStepSubtitle" style="margin:0;" data-i18n="otpSignInSub">Enter your email address — we will send a 6-digit sign-in code.</div>
           </div>
           <div class="bt-form-row" id="btOtpEmailWrap">
-            <label for="btOtpEmail">Email ID *</label>
-            <input type="email" id="btOtpEmail" placeholder="Enter your Gmail / Email ID" autocomplete="email">
+            <label for="btOtpEmail" data-i18n="emailIdLbl">Email Address *</label>
+            <input type="email" id="btOtpEmail" data-i18n-ph="emailIdPh" placeholder="Enter your Gmail / Email address" autocomplete="email" required>
           </div>
-          <div class="bt-form-row hidden" id="btOtpPhoneWrap">
-            <label for="btOtpPhone">Mobile Number *</label>
+          <button type="submit" class="btn btn-teal btn-lg full-w" id="btOtpSendBtn" data-i18n="sendEmailOtpBtn">Send Email OTP →</button>
+        </form>
+
+        <!-- Step 2: Enter 6-Digit Email OTP -->
+        <form id="btOtpStepCode" class="hidden" onsubmit="BTalkApp.verifyPhoneOtp(event)">
+          <div class="center-text" style="margin-bottom:10px;">
+            <h3 style="margin:0 0 4px;" data-i18n="verifyOtpTitle">Enter Email OTP</h3>
+            <div class="small-muted" id="btOtpSentInfo" style="margin:0;" data-i18n="verifyOtpSub">Enter the 6-digit code sent to your email.</div>
+          </div>
+          <div id="btOtpDemoBanner" class="bt-legal-box hidden" style="margin-bottom:10px;border-color:rgba(16,185,129,0.5);text-align:center;"></div>
+          <div class="bt-form-row">
+            <label for="btOtpCodeInput" data-i18n="sixDigitOtpLbl">6-Digit Code *</label>
+            <input type="text" id="btOtpCodeInput" inputmode="numeric" maxlength="6" data-i18n-ph="sixDigitOtpPh" placeholder="Enter 6-digit OTP" style="text-align:center;font-size:1.25rem;letter-spacing:6px;font-weight:800;" required>
+          </div>
+          <button type="submit" class="btn btn-blue btn-lg full-w" data-i18n="verifyOtpBtn">Verify &amp; Continue →</button>
+          <div style="display:flex;justify-content:space-between;margin-top:8px;">
+            <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.showOtpStep('phone')" data-i18n="changeEmailBtn">← Change Email</button>
+            <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.requestPhoneOtp()" data-i18n="resendOtpBtn">Resend OTP</button>
+          </div>
+        </form>
+
+        <!-- Legacy Step Photo kept hidden -->
+        <div id="btOtpStepPhoto" class="hidden"></div>
+
+        <!-- Step 3: Clean First-Time Profile Setup (Photo Upload/Take + Name + Optional Mobile Number ONLY — NO Language Step, NO Mobile OTP!) -->
+        <form id="btOtpStepNames" class="hidden" onsubmit="BTalkApp.completeOtpProfile(event, false)">
+          <div style="margin-bottom:10px;">
+            <h3 style="margin:0 0 3px;font-size:1.12rem;" data-i18n="profileSetupTitle">Set Up Your Profile</h3>
+            <div class="small-muted" style="margin:0;font-size:0.8rem;" data-i18n="profileSetupSub">Add your photo, name, and optional mobile number to get started.</div>
+          </div>
+          <div class="center-text" style="margin-bottom:14px;">
+            <div class="prof-photo-preview" id="btOtpPhotoPreview" style="width:82px;height:82px;margin:0 auto 10px;font-size:1.8rem;">📷</div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <label class="btn btn-outline btn-xs" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                🖼️ <span data-i18n="uploadPhotoBtn">Upload Photo</span>
+                <input type="file" accept="image/*" class="hidden" onchange="BTalkApp.handleOtpPhotoSelect(event)">
+              </label>
+              <label class="btn btn-outline btn-xs" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                📷 <span data-i18n="takePhotoBtn">Take Photo</span>
+                <input type="file" accept="image/*" capture="user" class="hidden" onchange="BTalkApp.handleOtpPhotoSelect(event)">
+              </label>
+            </div>
+          </div>
+          <div class="bt-form-row">
+            <label for="btOtpDisplayName" data-i18n="displayNameLbl">Your Name *</label>
+            <input type="text" id="btOtpDisplayName" data-i18n-ph="displayNamePh" placeholder="Enter your display name" required>
+          </div>
+          <input type="hidden" id="btOtpFullName" value="">
+          <div class="bt-form-row" id="btOtpExtraPhoneRow">
+            <label for="btOtpExtraPhone" data-i18n="mobileNumberOptLbl">Mobile Number (Optional)</label>
             <div class="bt-phone-group">
-              <select id="btOtpCC">
+              <select id="btOtpExtraCC" aria-label="Country Code">
                 <option value="+91" selected>🇮🇳 +91</option>
                 <option value="+880">🇧🇩 +880</option>
                 <option value="+1">🇺🇸 +1</option>
                 <option value="+44">🇬🇧 +44</option>
                 <option value="+971">🇦🇪 +971</option>
                 <option value="+65">🇸🇬 +65</option>
+                <option value="+61">🇦🇺 +61</option>
               </select>
-              <input type="tel" id="btOtpPhone" placeholder="10-digit mobile number" autocomplete="tel">
+              <input type="tel" id="btOtpExtraPhone" data-i18n-ph="mobileNumberPh" placeholder="Enter mobile number (no OTP needed)" inputmode="tel" maxlength="16">
             </div>
-          </div>
-          <button type="submit" class="btn btn-teal btn-lg full-w" id="btOtpSendBtn">Send Email OTP →</button>
-        </form>
-
-        <!-- Step 2: Enter 6-Digit OTP -->
-        <form id="btOtpStepCode" class="hidden" onsubmit="BTalkApp.verifyPhoneOtp(event)">
-          <div class="center-text" style="margin-bottom:10px;">
-            <h3 style="margin:0 0 4px;">Verify OTP</h3>
-            <div class="small-muted" id="btOtpSentInfo" style="margin:0;">Enter the 6-digit code sent to your phone.</div>
-          </div>
-          <div id="btOtpDemoBanner" class="bt-legal-box hidden" style="margin-bottom:10px;border-color:rgba(16,185,129,0.5);text-align:center;"></div>
-          <div class="bt-form-row">
-            <label for="btOtpCodeInput">6-Digit OTP *</label>
-            <input type="text" id="btOtpCodeInput" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" style="text-align:center;font-size:1.25rem;letter-spacing:6px;font-weight:800;" required>
-          </div>
-          <button type="submit" class="btn btn-blue btn-lg full-w">Verify OTP →</button>
-          <div style="display:flex;justify-content:space-between;margin-top:8px;">
-            <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.showOtpStep('phone')">← Change Number</button>
-            <button type="button" class="btn btn-ghost btn-xxs" onclick="BTalkApp.requestPhoneOtp()">Resend OTP</button>
-          </div>
-        </form>
-
-        <!-- Step 3: Input Your Profile Picture -->
-        <div id="btOtpStepPhoto" class="hidden center-text">
-          <h3 style="margin:0 0 4px;">Add Your Profile Picture</h3>
-          <div class="small-muted" style="margin-bottom:14px;">Choose a photo so your contacts recognize you on BTalk.</div>
-          <div class="prof-photo-preview" id="btOtpPhotoPreview" style="width:96px;height:96px;margin:0 auto 12px;font-size:2rem;">📷</div>
-          <label class="btn btn-outline btn-sm" style="cursor:pointer;display:inline-flex;margin-bottom:14px;">
-            📷 Choose Picture
-            <input type="file" accept="image/*" class="hidden" onchange="BTalkApp.handleOtpPhotoSelect(event)">
-          </label>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="btn btn-outline" style="flex:1;" onclick="BTalkApp.showOtpStep('names')">Skip</button>
-            <button type="button" class="btn btn-teal" style="flex:1;" onclick="BTalkApp.showOtpStep('names')">Next →</button>
-          </div>
-        </div>
-
-        <!-- Step 2: Single Clean Profile Setup (Display Name Mandatory + Optional Photo + Skip) -->
-        <form id="btOtpStepNames" class="hidden" onsubmit="BTalkApp.completeOtpProfile(event)">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <h3 style="margin:0;font-size:1.1rem;">Profile Setup</h3>
-            <button type="button" class="btn btn-ghost btn-xs" onclick="BTalkApp.skipProfileSetup()" style="color:var(--bt-accent);font-weight:700;">Skip →</button>
-          </div>
-          <div class="center-text" style="margin-bottom:12px;">
-            <div class="prof-photo-preview" id="btOtpPhotoPreview" style="width:76px;height:76px;margin:0 auto 8px;font-size:1.6rem;">📷</div>
-            <label class="btn btn-outline btn-xs" style="cursor:pointer;display:inline-flex;">
-              Add Photo (Optional)
-              <input type="file" accept="image/*" class="hidden" onchange="BTalkApp.handleOtpPhotoSelect(event)">
-            </label>
-          </div>
-          <div class="bt-form-row">
-            <label for="btOtpDisplayName">Display Name *</label>
-            <input type="text" id="btOtpDisplayName" placeholder="Your name (shown in chats)" required>
-          </div>
-          <input type="hidden" id="btOtpFullName" value="">
-          <div class="bt-form-row hidden" id="btOtpExtraContactRow">
-            <label for="btOtpExtraEmail">Email ID (Optional)</label>
-            <input type="email" id="btOtpExtraEmail" placeholder="name@gmail.com (optional)">
-          </div>
-          <div class="bt-form-row hidden" id="btOtpExtraPhoneRow">
-            <label for="btOtpExtraPhone">মোবাইল নম্বর (ঐচ্ছিক — বন্ধুরা সহজে খুঁজে পাবে)</label>
-            <input type="tel" id="btOtpExtraPhone" placeholder="10-digit mobile number (optional)" inputmode="tel">
-          </div>
-          <div class="bt-grid-2">
-            <div class="bt-form-row">
-              <label for="btOtpSpeakLang">My Language</label>
-              <select id="btOtpSpeakLang">
-                <option value="bn" selected>বাংলা</option>
-                <option value="en">English</option>
-                <option value="hi">हिन्दी</option>
-                <option value="te">తెలుగు</option>
-                <option value="ta">தமிழ்</option>
-                <option value="mr">मराठी</option>
-              </select>
-            </div>
-            <div class="bt-form-row">
-              <label for="btOtpListenLang">Translate To</label>
-              <select id="btOtpListenLang">
-                <option value="bn" selected>বাংলা</option>
-                <option value="en">English</option>
-                <option value="hi">हिन्दी</option>
-                <option value="te">తెలుగు</option>
-                <option value="ta">தமிழ்</option>
-                <option value="mr">मराठी</option>
-              </select>
-            </div>
+            <div class="small-muted" style="margin-top:5px;font-size:0.74rem;" data-i18n="mobileNumberHelper">Saved as your contact number to enable voice &amp; video calling. No SMS OTP required.</div>
           </div>
           <input type="checkbox" id="btOtpDpdp" checked class="hidden">
-          <div style="display:flex;gap:8px;margin-top:12px;">
-            <button type="button" class="btn btn-outline" style="flex:0 0 auto;padding:0 16px;" onclick="BTalkApp.skipProfileSetup()">Skip</button>
-            <button type="submit" class="btn btn-teal btn-lg" style="flex:1;">Continue to Chats →</button>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+            <button type="submit" class="btn btn-teal btn-lg full-w" data-i18n="saveAndContinueBtn">Save &amp; Continue →</button>
+            <button type="button" class="btn btn-outline btn-sm full-w" onclick="BTalkApp.skipMobileOnProfileSetup()" data-i18n="skipMobileContinueBtn">Skip Mobile Number</button>
           </div>
         </form>
       </div>
@@ -1191,6 +1151,15 @@
           <button type="button" class="bt-sel-act-btn" id="btSelMuteBtn" onclick="BTalkApp.toggleMuteSelectedChats()" data-i18n-title="selMute" data-i18n-aria="selMute" title="Mute" aria-label="Mute"><span id="btSelMuteIco">🔕</span><span id="btSelMuteLbl" data-i18n="selMute">Mute</span></button>
           <button type="button" class="bt-sel-act-btn danger" id="btSelDeleteBtn" onclick="BTalkApp.deleteSelectedChats()" data-i18n-title="selDelete" data-i18n-aria="selDelete" title="Delete" aria-label="Delete">🗑️<span data-i18n="selDelete">Delete</span></button>
         </div>
+      </div>
+
+      <!-- Persistent Non-Dismissible Home-Screen Reminder when Mobile Number is Missing -->
+      <div id="btMissingPhoneReminder" class="bt-missing-phone-reminder hidden" role="button" tabindex="0" onclick="BTalkApp.openAddMobileModal()" onkeydown="if(event.key==='Enter'||event.key===' ')BTalkApp.openAddMobileModal()">
+        <div class="bt-mpr-copy">
+          <span class="bt-mpr-ico" aria-hidden="true">📱</span>
+          <span data-i18n="missingPhoneReminderText">Add your mobile number to use voice and video calling.</span>
+        </div>
+        <span class="bt-mpr-cta" data-i18n="addMobileNumberBtn">Add Mobile Number</span>
       </div>
 
       <div id="btSideChats" class="bt-side-list" role="list"></div>
@@ -2025,6 +1994,25 @@
     </div>
   </div>
 
+  <div class="settings-card" id="btNotifSettingsCard">
+    <h4>🔔 <span data-i18n="notifSettingsTitle">Notifications &amp; Lock-Screen Privacy</span></h4>
+    <p class="small-muted" style="margin:0 0 10px;" data-i18n="notifPermExplain">Allow BTalk notifications so you receive new messages, incoming voice/video calls, missed calls, and app updates.</p>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <span style="font-size:0.84rem;font-weight:600;"><span data-i18n="notifPermissionLbl">Notification Permission</span>: <strong id="btNotifPermStatusTxt" data-i18n="notifStatusDenied">Disabled or Denied</strong></span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-teal btn-xs" id="btEnableNotifBtn" onclick="BTalkApp.requestSmartNotificationPermission()" data-i18n="notifEnableBtn">Enable Notifications</button>
+        <button type="button" class="btn btn-outline btn-xs" onclick="BTalkApp.openDeviceNotificationSettings()" data-i18n="notifOpenSettingsBtn">Open Notification Settings</button>
+      </div>
+    </div>
+    <label class="bt-check" style="margin:0;">
+      <input type="checkbox" id="chkLockScreenPrivacy" checked onchange="BTalkApp.onLockScreenPrivacyToggle(this.checked)">
+      <span>
+        <strong data-i18n="lockScreenPrivacyLbl">Hide sensitive content on lock screen</strong><br>
+        <small class="small-muted" data-i18n="lockScreenPrivacyDesc">Shows generic alerts on locked screen without exposing message text or phone numbers.</small>
+      </span>
+    </label>
+  </div>
+
   <div class="settings-card">
     <h4 data-i18n="privacySectionTitle">Privacy, Contacts &amp; App Updates</h4>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -2243,6 +2231,34 @@
   </div>
 </div>
 
+<!-- Add Mobile Number Modal (Saves Contact Number Only — NO SMS OTP, NO Verification Claim!) -->
+<div id="addMobileNumberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addMobileModalTitleEl" onclick="if(event.target===this) BTalkApp.closeModal('addMobileNumberModal')">
+  <div class="modal-box" style="max-width:400px;">
+    <button type="button" class="close-x modal-x" onclick="BTalkApp.closeModal('addMobileNumberModal')" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+    <h3 id="addMobileModalTitleEl" style="margin:0 0 6px;">📱 <span data-i18n="addMobileModalTitle">Add Mobile Number</span></h3>
+    <p class="small-muted" style="margin:0 0 12px;" data-i18n="addMobileModalSub">Add your mobile number with country code to enable voice and video calling. No SMS OTP is required.</p>
+    <div id="btAddMobileErr" class="bt-error-box hidden"></div>
+    <form onsubmit="BTalkApp.submitAddMobileNumber(event)">
+      <div class="bt-form-row">
+        <label for="btAddMobilePhone" data-i18n="mobileNumberReqLbl">Mobile Number *</label>
+        <div class="bt-phone-group">
+          <select id="btAddMobileCC" aria-label="Country Code">
+            <option value="+91" selected>🇮🇳 +91</option>
+            <option value="+880">🇧🇩 +880</option>
+            <option value="+1">🇺🇸 +1</option>
+            <option value="+44">🇬🇧 +44</option>
+            <option value="+971">🇦🇪 +971</option>
+            <option value="+65">🇸🇬 +65</option>
+            <option value="+61">🇦🇺 +61</option>
+          </select>
+          <input type="tel" id="btAddMobilePhone" data-i18n-ph="mobileNumberPh" placeholder="Enter mobile number (no OTP needed)" inputmode="tel" maxlength="16" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-teal btn-lg full-w" style="margin-top:8px;" data-i18n="saveMobileNumberBtn">Save Mobile Number</button>
+    </form>
+  </div>
+</div>
+
 <!-- App Security PIN Lock Screen Overlay -->
 <div id="btPinLockOverlay" class="modal-backdrop hidden" style="z-index:9999;background:rgba(5,12,28,0.96);">
   <div class="modal-box center-text" style="max-width:340px;">
@@ -2334,14 +2350,14 @@
 <!-- Toast Container -->
 <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="/flavor.js?v=5.2"></script>
-<script src="/js/android-app.js?v=5.2"></script>
-<script src="/js/i18n.js?v=5.2"></script>
-<script src="/js/webrtc.js?v=5.2"></script>
-<script src="/js/voice-ai.js?v=5.2"></script>
-<script src="/js/native-contacts.js?v=5.2"></script>
-<script src="/js/app.js?v=5.2"></script>
-<script src="/js/btalk.js?v=5.2"></script>
-<script src="/js/shell.js?v=5.2"></script>
+<script src="/flavor.js?v=5.3"></script>
+<script src="/js/android-app.js?v=5.3"></script>
+<script src="/js/i18n.js?v=5.3"></script>
+<script src="/js/webrtc.js?v=5.3"></script>
+<script src="/js/voice-ai.js?v=5.3"></script>
+<script src="/js/native-contacts.js?v=5.3"></script>
+<script src="/js/app.js?v=5.3"></script>
+<script src="/js/btalk.js?v=5.3"></script>
+<script src="/js/shell.js?v=5.3"></script>
 </body>
 </html>
