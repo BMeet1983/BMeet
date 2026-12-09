@@ -1393,3 +1393,138 @@ body.bt-in-chat-room .bt-composer-wrap {
   flex-shrink: 0;
   max-width: 46px;
 }
+
+/* Long-Press Chat List Selection Bar (Pin · Download · Delete) */
+.bt-chatlist-sel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #008069;
+  color: #FFFFFF;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.bt-chatlist-sel-bar.hidden {
+  display: none !important;
+}
+.bt-chatlist-sel-bar .bt-icon-circle,
+.bt-chatlist-sel-bar .bt-sel-act-btn {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+}
+.bt-conv-item.bt-conv-selected {
+  background: #E7F8F3 !important;
+}
+.bt-conv-check-ov {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #008069;
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+/* Distinctive BTalk Original Call Control Board (Rounded Glass Dock) */
+.bt-original-call-board {
+  background: rgba(15, 28, 36, 0.88) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 22px 22px 0 0 !important;
+  backdrop-filter: blur(12px);
+}
+.bt-original-call-board .dock-primary {
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+}
+.bt-original-call-board .dock-btn {
+  min-width: 48px !important;
+  height: 52px !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+.bt-original-call-board .dock-btn.dock-end {
+  border-radius: 18px !important;
+  min-width: 56px !important;
+  background: #EF4444 !important;
+}
+
+/* 40-Second Unanswered Call Overlay (Close ✕ vs Recall 📞) */
+.bt-no-answer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(8, 17, 24, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.bt-no-answer-overlay.hidden {
+  display: none !important;
+}
+.bt-no-answer-card {
+  text-align: center;
+  color: #FFFFFF;
+  max-width: 300px;
+  width: 100%;
+}
+.bt-no-answer-avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  margin: 0 auto 14px;
+  background: #008069;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.bt-no-answer-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+}
+.bt-no-answer-card p {
+  margin: 0 0 28px;
+  color: #94A3B8;
+  font-size: 0.9rem;
+}
+.bt-no-answer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 44px;
+}
+.bt-no-ans-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #FFFFFF;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bt-no-ans-btn span {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.bt-no-ans-btn small {
+  font-size: 0.68rem;
+}
+.bt-no-ans-btn.close {
+  background: rgba(255, 255, 255, 0.16);
+}
+.bt-no-ans-btn.recall {
+  background: #00A884;
+  box-shadow: 0 6px 20px rgba(0, 168, 132, 0.45);
+}

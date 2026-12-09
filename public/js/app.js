@@ -2373,23 +2373,70 @@ function shareViaEmailOrSms() {
   window.open(`sms:?body=${encodeURIComponent(text)}`, '_blank');
 }
 
+function showCallNoAnswerScreen() {
+  stopCallRingbackTone();
+  try { window.BMeetNativeVoice?.setCallAudioMode?.(false, false); } catch (_) {}
+  BMeetRTC.closeAllPeers();
+  BMeetRTC.stopLocalMedia();
+  if (AppState.sse) {
+    try { AppState.sse.close(); } catch (_) {}
+    AppState.sse = null;
+  }
+  const ov = document.getElementById('btCallNoAnswerOverlay');
+  const nm = document.getElementById('btNoAnswerName');
+  const av = document.getElementById('btNoAnswerAvatar');
+  const sub = document.getElementById('btNoAnswerSub');
+  const title = AppState.callTitle || 'BTalk Call';
+  if (nm) nm.textContent = title;
+  if (av) av.textContent = typeof getInitials === 'function' ? getInitials(title) : 'BT';
+  if (sub) sub.textContent = AppState.callAudioOnly ? '📞 অডিও কল রিসিভ হয়নি · Missed Call' : '📹 ভিডিও কল রিসিভ হয়নি · Missed Video Call';
+  ov?.classList.remove('hidden');
+}
+
+function recallLastUnansweredCall() {
+  document.getElementById('btCallNoAnswerOverlay')?.classList.add('hidden');
+  const last = AppState._lastCallMeta;
+  if (last && typeof BTalkApp !== 'undefined') {
+    if (last.conversationId) {
+      BTalkApp.activeConvId = last.conversationId;
+      BTalkApp.startChatToMeet(last.mode || (AppState.callAudioOnly ? 'voice' : 'video'));
+      return;
+    }
+    if (last.targetUserId || last.savedContactId || last.phone) {
+      BTalkApp.callSavedContact(last.savedContactId || null, last.targetUserId || null, last.mode || 'voice', last.title || '', last.phone || '');
+      return;
+    }
+  }
+  launchBMeetDirect({
+    roomCode: AppState.roomCode,
+    audioOnly: AppState.callAudioOnly,
+    callTitle: AppState.callTitle,
+    isIncoming: false,
+    translationEnabled: AppState.callTranslationEnabled !== false,
+    displayName: AppState.displayName,
+    speakLang: AppState.speakLang,
+    listenLang: AppState.listenLang,
+    returnToBTalk: true
+  });
+}
+
 function startClock() {
   AppState.clockSeconds = 0;
   AppState.ringSeconds = 0;
+  document.getElementById('btCallNoAnswerOverlay')?.classList.add('hidden');
   clearInterval(AppState.clockInterval);
   AppState.clockInterval = setInterval(() => {
     const el = document.getElementById('meetClockText');
     const connected = (AppState.participants || []).length > 1;
     if (!connected && !AppState.isIncomingCallJoin) {
       AppState.ringSeconds = (AppState.ringSeconds || 0) + 1;
-      const left = Math.max(0, 60 - AppState.ringSeconds);
       if (el) {
         el.textContent = AppState.callAudioOnly
           ? `📞 অডিও কল রিং হচ্ছে... (${AppState.ringSeconds}s)`
           : `📹 ভিডিও কল রিং হচ্ছে... (${AppState.ringSeconds}s)`;
       }
-      // Auto-disconnect outgoing call after 60 seconds (1 minute) if unanswered!
-      if (AppState.ringSeconds >= 60) {
+      // Auto-disconnect outgoing call after 40 seconds if unanswered -> show clean Close (✕) / Recall (📞) screen!
+      if (AppState.ringSeconds >= 40) {
         clearInterval(AppState.clockInterval);
         if (typeof BTalkApp !== 'undefined' && BTalkApp.activeCallId && BTalkApp.token) {
           const cid = BTalkApp.activeCallId;
@@ -2397,8 +2444,7 @@ function startClock() {
           BTalkApp.activeCall = null;
           BTalkApp.api('/api/btalk/calls/respond', { method: 'POST', body: { callId: cid, action: 'timeout' } }).catch(() => {});
         }
-        showToast('📞 ১ মিনিট রিং হয়েছে, কেউ ধরেনি — কল কেটে গেছে।');
-        leaveMeeting();
+        showCallNoAnswerScreen();
       }
       return;
     }
@@ -2410,6 +2456,7 @@ function startClock() {
 }
 
 function leaveMeeting() {
+  document.getElementById('btCallNoAnswerOverlay')?.classList.add('hidden');
   stopCallRingbackTone();
   stopIncomingCallTone();
   try { window.BMeetNativeVoice?.setCallAudioMode?.(false, false); } catch (_) {}

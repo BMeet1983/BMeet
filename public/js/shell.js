@@ -727,33 +727,54 @@ const BimiShell = {
 
     if (!BTalkApp.user) {
       box.innerHTML = `<div class="center-text" style="padding:26px;">
-        <p class="small-muted">Sign in once with your <strong>Customer / Host</strong> account to load &amp; search your mobile phone contacts.</p>
-        <button class="btn btn-teal btn-sm" onclick="BimiShell.openModule('bitk')">👤 Customer / Host Sign In</button>
+        <p class="small-muted">Sign in once with your <strong>BTalk</strong> account to load &amp; search your mobile phone contacts.</p>
+        <button class="btn btn-teal btn-sm" onclick="BimiShell.openModule('bitk')">👤 Sign In</button>
       </div>`;
       return;
     }
 
-    // Fetch backend contacts once when opening the page (NEVER on every search keystroke!)
-    if (!skipNetworkFetch) {
-      await BTalkApp.loadContacts();
+    // ALWAYS clear stale search text on opening Contacts so ALL Contacts appear immediately!
+    const searchInp = document.getElementById('waContactSearchInput');
+    if (searchInp && !skipNetworkFetch) {
+      searchInp.value = '';
+      this._remoteSearchQuery = '';
+      this._remoteSearchResults = [];
     }
 
-    // Auto-load TOTAL phone contacts cleanly on Android when opening Contacts for the first time
+    // Render any already-loaded contacts immediately so screen is NEVER blank
+    this._contactsPageLimit = 60;
+    this.filterFullContactsLocal();
+
+    // Fetch backend contacts + native Android phonebook in parallel so ALL contacts appear right away!
+    const jobs = [];
+    if (!skipNetworkFetch) {
+      jobs.push(BTalkApp.loadContacts().catch(() => {}));
+    }
     const caps = typeof BMeetContacts !== 'undefined'
       ? BMeetContacts.detectCapabilities()
       : { hasNativeFullAccess: false, hasWebContactPicker: false, isSecure: false };
-    if (caps.hasNativeFullAccess && this.syncedPhoneContacts.length === 0 && !this._autoLoadedNativeContacts) {
-      this._autoLoadedNativeContacts = true;
-      BMeetContacts.loadNativeAndroidContacts().then((res) => {
-        if (res && res.ok && Array.isArray(res.contacts) && res.contacts.length) {
-          BTalkApp.addImportedContacts(res.contacts, false);
-          this.mergeLocalUnmatchedContacts(res.contacts);
-        }
-      }).catch(() => {});
+    if (caps.hasNativeFullAccess && this.syncedPhoneContacts.length === 0 && !this._loadingNativeContacts) {
+      this._loadingNativeContacts = true;
+      jobs.push(
+        BMeetContacts.loadNativeAndroidContacts()
+          .then((res) => {
+            if (res && res.ok && Array.isArray(res.contacts) && res.contacts.length) {
+              BTalkApp.addImportedContacts(res.contacts, false);
+              this.mergeLocalUnmatchedContacts(res.contacts);
+              this._autoLoadedNativeContacts = true;
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            this._loadingNativeContacts = false;
+            this.filterFullContactsLocal();
+          })
+      );
     }
-
-    this._contactsPageLimit = 50;
-    this.filterFullContactsLocal();
+    if (jobs.length) {
+      await Promise.allSettled(jobs);
+      this.filterFullContactsLocal();
+    }
   },
 
   filterFullContactsDebounced() {

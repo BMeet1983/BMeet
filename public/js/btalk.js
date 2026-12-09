@@ -68,6 +68,11 @@ const BTalkApp = {
   editingMsg: null,
   forwardMsg: null,
   selectedMsgIds: new Set(),
+  selectedChatIds: new Set(),
+  pinnedChatIds: (() => {
+    try { return new Set(JSON.parse(localStorage.getItem('btalk_pinned_chats') || '[]')); }
+    catch (_) { return new Set(); }
+  })(),
   copiedMessages: [],
   forwardMsgIds: [],
   forwardSelectedKeys: new Set(),
@@ -909,12 +914,19 @@ const BTalkApp = {
       mtsBadge.classList.toggle('hidden', totalUnread === 0);
     }
     const q = (document.getElementById('btChatListSearch')?.value || '').trim().toLowerCase();
-    const list = q
+    const rawList = q
       ? this.conversations.filter((c) =>
           String(c.title || '').toLowerCase().includes(q) ||
           String(c.lastMessage?.text || '').toLowerCase().includes(q)
         )
       : this.conversations;
+    // Pinned chats always stay cleanly on top!
+    const list = [...rawList].sort((a, b) => {
+      const pa = this.pinnedChatIds.has(a.id) ? 0 : 1;
+      const pb = this.pinnedChatIds.has(b.id) ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+    });
 
     const savedQuickList = (this.savedContacts || []).filter((sc) => {
       if (!q) return true;
@@ -946,19 +958,36 @@ const BTalkApp = {
     html += list.map((c) => {
       const isActive = c.id === this.activeConvId;
       const isOnline = c.type === 'direct' && c.otherUser?.online;
+      const isSel = this.selectedChatIds.has(c.id);
+      const isPinned = this.pinnedChatIds.has(c.id);
       const timeStr = c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const preview = c.lastMessage
-        ? (c.lastMessage.kind === 'voice' ? '🎙 Voice Note' : c.lastMessage.kind === 'audio' ? '🎵 Audio' : c.lastMessage.kind === 'video' ? '🎬 Video' : c.lastMessage.kind === 'image' ? '🖼️ Photo' : c.lastMessage.kind === 'file' ? '📄 Document' : c.lastMessage.text)
+        ? (c.lastMessage.kind === 'meet-invite'
+            ? (c.lastMessage.meetMeta?.mode === 'video' ? '📹 Missed Video Call' : '📞 Missed Call')
+            : c.lastMessage.kind === 'voice' ? '🎙 Voice Note'
+            : c.lastMessage.kind === 'audio' ? '🎵 Audio'
+            : c.lastMessage.kind === 'video' ? '🎬 Video'
+            : c.lastMessage.kind === 'image' ? '🖼️ Photo'
+            : c.lastMessage.kind === 'file' ? '📄 Document'
+            : c.lastMessage.text)
         : (c.savedPhone || 'Tap to message');
       return `
-        <div class="bt-conv-item ${isActive ? 'active' : ''}" onclick="BTalkApp.openConversation('${c.id}')">
+        <div class="bt-conv-item ${isActive ? 'active' : ''} ${isSel ? 'bt-conv-selected' : ''}"
+          ontouchstart="BTalkApp.onChatRowPressStart('${c.id}')"
+          ontouchend="BTalkApp.onChatRowPressEnd()"
+          ontouchmove="BTalkApp.onChatRowPressEnd()"
+          onmousedown="BTalkApp.onChatRowPressStart('${c.id}')"
+          onmouseup="BTalkApp.onChatRowPressEnd()"
+          onmouseleave="BTalkApp.onChatRowPressEnd()"
+          oncontextmenu="event.preventDefault();BTalkApp.toggleChatListSelection('${c.id}')"
+          onclick="BTalkApp.onChatRowTap('${c.id}')">
           <div class="bt-avatar ${c.type === 'group' ? 'group' : ''}">
-            ${c.type === 'direct' && c.otherUser?.avatarDataUrl ? `<img src="${escapeHtml(c.otherUser.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(c.title))}
-            ${isOnline ? '<span class="bt-online-dot"></span>' : ''}
+            ${isSel ? '<span class="bt-conv-check-ov">✓</span>' : (c.type === 'direct' && c.otherUser?.avatarDataUrl ? `<img src="${escapeHtml(c.otherUser.avatarDataUrl)}" alt="">` : escapeHtml(getInitials(c.title)))}
+            ${isOnline && !isSel ? '<span class="bt-online-dot"></span>' : ''}
           </div>
           <div class="bt-conv-meta">
             <div class="bt-conv-top">
-              <span class="bt-conv-name">${escapeHtml(c.title)}</span>
+              <span class="bt-conv-name">${isPinned ? '📌 ' : ''}${escapeHtml(c.title)}</span>
               <span class="bt-conv-time">${escapeHtml(timeStr)}</span>
             </div>
             <div class="bt-conv-preview">${escapeHtml(preview)}</div>
@@ -995,6 +1024,119 @@ const BTalkApp = {
       }).join('');
     }
     el.innerHTML = html;
+    this.updateChatListSelectBar();
+  },
+
+  onChatRowPressStart(convId) {
+    this._chatLongPressed = false;
+    clearTimeout(this._chatPressTimer);
+    this._chatPressTimer = setTimeout(() => {
+      this._chatLongPressed = true;
+      if (navigator.vibrate) { try { navigator.vibrate(25); } catch (_) {} }
+      this.toggleChatListSelection(convId);
+    }, 420);
+  },
+
+  onChatRowPressEnd() {
+    clearTimeout(this._chatPressTimer);
+  },
+
+  onChatRowTap(convId) {
+    if (this._chatLongPressed) {
+      this._chatLongPressed = false;
+      return;
+    }
+    if (this.selectedChatIds.size > 0) {
+      this.toggleChatListSelection(convId);
+      return;
+    }
+    this.openConversation(convId);
+  },
+
+  toggleChatListSelection(convId) {
+    if (this.selectedChatIds.has(convId)) {
+      this.selectedChatIds.delete(convId);
+    } else {
+      this.selectedChatIds.add(convId);
+    }
+    this.renderConversationsList();
+  },
+
+  clearChatListSelection() {
+    this.selectedChatIds.clear();
+    this.renderConversationsList();
+  },
+
+  updateChatListSelectBar() {
+    const bar = document.getElementById('btChatListSelectBar');
+    const cnt = document.getElementById('btChatListSelCount');
+    const n = this.selectedChatIds.size;
+    if (bar) bar.classList.toggle('hidden', n === 0);
+    if (cnt) cnt.textContent = String(n);
+  },
+
+  togglePinSelectedChats() {
+    if (!this.selectedChatIds.size) return;
+    const ids = Array.from(this.selectedChatIds);
+    const allPinned = ids.every((id) => this.pinnedChatIds.has(id));
+    ids.forEach((id) => {
+      if (allPinned) this.pinnedChatIds.delete(id);
+      else this.pinnedChatIds.add(id);
+    });
+    try { localStorage.setItem('btalk_pinned_chats', JSON.stringify(Array.from(this.pinnedChatIds))); } catch (_) {}
+    this.selectedChatIds.clear();
+    this.renderConversationsList();
+    showToast(allPinned ? '📌 আনপিন করা হয়েছে' : '📌 চ্যাট উপরে পিন করা হয়েছে!');
+  },
+
+  async downloadSelectedChats() {
+    if (!this.selectedChatIds.size) return;
+    const ids = Array.from(this.selectedChatIds);
+    const parts = [];
+    for (const cid of ids) {
+      const { ok, data } = await this.api(`/api/btalk/conversations/${encodeURIComponent(cid)}/messages`);
+      if (!ok || !data) continue;
+      const title = data.conversation?.title || 'BTalk Chat';
+      const lines = (data.messages || []).filter((m) => !m.deletedAt).map((m) => {
+        const tm = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
+        const txt = m.text || `[${m.kind}]`;
+        return `[${tm}] ${m.senderName || ''}: ${txt}`;
+      });
+      parts.push(`=== ${title} ===\n${lines.join('\n') || '(No messages)'}`);
+    }
+    const content = parts.join('\n\n');
+    try {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BTalk_Chat_${new Date().toISOString().slice(0, 10)}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast('⬇️ চ্যাট হিস্ট্রি ডাউনলোড হয়েছে!');
+    } catch (_) {
+      showToast('ডাউনলোড করা যায়নি');
+    }
+    this.clearChatListSelection();
+  },
+
+  async deleteSelectedChats() {
+    if (!this.selectedChatIds.size) return;
+    const ids = Array.from(this.selectedChatIds);
+    if (!confirm(`সিলেক্ট করা ${ids.length}টি চ্যাটের মেসেজ ডিলিট করবেন?`)) return;
+    for (const cid of ids) {
+      await this.api('/api/btalk/conversations/clear', {
+        method: 'POST',
+        body: { conversationId: cid, scope: 'me' }
+      });
+      this.pinnedChatIds.delete(cid);
+    }
+    try { localStorage.setItem('btalk_pinned_chats', JSON.stringify(Array.from(this.pinnedChatIds))); } catch (_) {}
+    this.selectedChatIds.clear();
+    await this.loadConversations();
+    showToast('🗑️ চ্যাট ডিলিট করা হয়েছে');
   },
 
   async openChatForSavedContact(savedContactId = null, targetUserId = null) {
@@ -1532,6 +1674,16 @@ const BTalkApp = {
     this.activeCallId = data.call.id;
     this.activeCall = data.call;
     const title = contactName || data.callee?.displayName || data.call.title || 'BTalk Call';
+    if (typeof AppState !== 'undefined') {
+      AppState._lastCallMeta = {
+        savedContactId: savedContactId || null,
+        targetUserId: targetUserId || null,
+        phone: contactPhone || '',
+        title,
+        mode,
+        conversationId: data.conversationId || null
+      };
+    }
     showToast(`📞 ${title}-কে ${mode === 'video' ? 'ভিডিও' : 'অডিও'} কল যাচ্ছে...`);
     this.loadConversations();
     this.joinCallRoom(data.call.roomCode, mode, data.call.id, true, title, false);

@@ -422,7 +422,9 @@
       <button type="button" class="bt-call-pill-btn bt-video-only-ctrl" id="btCallZoomBtn" onclick="toggleCallVideoZoom()" title="জুম / ফিট (Zoom)">⛶</button>
       <button type="button" class="bt-call-pill-btn bt-video-only-ctrl" id="btCallRotateBtn" onclick="toggleCallLandscape()" title="চওড়া / ঘোরান (Rotate)">⟳</button>
       <button type="button" class="bt-call-pill-btn" id="btCallLangToggleBtn" onclick="toggleCallLangPanel()" title="ভয়েস চেঞ্জ / ভাষা">🌐 ভাষা</button>
-      <button type="button" class="bt-call-pill-btn" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="কলে আরও মানুষ যোগ করুন">➕</button>
+      <button type="button" class="bt-call-pill-btn bt-call-add-person-btn" id="inCallAddPeopleBtn" onclick="BTalkApp.openInCallAddParticipantModal()" title="কন্টাক্ট অ্যাড করুন" aria-label="Add Contact to Call">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+      </button>
     </div>
 
     <!-- Ultra-Clean Voice Translator Bar (2 Languages + 1 Single ON/OFF Toggle!) -->
@@ -726,20 +728,40 @@
       <input type="text" id="btInCallWriteInput" placeholder="লিখুন..." onkeydown="if(event.key==='Enter') sendInCallQuickWrite()">
       <button type="button" class="bt-incall-send-btn" onclick="sendInCallQuickWrite()" aria-label="Send">➤</button>
     </div>
-    <div class="dock-shell bt-clean-call-dock">
-      <!-- Clean WhatsApp-Style Call Controls -->
+    <!-- BTalk Unanswered / 40s Timeout Recall Overlay (Close ✕ vs Recall 📞) -->
+    <div id="btCallNoAnswerOverlay" class="bt-no-answer-overlay hidden">
+      <div class="bt-no-answer-card">
+        <div class="bt-no-answer-avatar" id="btNoAnswerAvatar">BT</div>
+        <h3 id="btNoAnswerName">BTalk Call</h3>
+        <p id="btNoAnswerSub">কল রিসিভ হয়নি · Missed Call</p>
+        <div class="bt-no-answer-actions">
+          <button type="button" class="bt-no-ans-btn close" onclick="leaveMeeting()" aria-label="Close">
+            <span>✕</span><small>বন্ধ</small>
+          </button>
+          <button type="button" class="bt-no-ans-btn recall" onclick="recallLastUnansweredCall()" aria-label="Call Again">
+            <span>📞</span><small>রিকল</small>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock-shell bt-clean-call-dock bt-original-call-board">
+      <!-- Distinctive BTalk Call Control Board (Speaker · Video · Mute · Mode · Share · End) -->
       <div class="dock-primary">
-        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="Mic Mute/Unmute">
-          <span>🎙️</span><small>মাইক</small>
-        </button>
-        <button class="dock-btn active" id="btnSpeaker" onclick="toggleCallSpeaker()" title="Speaker On/Off">
+        <button class="dock-btn active" id="btnSpeaker" onclick="toggleCallSpeaker()" title="স্পিকার">
           <span>🔊</span><small>স্পিকার</small>
         </button>
-        <button class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" title="Toggle Camera">
-          <span>📹</span><small>ক্যামেরা</small>
+        <button class="dock-btn active" id="btnCam" onclick="toggleMeetingCam()" title="ভিডিও">
+          <span>📹</span><small>ভিডিও</small>
         </button>
-        <button class="dock-btn" id="btnCallVoiceAI" onclick="toggleCallLangPanel()" title="Voice Translation">
-          <span>🌐</span><small>অনুবাদ</small>
+        <button class="dock-btn active" id="btnMic" onclick="toggleMeetingMic()" title="মিউট">
+          <span>🎙️</span><small>মিউট</small>
+        </button>
+        <button class="dock-btn" id="btnCallVoiceAI" onclick="toggleCallLangPanel()" title="মোড / ভয়েস চেঞ্জ">
+          <span>🌐</span><small>মোড</small>
+        </button>
+        <button class="dock-btn" id="btnCallShare" onclick="BTalkApp.openInCallAddParticipantModal()" title="শেয়ার / অ্যাড">
+          <span>↪️</span><small>শেয়ার</small>
         </button>
         <button class="dock-btn hidden" id="btnScreen" onclick="toggleScreenShare()" title="Present Screen">
           <span>🖥️</span><small>Present</small>
@@ -766,7 +788,7 @@
         <button class="dock-btn" id="btnTranscriptDock" onclick="openDrawerTab('transcript')"><span>📜</span></button>
       </div>
 
-      <!-- Big Red End Call Button -->
+      <!-- Red End Call Button -->
       <button class="dock-btn dock-end" onclick="leaveMeeting()" title="কল কাটুন">
         <span>📞</span><small>কাটুন</small>
       </button>
@@ -1176,6 +1198,19 @@
           </label>
         </div>
         <span id="btReqCountBadge" class="hidden">0</span>
+      </div>
+
+      <!-- Long-Press Chat List Action Bar (HIDDEN until user long-presses a chat row -> shows ONLY Pin, Download, Delete!) -->
+      <div id="btChatListSelectBar" class="bt-chatlist-sel-bar hidden">
+        <div class="bt-sel-left">
+          <button type="button" class="bt-icon-circle" onclick="BTalkApp.clearChatListSelection()" title="বাতিল" aria-label="Cancel">✕</button>
+          <strong id="btChatListSelCount" class="bt-sel-count">1</strong>
+        </div>
+        <div class="bt-sel-actions">
+          <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.togglePinSelectedChats()" title="পিন করুন (Pin)" aria-label="Pin">📌<span>পিন</span></button>
+          <button type="button" class="bt-sel-act-btn" onclick="BTalkApp.downloadSelectedChats()" title="ডাউনলোড (Download)" aria-label="Download">⬇️<span>সেভ</span></button>
+          <button type="button" class="bt-sel-act-btn danger" onclick="BTalkApp.deleteSelectedChats()" title="ডিলিট (Delete)" aria-label="Delete">🗑️<span>ডিলিট</span></button>
+        </div>
       </div>
 
       <div id="btSideChats" class="bt-side-list"></div>
